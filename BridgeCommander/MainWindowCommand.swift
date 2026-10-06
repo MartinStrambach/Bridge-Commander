@@ -1,23 +1,63 @@
 import AppKit
 import SwiftUI
 
-/// The main window while it is open. Each main window builds its own stores, scan and terminal
-/// panes, and they write the same files, so there must never be two (see README).
+/// The main window while it is open. Every main window would show the same store and terminal
+/// panes, and a pane can only be in one window, so there must never be two (see README).
 @MainActor
 final class MainWindowTracker {
 	static let shared = MainWindowTracker()
 
 	/// A closed window can stay alive for a while after it closes, so one still referenced here
-	/// counts only while it is on screen or in the Dock.
-	var window: NSWindow? {
-		guard let recordedWindow, recordedWindow.isVisible || recordedWindow.isMiniaturized else {
+	/// counts only while it is on screen or in the Dock. Hiding the app takes its windows off
+	/// screen without closing them, so then it counts unless it had closed before.
+	private var window: NSWindow? {
+		guard
+			let recordedWindow,
+			recordedWindow.isVisible || recordedWindow.isMiniaturized || (NSApp.isHidden && !hasClosed)
+		else {
 			return nil
 		}
 
 		return recordedWindow
 	}
 
-	fileprivate weak var recordedWindow: NSWindow?
+	private weak var recordedWindow: NSWindow?
+	private var hasClosed = false
+	private var closeObserver: NSObjectProtocol?
+
+	/// Brings the main window forward, or opens it when it is closed — as a Dock click does.
+	func showWindow(_ openWindow: OpenWindowAction) {
+		guard let window else {
+			openWindow(id: "main")
+			return
+		}
+
+		if NSApp.isHidden {
+			NSApp.unhide(nil)
+		}
+		if window.isMiniaturized {
+			window.deminiaturize(nil)
+		}
+		window.makeKeyAndOrderFront(nil)
+		NSApp.activate()
+	}
+
+	fileprivate func record(_ window: NSWindow) {
+		recordedWindow = window
+		hasClosed = false
+		if let closeObserver {
+			NotificationCenter.default.removeObserver(closeObserver)
+		}
+		closeObserver = NotificationCenter.default.addObserver(
+			forName: NSWindow.willCloseNotification,
+			object: window,
+			queue: .main
+		) { [weak self] _ in
+			MainActor.assumeIsolated {
+				self?.hasClosed = true
+			}
+		}
+	}
 }
 
 extension View {
@@ -37,16 +77,7 @@ struct NewMainWindowCommand: View {
 
 	var body: some View {
 		Button("New Window") {
-			guard let window = MainWindowTracker.shared.window else {
-				openWindow(id: "main")
-				return
-			}
-
-			if window.isMiniaturized {
-				window.deminiaturize(nil)
-			}
-			window.makeKeyAndOrderFront(nil)
-			NSApp.activate()
+			MainWindowTracker.shared.showWindow(openWindow)
 		}
 		.keyboardShortcut("n")
 	}
@@ -64,7 +95,7 @@ private final class WindowReportingView: NSView {
 	override func viewDidMoveToWindow() {
 		super.viewDidMoveToWindow()
 		if let window {
-			MainWindowTracker.shared.recordedWindow = window
+			MainWindowTracker.shared.record(window)
 		}
 	}
 }

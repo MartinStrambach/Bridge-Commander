@@ -2,7 +2,7 @@ import ComposableArchitecture
 import Foundation
 import TerminalFeature
 
-/// Reaches the Claude Code running in the window's terminal tabs.
+/// Reaches the Claude Code running in the app's terminal tabs.
 @DependencyClient
 struct ClaudePaneClient: Sendable {
 	/// Pastes the messages into the first of the sessions that has Claude at its prompt, without
@@ -14,8 +14,8 @@ struct ClaudePaneClient: Sendable {
 }
 
 extension ClaudePaneClient {
-	/// Holds the panes' store weakly: the window owns it, and closing the window must release it,
-	/// since that is what hangs up the shells.
+	/// Holds the panes' store weakly: `RepositoryAppModel` owns it, and releasing it is what hangs
+	/// up the shells still in it.
 	@MainActor
 	static func live(_ terminalViewStore: TerminalViewStore) -> Self {
 		Self(
@@ -30,7 +30,7 @@ extension ClaudePaneClient {
 }
 
 extension ClaudePaneClient: DependencyKey {
-	/// No panes: `RootRepositoryView` puts in the client for its window's (`live(_:)`).
+	/// No panes: `RepositoryAppModel` puts in the client for the app's (`live(_:)`).
 	static let liveValue = Self(paste: { _, _ in .notRunning }, isBlockedOnDialog: { _ in false })
 }
 

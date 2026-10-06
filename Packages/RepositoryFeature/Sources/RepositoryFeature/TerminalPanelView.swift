@@ -542,7 +542,7 @@ struct TerminalPanelView: View {
 	/// The action deliberately carries no session id and does not go through `onKillTab`: SwiftUI
 	/// held on to the closure this button was first laid out with, so a captured id killed the
 	/// same, already-removed session on every press after the first. The reducer resolves the
-	/// active tab instead, and hangs the shell up via `killSessions(notIn:)` in `RepositoryListView`.
+	/// active tab instead, and hangs the shell up via `killSessions(notIn:)` in `RepositoryAppModel`.
 	@ViewBuilder
 	private func closeTabShortcut(repoSessions: some Collection<TerminalSession>) -> some View {
 		let hasOtherRepoSessions = sessions.contains { $0.repositoryPath != store.activeRepositoryPath }

@@ -2,7 +2,7 @@ import ComposableArchitecture
 import Foundation
 import TerminalFeature
 
-/// A built-in terminal tab as it was when the window last closed, so the next launch can reopen it.
+/// A built-in terminal tab as it was when the app last quit, so the next launch can reopen it.
 struct SavedTerminalTab: Codable, Equatable, Sendable {
 	var repositoryPath: String
 	/// Where the tab's shell was, not where it started: reopening the tab puts the user back in

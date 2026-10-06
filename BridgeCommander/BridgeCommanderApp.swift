@@ -1,4 +1,5 @@
 import ActivityLog
+import AppSettings
 import ComposableArchitecture
 import RepositoryFeature
 import Settings
@@ -11,6 +12,13 @@ struct BridgeCommanderApp: App {
 		initialState: .init(),
 		reducer: { SettingsReducer() }
 	)
+
+	/// The repositories and terminals, shared by the main window and the menu bar extra, and
+	/// outliving the window: closing it leaves the shells running and the menu bar current.
+	private let model = RepositoryAppModel()
+
+	@Shared(.showsMenuBarExtra)
+	private var showsMenuBarExtra = true
 
 	/// Created with the app, as Sparkle expects: a started updater schedules its background
 	/// checks from here.
@@ -39,7 +47,7 @@ struct BridgeCommanderApp: App {
 
 	var body: some Scene {
 		WindowGroup(id: "main") {
-			RootRepositoryView()
+			RootRepositoryView(model: model)
 				.appUIFontSize()
 				.tracksMainWindow()
 		}
@@ -52,7 +60,8 @@ struct BridgeCommanderApp: App {
 		}
 		.restorationBehavior(.disabled)
 		.commands {
-			// One main window at most: a second would build a second set of stores.
+			// One main window at most: a second would share the terminal panes, and a pane can only
+			// be in one window.
 			CommandGroup(replacing: .newItem) {
 				NewMainWindowCommand()
 			}
@@ -60,6 +69,14 @@ struct BridgeCommanderApp: App {
 				CheckForUpdatesView(updater: updaterController.updater)
 			}
 		}
+
+		MenuBarExtra(isInserted: Binding($showsMenuBarExtra)) {
+			MenuBarStatusView(model: model)
+				.appUIFontSize()
+		} label: {
+			MenuBarStatusLabel(model: model, showMainWindow: MainWindowTracker.shared.showWindow)
+		}
+		.menuBarExtraStyle(.window)
 
 		Settings {
 			SettingsView(store: settingsStore) {

@@ -34,6 +34,7 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 	// General
 	public var uiFontSize: Double?
 	public var periodicRefreshInterval: Int?
+	public var showsMenuBarExtra: Bool?
 
 	// Repository rows
 	public var repositoryRowLayout: RepositoryRowLayout?
@@ -114,6 +115,7 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 
 		uiFontSize = state.uiFontSize
 		periodicRefreshInterval = state.periodicRefreshInterval.rawValue
+		showsMenuBarExtra = state.showsMenuBarExtra
 		repositoryRowLayout = state.repositoryRowLayout
 		trackedRepoPaths = state.trackedRepoPaths
 		groupSettings = state.groupSettings
@@ -186,6 +188,7 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 
 		if let uiFontSize { state.$uiFontSize.withLock { $0 = UIFontSize.clamped(uiFontSize) } }
 		set(\.$periodicRefreshInterval, periodicRefreshInterval.flatMap(PeriodicRefreshInterval.init(rawValue:)), in: &state)
+		set(\.$showsMenuBarExtra, showsMenuBarExtra, in: &state)
 		set(\.$repositoryRowLayout, repositoryRowLayout, in: &state)
 		if let trackedRepoPaths {
 			state.$trackedRepoPaths.withLock { paths in

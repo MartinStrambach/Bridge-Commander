@@ -26,9 +26,8 @@ judgement those cannot make.
   `ScannedRepository`**, which holds only what a scan finds.
   [`Packages/GitCore/README.md`](Packages/GitCore/README.md), "Status model".
 - **There is one main window.** No second `WindowGroup`, no `Window` in place of it, and the
-  main one keeps its `"main"` id: every window builds its own stores, so a second one means a
-  second scan, a second restore of every terminal tab and notification clicks reaching only
-  one of them. [`BridgeCommander/README.md`](BridgeCommander/README.md), "Main window".
+  main one keeps its `"main"` id: every window would show the same store and terminal panes, and a
+  pane can only be in one window. Open it through `MainWindowTracker.showWindow`. [`BridgeCommander/README.md`](BridgeCommander/README.md), "Main window".
 
 ## Effects and state
 
