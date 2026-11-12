@@ -459,6 +459,7 @@ struct SimulatorPaneRunTests {
 		initial.selectedSchemeName = "Widgets"
 		initial.devices = [Self.device]
 		initial.selectedDeviceId = "A"
+		initial.repositoryPath = "/repo"
 		let stored = LockIsolated<[String: String]>([:])
 		let store = TestStore(initialState: initial) {
 			SimulatorPaneReducer()
@@ -470,7 +471,7 @@ struct SimulatorPaneRunTests {
 		}
 
 		await store.send(.runButtonTapped)
-		await store.receive(.delegate(.runRequested(command: "run /repo/App.xcworkspace Widgets A", title: "Widgets")))
+		await store.receive(.delegate(.runRequested(command: "run /repo/App.xcworkspace Widgets A", title: "Widgets", repositoryPath: "/repo")))
 		#expect(stored.value == ["App.xcworkspace": "Widgets"])
 	}
 
@@ -480,6 +481,7 @@ struct SimulatorPaneRunTests {
 		shutdown.state = .shutdown
 		var initial = SimulatorPaneReducer.State()
 		initial.projectPath = "/repo/Mac.xcodeproj"
+		initial.repositoryPath = "/repo"
 		initial.schemes = [XcodeScheme(name: "Mac", productName: "Mac.app", platform: .macOS)]
 		initial.selectedSchemeName = "Mac"
 		#expect(initial.canRun)
@@ -498,7 +500,7 @@ struct SimulatorPaneRunTests {
 		}
 
 		await store.send(.runButtonTapped)
-		await store.receive(.delegate(.runRequested(command: "run mac", title: "Mac")))
+		await store.receive(.delegate(.runRequested(command: "run mac", title: "Mac", repositoryPath: "/repo")))
 		#expect(ranOn.value == [nil])
 	}
 

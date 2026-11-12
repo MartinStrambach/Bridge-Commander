@@ -1,3 +1,4 @@
+import ActionButtons
 import AppSettings
 import AppUI
 import ComposableArchitecture
@@ -34,6 +35,31 @@ struct TerminalLayoutView: View {
 	/// `RepositoryListView`'s `windowMinSize`).
 	private static let sidebarWidthRange: ClosedRange<Double> = 160 ... 480
 
+	/// Read off the group stores, so the caller observes the row it names.
+	private func xcodeProjectPath(for repositoryPath: String) -> String? {
+		for group in repositoryGroups {
+			if group.header.path == repositoryPath {
+				return group.header.xcodeButton.projectPath
+			}
+			if let row = group.worktrees[id: repositoryPath] {
+				return row.xcodeButton.projectPath
+			}
+		}
+		return nil
+	}
+
+	private func isMacOnly(_ repositoryPath: String) -> Bool {
+		for group in repositoryGroups {
+			if group.header.path == repositoryPath {
+				return group.header.isMacOnly
+			}
+			if let row = group.worktrees[id: repositoryPath] {
+				return row.isMacOnly
+			}
+		}
+		return false
+	}
+
 	var body: some View {
 		// Build a path → status map once so each sidebar row, the home row and the terminal
 		// filter all do an O(1) lookup instead of scanning the whole sessions array.
@@ -51,9 +77,10 @@ struct TerminalLayoutView: View {
 			TerminalPanelView(
 				store: store,
 				activeRowStore: activeRowStore,
+				xcodeProjectPath: xcodeProjectPath(for:),
+				isMacOnly: isMacOnly,
 				terminalViewStore: terminalViewStore,
 				sessions: sessions,
-				activeSessionId: store.activeSessionId,
 				paneEvents: paneEvents,
 				onRetry: { sessionId in
 					terminalViewStore.killSession(sessionId: sessionId)
@@ -263,6 +290,7 @@ struct TerminalLayoutView: View {
 
 	private func homeSessionRow(status: TerminalSessionStatus) -> some View {
 		let isActive = store.activeRepositoryPath == NSHomeDirectory()
+		let isInSplit = !isActive && isOnScreen(NSHomeDirectory())
 		return Button {
 			store.send(.selectRepo(repositoryPath: NSHomeDirectory()))
 		} label: {
@@ -272,7 +300,7 @@ struct TerminalLayoutView: View {
 					Text("Home Directory")
 						.scaledFont(.caption)
 						.fontWeight(isActive ? .semibold : .regular)
-						.foregroundColor(isActive ? .primary : .secondary)
+						.foregroundColor(isActive || isInSplit ? .primary : .secondary)
 						.lineLimit(1)
 					Text("~")
 						.scaledFont(.caption2)
@@ -283,18 +311,38 @@ struct TerminalLayoutView: View {
 			}
 			.padding(.horizontal, 8)
 			.padding(.vertical, 6)
-			.background(isActive ? Color.selectionFill : Color.clear)
+			.background(isActive ? Color.selectionFill : isInSplit ? Color.accentColor.opacity(0.07) : Color.clear)
 			.cornerRadius(CornerRadius.control)
 			.contentShape(Rectangle())
 		}
 		.buttonStyle(.plain)
 		.padding(.horizontal, 4)
 		.contextMenu {
+			Button("Open in Split", systemImage: "rectangle.split.2x1") {
+				store.send(.openRepoInSplit(repositoryPath: NSHomeDirectory()))
+			}
+			.disabled(!canOpenInSplit(NSHomeDirectory()))
+			.labelStyle(.titleAndIcon)
 			Button("Kill Terminal", role: .destructive) {
 				terminalViewStore.killAllSessions(for: NSHomeDirectory())
 				store.send(.killRepo(repositoryPath: NSHomeDirectory()))
 			}
 		}
+	}
+
+	/// Whether one of the repository's terminals is in a pane on screen. Every such repository
+	/// is highlighted in the sidebar, the one with the keyboard more strongly.
+	private func isOnScreen(_ path: String) -> Bool {
+		store.paneSessionIds.contains { sessions[id: $0]?.repositoryPath == path }
+	}
+
+	/// Whether a repository can go in a pane beside the ones on screen: there is one to go
+	/// beside, room for another pane, and the repository is not on screen already — its tabs
+	/// belong to the pane that shows it.
+	private func canOpenInSplit(_ path: String) -> Bool {
+		store.activeSessionId != nil
+			&& store.paneSessionIds.count < TerminalTabs.maxPanes
+			&& !isOnScreen(path)
 	}
 
 	private func sidebarRow(
@@ -305,6 +353,7 @@ struct TerminalLayoutView: View {
 		return SidebarRepositoryRowView(
 			store: rowStore,
 			isActive: store.activeRepositoryPath == path,
+			isInSplit: store.activeRepositoryPath != path && isOnScreen(path),
 			sessionStatus: statusByPath[path],
 			showsActiveDot: !isFiltered,
 			onTap: {
@@ -313,7 +362,8 @@ struct TerminalLayoutView: View {
 			onKill: {
 				terminalViewStore.killAllSessions(for: path)
 				store.send(.killRepo(repositoryPath: path))
-			}
+			},
+			onOpenInSplit: canOpenInSplit(path) ? { store.send(.openRepoInSplit(repositoryPath: path)) } : nil
 		)
 		.padding(.horizontal, 4)
 	}

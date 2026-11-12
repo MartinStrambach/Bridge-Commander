@@ -10,8 +10,37 @@ public final class TerminalViewStore {
 	/// Each pane's process delegate, which SwiftTerm holds only weakly. Kept here, for as long as
 	/// the pane, rather than by the terminal panel: the panel can close while its panes run on, and
 	/// a pane whose delegate went with the panel reported neither its title nor its shell's exit
-	/// again, even once the panel reopened.
+	/// again, even once the panel reopened. A pane also moves between the containers of a split
+	/// panel, which come and go with the split.
 	private var processDelegates: [UUID: TerminalProcessDelegate] = [:]
+
+	/// The terminals on screen, left to right, as the first slot's container last heard it. The
+	/// one copy every container goes by — see `TerminalContainerRepresentable.updateNSView`.
+	/// Not observed, like the containers below: both are written from `updateNSView`, and an
+	/// observed write there makes SwiftUI update the same views again, without end.
+	@ObservationIgnored
+	var shownSessionIds: [UUID] = []
+	@ObservationIgnored
+	private var slotContainers: [Int: WeakContainer] = [:]
+
+	private struct WeakContainer {
+		weak var view: NSView?
+	}
+
+	func register(container: NSView, slot: Int) {
+		slotContainers[slot] = WeakContainer(view: container)
+	}
+
+	/// Forgets a container SwiftUI dropped, unless the slot has a newer one already.
+	func unregister(container: NSView, slot: Int) {
+		if slotContainers[slot]?.view === container {
+			slotContainers[slot] = nil
+		}
+	}
+
+	func container(forSlot slot: Int) -> NSView? {
+		slotContainers[slot]?.view
+	}
 
 	private let shellExecutable: String
 	private let shellArguments: [String]
@@ -99,6 +128,12 @@ public final class TerminalViewStore {
 				TerminalPaneSnapshot(directory: directory, claudeSessionId: view.claudeSessionId)
 			}
 		}
+	}
+
+	/// Where the session's shell is now, or `nil` when it has no pane or its shell has exited.
+	/// Asks the kernel only, unlike `paneSnapshots()`, which also reads Claude's records from disk.
+	public func currentDirectory(sessionId: UUID) -> String? {
+		views[sessionId]?.currentDirectory
 	}
 
 	/// Types Ctrl-C into the session, stopping what runs in its foreground the way the user would.
