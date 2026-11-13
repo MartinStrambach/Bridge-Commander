@@ -25,10 +25,10 @@ struct RemovedWorktreeTerminalTests {
 
 		await scanAlpha(store, worktrees: ["/repos/alpha-kept"])
 
-		#expect(store.state.terminalSessions.map(\.id) == [alpha.id])
-		#expect(store.state.terminalLayout?.activeSessionId == alpha.id)
-		#expect(store.state.terminalLayout?.activeRepositoryPath == "/repos/alpha")
-		#expect(store.state.terminalLayout?.lastActiveSessionByRepo["/repos/alpha-gone"] == nil)
+		#expect(store.state.terminals.sessions.map(\.id) == [alpha.id])
+		#expect(store.state.terminals.activeSessionId == alpha.id)
+		#expect(store.state.terminals.activeRepositoryPath == "/repos/alpha")
+		#expect(store.state.terminals.lastActiveSessionByRepo["/repos/alpha-gone"] == nil)
 	}
 
 	@Test("the panel closes when the removed worktree's tabs were the only ones")
@@ -39,7 +39,7 @@ struct RemovedWorktreeTerminalTests {
 
 		await scanAlpha(store, worktrees: [])
 
-		#expect(store.state.terminalSessions.isEmpty)
+		#expect(store.state.terminals.sessions.isEmpty)
 		#expect(store.state.terminalLayout == nil)
 	}
 
@@ -49,11 +49,11 @@ struct RemovedWorktreeTerminalTests {
 		let gone = TerminalSession(repositoryPath: "/repos/alpha-gone")
 		let store = makeStore(sessions: [alpha, gone], active: gone)
 		await scanAlpha(store, worktrees: ["/repos/alpha-gone"])
-		await store.send(.terminalLayout(.hideTerminalMode))
+		await store.send(.terminals(.hidePanelRequested))
 
 		await scanAlpha(store, worktrees: [])
 
-		#expect(store.state.terminalSessions.map(\.id) == [alpha.id])
+		#expect(store.state.terminals.sessions.map(\.id) == [alpha.id])
 		#expect(store.state.terminalLayout == nil)
 	}
 
@@ -66,8 +66,8 @@ struct RemovedWorktreeTerminalTests {
 
 		await store.send(.didScanGroup(rootPath: "/repos/alpha", rows: []))
 
-		#expect(store.state.terminalSessions.map(\.id) == [alpha.id, worktree.id])
-		#expect(store.state.terminalLayout?.activeSessionId == worktree.id)
+		#expect(store.state.terminals.sessions.map(\.id) == [alpha.id, worktree.id])
+		#expect(store.state.terminals.activeSessionId == worktree.id)
 	}
 
 	@Test("a tab whose repository has no row yet, as after a relaunch, survives the scan")
@@ -78,7 +78,7 @@ struct RemovedWorktreeTerminalTests {
 
 		await scanAlpha(store, worktrees: ["/repos/alpha-other"])
 
-		#expect(store.state.terminalSessions.map(\.id) == [restored.id])
+		#expect(store.state.terminals.sessions.map(\.id) == [restored.id])
 	}
 
 	// MARK: - Scans that overlap
@@ -101,7 +101,7 @@ struct RemovedWorktreeTerminalTests {
 		await scanAlpha(store, worktrees: [], request: older)
 
 		#expect(alphaWorktrees(store) == ["/repos/alpha-fresh"])
-		#expect(store.state.terminalSessions.map(\.id) == [fresh.id])
+		#expect(store.state.terminals.sessions.map(\.id) == [fresh.id])
 	}
 
 	@Test("the latest scan's answer still closes the tabs of a worktree it no longer lists")
@@ -114,7 +114,7 @@ struct RemovedWorktreeTerminalTests {
 
 		await scanAlpha(store, worktrees: [], request: latest)
 
-		#expect(store.state.terminalSessions.isEmpty)
+		#expect(store.state.terminals.sessions.isEmpty)
 	}
 
 	// MARK: - A worktree the app is deleting
@@ -129,7 +129,7 @@ struct RemovedWorktreeTerminalTests {
 		await store.send(goneRow(.deleteWorktreeButton(.didRemoveSuccessfully)))
 		await store.receive(\.repositoryGroups[id: "/repos/alpha"].worktrees[id: "/repos/alpha-gone"].worktreeDeleted)
 
-		#expect(store.state.terminalSessions.map(\.id) == [alpha.id])
+		#expect(store.state.terminals.sessions.map(\.id) == [alpha.id])
 	}
 
 	@Test("a removal with a warning closes the tabs at once, and keeps the row until the alert is read")
@@ -140,8 +140,8 @@ struct RemovedWorktreeTerminalTests {
 		await scanAlpha(store, worktrees: ["/repos/alpha-gone"])
 
 		await store.send(goneRow(.deleteWorktreeButton(.didRemoveSuccessfullyWithWarning("files left"))))
-		#expect(store.state.terminalSessions.map(\.id) == [alpha.id])
-		#expect(store.state.terminalLayout?.activeSessionId == alpha.id)
+		#expect(store.state.terminals.sessions.map(\.id) == [alpha.id])
+		#expect(store.state.terminals.activeSessionId == alpha.id)
 
 		// The alert hangs off the row: a scan that took the row would take the alert down unread.
 		await scanAlpha(store, worktrees: [])
@@ -161,8 +161,8 @@ struct RemovedWorktreeTerminalTests {
 		await store.send(goneRow(.deleteWorktreeButton(.didFailWithError("contains modified or untracked files"))))
 		await scanAlpha(store, worktrees: ["/repos/alpha-gone"])
 
-		#expect(store.state.terminalSessions.map(\.id) == [gone.id])
-		#expect(store.state.terminalLayout?.activeSessionId == gone.id)
+		#expect(store.state.terminals.sessions.map(\.id) == [gone.id])
+		#expect(store.state.terminals.activeSessionId == gone.id)
 	}
 
 	// The scan keeps a row for as long as this says; the warning test above goes through the
@@ -202,10 +202,10 @@ struct RemovedWorktreeTerminalTests {
 		active: TerminalSession
 	) -> TestStoreOf<RepositoryListReducer> {
 		var initialState = RepositoryListReducer.State()
-		initialState.terminalSessions = IdentifiedArray(uniqueElements: sessions)
-		var layout = TerminalLayoutReducer.State()
-		layout.activate(active)
-		initialState.terminalLayout = layout
+		initialState.terminals.sessions = IdentifiedArray(uniqueElements: sessions)
+		initialState.terminals.show(active)
+		initialState.terminals.showPanel()
+		initialState.terminalLayout = TerminalLayoutReducer.State()
 		let store = TestStore(initialState: initialState) {
 			RepositoryListReducer()
 		} withDependencies: {
@@ -216,6 +216,7 @@ struct RemovedWorktreeTerminalTests {
 			$0[XcodeClient.self].findXcodeProject = { _, _, _ in nil }
 			$0[XcodeClient.self].projectGenerator = { _, _ in nil }
 			$0[LastOpenedDirectoryClient.self].load = { nil }
+			$0[TerminalPanesClient.self].kill = { _ in }
 		}
 		store.exhaustivity = .off
 		return store

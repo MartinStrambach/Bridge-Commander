@@ -31,6 +31,8 @@ public struct GitClient: Sendable {
 	public var pull: @Sendable (_ at: String) async throws -> GitPullHelper.PullResult
 	public var fetch: @Sendable (_ at: String) async throws -> GitFetchHelper.FetchResult
 	public var push: @Sendable (_ at: String, _ mode: GitPushHelper.Mode) async throws -> GitPushHelper.PushResult
+	/// Commits a merge whose conflicts are resolved, with the message git prepared.
+	public var finishMerge: @Sendable (_ at: String) async throws -> Void
 }
 
 extension GitClient: DependencyKey {
@@ -71,6 +73,9 @@ extension GitClient: DependencyKey {
 			},
 			push: { at, mode in
 				try await GitPushHelper.push(at: at, mode: mode)
+			},
+			finishMerge: { at in
+				try await GitMergeHelper.finishMerge(at: at)
 			}
 		)
 	}

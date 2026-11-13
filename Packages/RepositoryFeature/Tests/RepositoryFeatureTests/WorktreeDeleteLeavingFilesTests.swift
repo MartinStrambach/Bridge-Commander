@@ -32,10 +32,10 @@ struct WorktreeDeleteLeavingFilesTests {
 		let mainTab = TerminalSession(repositoryPath: main.path)
 		let worktreeTab = TerminalSession(repositoryPath: worktree.path)
 		var initialState = RepositoryListReducer.State()
-		initialState.terminalSessions = [mainTab, worktreeTab]
-		var layout = TerminalLayoutReducer.State()
-		layout.activate(worktreeTab)
-		initialState.terminalLayout = layout
+		initialState.terminals.sessions = [mainTab, worktreeTab]
+		initialState.terminals.show(worktreeTab)
+		initialState.terminals.showPanel()
+		initialState.terminalLayout = TerminalLayoutReducer.State()
 		let store = TestStore(initialState: initialState) {
 			RepositoryListReducer()
 		} withDependencies: {
@@ -46,6 +46,7 @@ struct WorktreeDeleteLeavingFilesTests {
 			$0[XcodeClient.self].findXcodeProject = { _, _, _ in nil }
 			$0[XcodeClient.self].projectGenerator = { _, _ in nil }
 			$0[LastOpenedDirectoryClient.self].load = { nil }
+			$0[TerminalPanesClient.self].kill = { _ in }
 			$0[WorktreeRemovalClient.self] = .liveValue
 		}
 		store.exhaustivity = .off
@@ -68,8 +69,8 @@ struct WorktreeDeleteLeavingFilesTests {
 			timeout: .seconds(30)
 		)
 
-		#expect(store.state.terminalSessions.map(\.id) == [mainTab.id])
-		#expect(store.state.terminalLayout?.activeSessionId == mainTab.id)
+		#expect(store.state.terminals.sessions.map(\.id) == [mainTab.id])
+		#expect(store.state.terminals.activeSessionId == mainTab.id)
 		#expect(deleteButton?.errorAlert == nil)
 		#expect(deleteButton?.removalWarningAlert != nil)
 		// The cleanup after the removal ran too.

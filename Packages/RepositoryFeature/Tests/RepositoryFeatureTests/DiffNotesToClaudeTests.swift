@@ -23,10 +23,12 @@ struct DiffNotesToClaudeTests {
 		}
 		await scan(store)
 		await store.send(.repositoryGroups(.element(id: "/repos/alpha", action: .header(.openTerminalForRepo))))
-		await store.send(.terminalLayout(.newTabRequested))
-		await store.send(.terminalLayout(.selectRepo(repositoryPath: "/repos/alpha-fix")))
-		await store.send(.terminalLayout(.selectRepo(repositoryPath: "/repos/alpha")))
-		let alpha = store.state.terminalSessions.filter { $0.repositoryPath == "/repos/alpha" }.map(\.id)
+		await store.send(.terminals(.newTabRequested))
+		await store.receive(\.terminals.sessionBuilt)
+		await store.send(.terminals(.selectRepo(repositoryPath: "/repos/alpha-fix")))
+		await store.receive(\.terminals.sessionBuilt)
+		await store.send(.terminals(.selectRepo(repositoryPath: "/repos/alpha")))
+		let alpha = store.state.terminals.sessions.filter { $0.repositoryPath == "/repos/alpha" }.map(\.id)
 		#expect(alpha.count == 2)
 
 		await store.send(.terminalLayout(.stagingButtonTapped(
@@ -42,7 +44,7 @@ struct DiffNotesToClaudeTests {
 		await store.skipReceivedActions(strict: false) // the dismissal, and the row refresh after it
 
 		#expect(asked.value == [[alpha[1], alpha[0]]])
-		#expect(store.state.terminalLayout?.activeSessionId == alpha[0])
+		#expect(store.state.terminals.activeSessionId == alpha[0])
 		#expect(store.state.terminalLayout?.stagingDetail == nil, "the sheet closes over the tab")
 	}
 
@@ -51,15 +53,16 @@ struct DiffNotesToClaudeTests {
 		let store = makeStore { _, sessionIds in .pasted(sessionId: sessionIds[0]) }
 		await scan(store)
 		await store.send(.repositoryGroups(.element(id: "/repos/alpha", action: .header(.openTerminalForRepo))))
-		await store.send(.terminalLayout(.selectRepo(repositoryPath: "/repos/alpha-fix")))
-		await store.send(.terminalLayout(.hideTerminalMode))
+		await store.send(.terminals(.selectRepo(repositoryPath: "/repos/alpha-fix")))
+		await store.receive(\.terminals.sessionBuilt)
+		await store.send(.terminals(.hidePanelRequested))
 
 		await sendFromRow(store)
 		await store.receive(\.diffNotesPasted)
 		await store.finish()
 		await store.skipReceivedActions(strict: false) // the dismissal, and the row refresh after it
 
-		#expect(store.state.terminalLayout?.activeRepositoryPath == "/repos/alpha-fix")
+		#expect(store.state.terminals.activeRepositoryPath == "/repos/alpha-fix")
 		#expect(store.state.repositoryGroups[id: "/repos/alpha"]?.worktrees[id: "/repos/alpha-fix"]?.repositoryDetail == nil)
 	}
 
@@ -102,6 +105,7 @@ struct DiffNotesToClaudeTests {
 		} withDependencies: {
 			$0[ClaudePaneClient.self].paste = paste
 			$0.continuousClock = ImmediateClock()
+			$0.uuid = .incrementing
 			$0[GitClient.self].getOriginRemote = { _ in nil }
 			$0[GitClient.self].getCurrentBranch = { _ in
 				GitPorcelainStatus(parsing: "", didSucceed: false)

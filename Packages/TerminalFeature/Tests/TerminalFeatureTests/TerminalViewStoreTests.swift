@@ -163,32 +163,16 @@ struct TerminalViewStoreTests {
 		store.killSession(sessionId: survivor.session.id)
 	}
 
-	@Test func killSessionsNotInHangsUpOnlyTheSessionsThatVanished() async throws {
+	@Test func killAllSessionsHangsUpEveryShell() async throws {
 		let store = makeStore()
-		let kept = startSession(in: store)
-		let vanished = startSession(in: store)
-		try #require(kept.pid > 0 && vanished.pid > 0)
+		let first = startSession(in: store)
+		let second = startSession(in: store)
+		try #require(first.pid > 0 && second.pid > 0)
 
-		store.killSessions(notIn: [kept.session.id])
+		store.killAllSessions()
 
-		#expect(await eventually { !isRunning(vanished.pid) })
-		#expect(isRunning(kept.pid))
-		store.killSession(sessionId: kept.session.id)
-	}
-
-	@Test func killAllSessionsForARepositoryLeavesOtherRepositoriesAlone() async throws {
-		let store = makeStore()
-		let first = startSession(in: store, repositoryPath: "/tmp/one")
-		let second = startSession(in: store, repositoryPath: "/tmp/one")
-		let other = startSession(in: store, repositoryPath: "/tmp/two")
-		try #require(first.pid > 0 && second.pid > 0 && other.pid > 0)
-
-		store.killAllSessions(for: "/tmp/one")
-
-		#expect(await eventually { !isRunning(first.pid) && !isRunning(second.pid) })
-		#expect(isRunning(other.pid))
-		#expect(store.paneSnapshots().keys.sorted() == [other.session.id])
-		store.killSession(sessionId: other.session.id)
+		#expect(await eventually { !isRunning(first.pid) })
+		#expect(await eventually { !isRunning(second.pid) })
 	}
 
 	/// Ctrl-C reaches the foreground program as the user's keystroke would: the terminal turns it

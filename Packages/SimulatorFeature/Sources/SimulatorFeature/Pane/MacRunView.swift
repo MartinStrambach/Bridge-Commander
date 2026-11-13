@@ -38,7 +38,5 @@ public struct MacRunView: View {
 			}
 		}
 		.frame(width: 340)
-		// What is there now is from the simulator beside another repository's terminal.
-		.onAppear { store.send(.errorDismissed) }
 	}
 }

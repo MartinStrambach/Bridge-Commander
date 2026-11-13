@@ -140,8 +140,8 @@ struct MergedWorktreeCleanupPresentationTests {
 		let keptTab = TerminalSession(repositoryPath: "/wt/b")
 		var initialState = RepositoryListReducer.State()
 		initialState.repositoryGroups = [Self.group([Self.row("a"), Self.row("b")])]
-		initialState.terminalSessions = [removedTab, keptTab]
-		initialState.terminalSessions[id: keptTab.id]?.status = .working
+		initialState.terminals.sessions = [removedTab, keptTab]
+		initialState.terminals.sessions[id: keptTab.id]?.status = .working
 		let store = TestStore(initialState: initialState) {
 			RepositoryListReducer()
 		} withDependencies: {
@@ -154,6 +154,7 @@ struct MergedWorktreeCleanupPresentationTests {
 				return []
 			}
 			$0[TerminalNotificationClient.self].remove = { _ in }
+			$0[TerminalPanesClient.self].kill = { _ in }
 		}
 		store.exhaustivity = .off
 
@@ -172,7 +173,7 @@ struct MergedWorktreeCleanupPresentationTests {
 		await store.receive(\.mergedCleanup.presented.removalEnded)
 		await store.receive(\.mergedCleanup.presented.removalEnded)
 
-		#expect(store.state.terminalSessions.map(\.id) == [keptTab.id])
+		#expect(store.state.terminals.sessions.map(\.id) == [keptTab.id])
 		#expect(store.state.latestScanRequests["/repo"] == scansBefore + 1)
 		#expect(store.state.mergedCleanup?.phase == .finished)
 		await store.skipInFlightEffects()

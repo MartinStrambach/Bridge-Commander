@@ -75,11 +75,11 @@ extension RepositoryListReducer.State {
 		switch automaticRunFilter.effective(activeTerminalsOnly: showsActiveTerminalsOnly) {
 		case .only:
 			// Each of them has a live terminal, so the other filter would take nothing away.
-			terminalSessions.automaticRunPaths
+			terminals.sessions.automaticRunPaths
 		case .hidden:
-			terminalSessions.withoutAutomaticRuns.livePaths
+			terminals.sessions.withoutAutomaticRuns.livePaths
 		case .all:
-			showsActiveTerminalsOnly ? terminalSessions.livePaths : nil
+			showsActiveTerminalsOnly ? terminals.sessions.livePaths : nil
 		}
 	}
 }
