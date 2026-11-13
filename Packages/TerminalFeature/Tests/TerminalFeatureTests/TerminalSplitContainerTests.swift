@@ -176,7 +176,7 @@ struct TerminalSplitContainerTests {
 		#expect(Set(containers.compactMap { $0.map(ObjectIdentifier.init) }).count == 3)
 		for session in [first, middle, last] {
 			#expect(!pane(session).isHidden)
-			#expect(abs(pane(session).frame.width - 300) < 10)
+			#expect(abs(pane(session).frame.width - paneWidth(in: 300)) < 10)
 		}
 
 		model.sessions = [first, last]
@@ -189,8 +189,8 @@ struct TerminalSplitContainerTests {
 		#expect(pane(last).superview === containers[1])
 		#expect(!pane(first).isHidden)
 		#expect(!pane(last).isHidden)
-		#expect(abs(pane(first).frame.width - 450) < 10)
-		#expect(abs(pane(last).frame.width - 450) < 10)
+		#expect(abs(pane(first).frame.width - paneWidth(in: 450)) < 10)
+		#expect(abs(pane(last).frame.width - paneWidth(in: 450)) < 10)
 		#expect(store.currentDirectory(sessionId: middle.id) == nil, "the closed pane's shell stays gone")
 	}
 
@@ -263,8 +263,8 @@ struct TerminalSplitContainerTests {
 		#expect(!leftPane.isHidden)
 		#expect(!rightPane.isHidden)
 		#expect(leftPane.superview !== rightPane.superview)
-		#expect(abs(leftPane.frame.width - 450) < 10)
-		#expect(abs(rightPane.frame.width - 450) < 10)
+		#expect(abs(leftPane.frame.width - paneWidth(in: 450)) < 10)
+		#expect(abs(rightPane.frame.width - paneWidth(in: 450)) < 10)
 	}
 
 	/// A press in the middle of the pane. SwiftTerm reads the event for the cell under the
