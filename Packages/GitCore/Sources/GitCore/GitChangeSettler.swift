@@ -24,14 +24,7 @@ nonisolated struct GitChangeSettler {
 		var lastEvent: Instant
 	}
 
-	let quietPeriod: Duration
-	let maxDelay: Duration
 	private var pending: [String: Pending] = [:]
-
-	init(quietPeriod: Duration = Self.quietPeriod, maxDelay: Duration = Self.maxDelay) {
-		self.quietPeriod = quietPeriod
-		self.maxDelay = maxDelay
-	}
 
 	/// Adds one batch's classification, its events seen at `now`.
 	mutating func add(_ classification: GitChangeClassifier.Classification, at now: Instant) {
@@ -75,6 +68,6 @@ nonisolated struct GitChangeSettler {
 	}
 
 	private func deadline(of entry: Pending) -> Instant {
-		min(entry.lastEvent.advanced(by: quietPeriod), entry.firstEvent.advanced(by: maxDelay))
+		min(entry.lastEvent.advanced(by: Self.quietPeriod), entry.firstEvent.advanced(by: Self.maxDelay))
 	}
 }

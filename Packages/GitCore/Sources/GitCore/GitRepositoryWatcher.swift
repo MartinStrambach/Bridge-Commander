@@ -126,19 +126,20 @@ nonisolated enum GitRepositoryWatcher {
 			// One input at a time, in arrival order: reporting may wait on `git check-ignore`.
 			// Batches are held until their repository settles (`GitChangeSettler`); a wake-up
 			// is scheduled for the next one due. Iteration also ends when the task is cancelled.
+			func report(_ classification: GitChangeClassifier.Classification) async {
+				let changes = await changes(in: classification, targets: targets)
+				if !changes.isEmpty {
+					continuation.yield(changes)
+				}
+			}
+
 			var settler = GitChangeSettler()
 			var wakeUp: Task<Void, Never>?
 			for await input in inputs {
 				if case let .events(batch) = input {
 					settler.add(GitChangeClassifier.classify(batch, targets: targets), at: .now)
 				}
-				let due = settler.takeDue(at: .now)
-				if !due.kinds.isEmpty || !due.workingTreePaths.isEmpty {
-					let changes = await changes(in: due, targets: targets)
-					if !changes.isEmpty {
-						continuation.yield(changes)
-					}
-				}
+				await report(settler.takeDue(at: .now))
 				wakeUp?.cancel()
 				wakeUp = settler.nextDeadline.map { deadline in
 					Task {
@@ -152,13 +153,7 @@ nonisolated enum GitRepositoryWatcher {
 			// The inputs ended because the targets changed (the recheck above): report what is
 			// still held, or it is lost. A cancelled watch has no one left to report to.
 			if !Task.isCancelled {
-				let held = settler.takeAll()
-				if !held.kinds.isEmpty || !held.workingTreePaths.isEmpty {
-					let changes = await changes(in: held, targets: targets)
-					if !changes.isEmpty {
-						continuation.yield(changes)
-					}
-				}
+				await report(settler.takeAll())
 			}
 			group.cancelAll()
 		}
@@ -171,7 +166,7 @@ nonisolated enum GitRepositoryWatcher {
 		case wakeUp
 	}
 
-	/// One batch, reported at once — what the watch does once a batch has settled.
+	/// One batch, reported at once, without settling.
 	static func changes(in batch: [FileSystemEvent], targets: [GitWatchTarget]) async -> [GitRepositoryChange] {
 		await changes(in: GitChangeClassifier.classify(batch, targets: targets), targets: targets)
 	}
@@ -206,11 +201,12 @@ nonisolated enum GitRepositoryWatcher {
 	/// Drops what a batch says about a working tree whose `.git` or git directory is gone.
 	/// `git worktree remove` deletes the files first and unregisters the worktree last, so a
 	/// report in between would start a `git check-ignore` and a `git status` that fail — not a
-	/// repository any more, or no folder to start in. A removal that could not delete every file leaves the folder with a `.git`
-	/// pointing to nothing (`GitWorktreeRemover.Outcome.removedLeavingFiles`): its git directory,
-	/// which git deletes on unregistering either way, is what tells. The `.worktreeList` that the
-	/// unregistering brings (reported for the main checkout) is kept, and its rescan drops the row.
-	static func dropRemovedWorkTrees(
+	/// repository any more, or no folder to start in. A removal that could not delete every file
+	/// leaves the folder with a `.git` pointing to nothing
+	/// (`GitWorktreeRemover.Outcome.removedLeavingFiles`): its git directory, which git deletes on
+	/// unregistering either way, is what tells. The `.worktreeList` that the unregistering brings
+	/// (reported for the main checkout) is kept, and its rescan drops the row.
+	private static func dropRemovedWorkTrees(
 		from classification: inout GitChangeClassifier.Classification,
 		targets: [GitWatchTarget]
 	) {
