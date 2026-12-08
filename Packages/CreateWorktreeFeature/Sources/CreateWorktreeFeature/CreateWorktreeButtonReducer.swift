@@ -6,14 +6,14 @@ import Settings
 import ToolsIntegration
 
 /// How the list opens a worktree in the built-in terminal once it has been created and scanned.
-enum WorktreeTerminalLaunch: Equatable, Sendable {
+public enum WorktreeTerminalLaunch: Equatable, Sendable {
 	/// A first tab running the group's usual startup command.
 	case terminal
 	/// A first tab running this command instead.
 	case command(String)
 
 	/// What replaces the group's startup command, or nil to keep it.
-	var startupCommandOverride: String? {
+	public var startupCommandOverride: String? {
 		switch self {
 		case .terminal: nil
 		case let .command(command): command
@@ -23,7 +23,7 @@ enum WorktreeTerminalLaunch: Equatable, Sendable {
 
 /// A worktree of the repository, the main checkout included, with what the dialog needs to tell
 /// whether a PR/MR is already checked out in it.
-struct LocalWorktree: Equatable, Sendable {
+public struct LocalWorktree: Equatable, Sendable {
 	let path: String
 	let branch: String
 	/// The fork's PR/MR head the branch was made from (`GitWorktreeCreator.pullRequestRefs`).
@@ -35,9 +35,9 @@ struct LocalWorktree: Equatable, Sendable {
 }
 
 @Reducer
-struct CreateWorktreeButtonReducer {
+public struct CreateWorktreeButtonReducer {
 	@ObservableState
-	struct State: Equatable {
+	public struct State: Equatable {
 		let repositoryPath: String
 		@Shared(.worktreeBasePath)
 		var worktreeBasePath = "../worktrees"
@@ -93,7 +93,7 @@ struct CreateWorktreeButtonReducer {
 		/// the ticket exists.
 		var claudePrompt: String = ""
 
-		init(repositoryPath: String) {
+		public init(repositoryPath: String) {
 			self.repositoryPath = repositoryPath
 			self.newTicket = NewTicketFormReducer.State(repositoryPath: repositoryPath)
 		}
@@ -201,10 +201,10 @@ struct CreateWorktreeButtonReducer {
 		}
 
 		@Presents
-		var errorAlert: AlertState<Action.ErrorAlert>?
+		public var errorAlert: AlertState<Action.ErrorAlert>?
 	}
 
-	enum Action: BindableAction {
+	public enum Action: BindableAction {
 		case binding(BindingAction<State>)
 		case newTicket(NewTicketFormReducer.Action)
 		case showDialog
@@ -236,7 +236,7 @@ struct CreateWorktreeButtonReducer {
 		case onlyMyPullRequestsChanged(Bool)
 		case startFromLocalBaseChanged(Bool)
 
-		enum ErrorAlert: Equatable {}
+		public enum ErrorAlert: Equatable {}
 	}
 
 	private enum CancelID {
@@ -264,7 +264,9 @@ struct CreateWorktreeButtonReducer {
 	@Dependency(\.continuousClock)
 	private var clock
 
-	var body: some Reducer<State, Action> {
+	public init() {}
+
+	public var body: some Reducer<State, Action> {
 		BindingReducer()
 		Scope(\.newTicket, action: \.newTicket) {
 			NewTicketFormReducer()
@@ -395,7 +397,7 @@ struct CreateWorktreeButtonReducer {
 			case .loadPullRequests:
 				state.isLoadingPullRequests = true
 				state.pullRequestError = nil
-				return .run { [path = state.repositoryPath] send in
+				return .run { [path = state.repositoryPath, gitClient, pullRequestClient] send in
 					guard let remote = await gitClient.getOriginRemote(at: path) else {
 						await send(.pullRequestsFailed("This repository has no origin remote."))
 						return

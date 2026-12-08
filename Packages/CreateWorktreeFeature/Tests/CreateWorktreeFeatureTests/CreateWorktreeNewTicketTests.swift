@@ -4,7 +4,7 @@ import GitCore
 import Settings
 import Testing
 import ToolsIntegration
-@testable import RepositoryFeature
+@testable import CreateWorktreeFeature
 
 // The create-worktree dialog's New Ticket tab: which project and fields it offers, what it files,
 // and what happens when the worktree cannot follow the ticket.

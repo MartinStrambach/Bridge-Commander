@@ -760,11 +760,15 @@ private struct PullRequestRow: View {
 	}
 }
 
-struct CreateWorktreeButtonView: View {
+public struct CreateWorktreeButtonView: View {
 	@Bindable
 	var store: StoreOf<CreateWorktreeButtonReducer>
 
-	var body: some View {
+	public init(store: StoreOf<CreateWorktreeButtonReducer>) {
+		self.store = store
+	}
+
+	public var body: some View {
 		ActionButton(
 			icon: .systemImage("plus.square.on.square"),
 			tooltip: "Create new worktree",

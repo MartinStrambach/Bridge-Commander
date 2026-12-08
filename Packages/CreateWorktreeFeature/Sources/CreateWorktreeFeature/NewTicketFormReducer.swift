@@ -17,9 +17,9 @@ struct ChoiceFieldSection: Equatable, Identifiable {
 /// The create-worktree dialog's New Ticket tab: the ticket to file before the worktree is made.
 /// Filing it is the parent's job, done on Create together with the worktree.
 @Reducer
-struct NewTicketFormReducer {
+public struct NewTicketFormReducer {
 	@ObservableState
-	struct State: Equatable {
+	public struct State: Equatable {
 		let repositoryPath: String
 		@Shared(.groupSettings)
 		var groupSettings: [String: RepoGroupSettings] = [:]
@@ -177,7 +177,7 @@ struct NewTicketFormReducer {
 		}
 	}
 
-	enum Action: BindableAction {
+	public enum Action: BindableAction {
 		case binding(BindingAction<State>)
 		/// Lists the projects and asks who the token is, unless already done or under way.
 		case load
@@ -200,7 +200,7 @@ struct NewTicketFormReducer {
 	@Dependency(YouTrackClient.self)
 	private var youTrackClient
 
-	var body: some Reducer<State, Action> {
+	public var body: some Reducer<State, Action> {
 		BindingReducer()
 		Reduce { state, action in
 			switch action {
