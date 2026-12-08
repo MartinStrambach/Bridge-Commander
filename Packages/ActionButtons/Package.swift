@@ -29,7 +29,6 @@ let package = Package(
 				"ActionButtons",
 				.product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
 				.product(name: "AppUI", package: "AppUI"),
-				.product(name: "Settings", package: "Settings"),
 				.product(name: "ToolsIntegration", package: "ToolsIntegration"),
 			]
 		),

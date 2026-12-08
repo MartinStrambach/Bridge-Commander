@@ -12,6 +12,7 @@ let package = Package(
         .package(url: "https://github.com/pointfreeco/swift-sharing", from: "2.9.1"),
         .package(path: "../GitCore"),
         .package(path: "../AppUI"),
+        .package(path: "../DiffModelMapping"),
     ],
     targets: [
         .target(
@@ -21,7 +22,7 @@ let package = Package(
                 .product(name: "Sharing", package: "swift-sharing"),
                 .product(name: "GitCore", package: "GitCore"),
                 .product(name: "AppUI", package: "AppUI"),
-                .product(name: "DiffModelMapping", package: "AppUI"),
+                .product(name: "DiffModelMapping", package: "DiffModelMapping"),
             ]
         ),
         .testTarget(
@@ -31,7 +32,7 @@ let package = Package(
                 .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
                 .product(name: "GitCore", package: "GitCore"),
                 .product(name: "AppUI", package: "AppUI"),
-                .product(name: "DiffModelMapping", package: "AppUI"),
+                .product(name: "DiffModelMapping", package: "DiffModelMapping"),
             ]
         ),
     ]

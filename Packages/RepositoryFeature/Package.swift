@@ -55,7 +55,6 @@ let package = Package(
 				.product(name: "GitGraphFeature", package: "GitGraphFeature"),
 				.product(name: "GitActionsMenu", package: "GitActionsMenu"),
 				.product(name: "ToolsIntegration", package: "ToolsIntegration"),
-				.product(name: "AppUI", package: "AppUI"),
 				.product(name: "CreateWorktreeFeature", package: "CreateWorktreeFeature"),
 				.product(name: "YouTrackMenu", package: "YouTrackMenu"),
 			]

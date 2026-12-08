@@ -20,7 +20,8 @@ Packages/
   ProcessExecution/       # Shelling out to external processes (ProcessRunner)
   GitCore/                # Git operations and models
   GitHosting/             # GitHub/GitLab pull request + pipeline services
-  AppUI/                  # Shared UI components and diff viewer (+ DiffModelMapping target)
+  AppUI/                  # Shared UI components and diff viewer (no GitCore dependency)
+  DiffModelMapping/       # GitCore diff models → AppUI's, for the features that render diffs
   Settings/               # Settings state, view, and app-wide keys
   ToolsIntegration/       # Xcode, YouTrack, Android Studio, Terminal, Claude Code
   TerminalFeature/        # Embedded terminal (session, view, store)
