@@ -11,4 +11,4 @@ Design notes and gotchas for this package. Project-wide conventions are in the r
 - `FileDiffViewer` (reducer, `FileDiffViewerReducer.swift`) / `FileDiffViewerView` — diff pane with hunk stage/unstage/discard
 - `CommitReducer` / `CommitView` — commit sheet
 - `MergeStatus` (reducer, `MergeStatusReducer.swift`) / `MergeStatusBannerView` — merge-in-progress banner
-- Display models come from the `DiffModelMapping` target in the AppUI package (`import DiffModelMapping`)
+- Display models come from the `DiffModelMapping` package (`import DiffModelMapping`)
