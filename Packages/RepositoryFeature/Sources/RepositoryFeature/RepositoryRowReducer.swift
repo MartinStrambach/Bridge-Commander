@@ -691,10 +691,11 @@ struct RepositoryRowReducer {
 
 	// MARK: - Private Effect Builders
 
-	/// Starts a status fetch, cancelling any still under way: changes on disk arrive every few
-	/// tenths of a second during a checkout or a pull, and a slower, older `git status` landing
-	/// after a newer one would leave the row showing a snapshot from the middle of it. A refresh
-	/// superseded this way is not lost — the fetch replacing it reports as one.
+	/// Starts a status fetch, cancelling any still under way: during a long checkout or pull,
+	/// changes on disk still arrive every 2 s (`GitChangeSettler`), and a slower, older
+	/// `git status` landing after a newer one would leave the row showing a snapshot from the
+	/// middle of it. A refresh superseded this way is not lost — the fetch replacing it reports
+	/// as one.
 	private func fetchBranchInfo(
 		for state: inout State,
 		afterChangeOnDisk: Bool = false

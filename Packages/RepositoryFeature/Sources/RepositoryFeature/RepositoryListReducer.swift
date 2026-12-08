@@ -1336,7 +1336,10 @@ struct RepositoryListReducer {
 	/// Points the file system watch at the rows the list has now. Rows update the moment their
 	/// repository changes on disk — a checkout in the built-in terminal, an edit, a fetch — so the
 	/// periodic refresh is only a fallback. Called after every scan; leaves a running watch alone
-	/// when the rows are the same, since restarting it would drop events in between.
+	/// when the rows are the same, since restarting it drops events in between — and the changes
+	/// the watch was still holding until their repository went quiet, up to
+	/// `GitChangeSettler.maxDelay` (2 s) of them. Such a row catches up on its next change, or
+	/// at the periodic refresh.
 	private func watchRepositories(in state: inout State) -> EffectOf<RepositoryListReducer> {
 		let paths = state.repositoryGroups
 			.flatMap { [$0.header.path] + $0.worktrees.map(\.path) }

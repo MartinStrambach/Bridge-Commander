@@ -236,6 +236,45 @@ struct GitRepositoryWatcherTests {
 		#expect(await GitRepositoryWatcher.containsUnignoredPath(paths, inWorkTree: repository.path))
 	}
 
+	/// `git worktree remove` deletes the files first; until it unregisters the worktree, nothing
+	/// about that tree should reach a row — git cannot even start there. Not repositories at all:
+	/// a `check-ignore` that ran would fail and count the paths as changed.
+	@Test
+	func aRemovedWorkTreeReportsOnlyTheListChange() async throws {
+		let root = GitWatchTarget.canonicalPath(Repository.makeDirectory())
+		defer { try? FileManager.default.removeItem(atPath: root) }
+		let fileManager = FileManager.default
+		try fileManager.createDirectory(atPath: root + "/main/.git/worktrees", withIntermediateDirectories: true)
+		// A removal that could not delete every file: the folder and its `.git` file remain, but
+		// git has unregistered the worktree and deleted its git directory.
+		try fileManager.createDirectory(atPath: root + "/leftover", withIntermediateDirectories: true)
+		try "gitdir: \(root)/main/.git/worktrees/leftover\n".write(toFile: root + "/leftover/.git", atomically: true, encoding: .utf8)
+
+		func target(_ name: String, gitDirectory: String) -> GitWatchTarget {
+			GitWatchTarget(
+				repositoryPath: root + "/" + name,
+				workTree: root + "/" + name,
+				gitDirectory: gitDirectory,
+				commonGitDirectory: root + "/main/.git"
+			)
+		}
+		let main = target("main", gitDirectory: root + "/main/.git")
+		let gone = target("gone", gitDirectory: root + "/main/.git/worktrees/gone")
+		let leftover = target("leftover", gitDirectory: root + "/main/.git/worktrees/leftover")
+
+		let changes = await GitRepositoryWatcher.changes(
+			in: [
+				FileSystemEvent(path: root + "/gone/Sources/App.swift", isCreatedOrRemoved: true),
+				FileSystemEvent(path: root + "/main/.git/worktrees/gone/HEAD", isCreatedOrRemoved: true),
+				FileSystemEvent(path: root + "/leftover/build.log"),
+				FileSystemEvent(path: root + "/main/.git/worktrees/gone", isCreatedOrRemoved: true),
+			],
+			targets: [main, gone, leftover]
+		)
+
+		#expect(changes == [GitRepositoryChange(repositoryPath: main.repositoryPath, kinds: .worktreeList)])
+	}
+
 	@Test
 	func statusLeavesTheIndexAlone() async throws {
 		let repository = try await Repository()
@@ -356,20 +395,24 @@ struct GitRepositoryWatcherTests {
 	}
 
 	@Test
-	func gitStateChangeNeedsNoIgnoreCheck() async {
-		// Not a repository at all: `check-ignore` would fail and count every path as changed, so
-		// an empty working-tree list here proves the status change was decided without it.
+	func gitStateChangeNeedsNoIgnoreCheck() async throws {
+		// Not a repository at all (an empty `.git`): `check-ignore` would fail and count every path
+		// as changed, so an empty working-tree list here proves the status change was decided
+		// without it. The `.git` is there because a tree without one counts as removed.
+		let directory = GitWatchTarget.canonicalPath(Repository.makeDirectory())
+		defer { try? FileManager.default.removeItem(atPath: directory) }
+		try FileManager.default.createDirectory(atPath: directory + "/.git", withIntermediateDirectories: true)
 		let target = GitWatchTarget(
-			repositoryPath: "/nowhere",
-			workTree: "/nowhere",
-			gitDirectory: "/nowhere/.git",
-			commonGitDirectory: "/nowhere/.git"
+			repositoryPath: directory,
+			workTree: directory,
+			gitDirectory: directory + "/.git",
+			commonGitDirectory: directory + "/.git"
 		)
 		let changes = await GitRepositoryWatcher.changes(
-			in: [FileSystemEvent(path: "/nowhere/.git/HEAD"), FileSystemEvent(path: "/nowhere/build/a")],
+			in: [FileSystemEvent(path: directory + "/.git/HEAD"), FileSystemEvent(path: directory + "/build/a")],
 			targets: [target]
 		)
-		#expect(changes == [GitRepositoryChange(repositoryPath: "/nowhere", kinds: .status)])
+		#expect(changes == [GitRepositoryChange(repositoryPath: directory, kinds: .status)])
 	}
 
 	@Test
