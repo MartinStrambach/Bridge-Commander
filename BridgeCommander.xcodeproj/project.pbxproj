@@ -12,6 +12,7 @@
 		93B04CFC2F793324008328A2 /* GitCore in Frameworks */ = {isa = PBXBuildFile; productRef = 93B04CFB2F793324008328A2 /* GitCore */; };
 		93B04CFF2F793341008328A2 /* AppUI in Frameworks */ = {isa = PBXBuildFile; productRef = 93B04CFE2F793341008328A2 /* AppUI */; };
 		93B04D022F7933BD008328A2 /* Settings in Frameworks */ = {isa = PBXBuildFile; productRef = 93B04D012F7933BD008328A2 /* Settings */; };
+		93D1FF032FF1000100AE9EB8 /* SettingsFeature in Frameworks */ = {isa = PBXBuildFile; productRef = 93D1FF042FF1000100AE9EB8 /* SettingsFeature */; };
 		93B04D052F7933CA008328A2 /* ToolsIntegration in Frameworks */ = {isa = PBXBuildFile; productRef = 93B04D042F7933CA008328A2 /* ToolsIntegration */; };
 		93B04D082F7933D7008328A2 /* TerminalFeature in Frameworks */ = {isa = PBXBuildFile; productRef = 93B04D072F7933D7008328A2 /* TerminalFeature */; };
 		93B04D0B2F7933E3008328A2 /* RepositoryFeature in Frameworks */ = {isa = PBXBuildFile; productRef = 93B04D0A2F7933E3008328A2 /* RepositoryFeature */; };
@@ -36,6 +37,8 @@
 		93B1A0022FF0000100AE9EB8 /* CreateWorktreeFeature */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = CreateWorktreeFeature; path = Packages/CreateWorktreeFeature; sourceTree = "<group>"; };
 		93B1A0012FF0000100AE9EB8 /* SimulatorFeature */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = SimulatorFeature; path = Packages/SimulatorFeature; sourceTree = "<group>"; };
 		93E7A1D42FB0000100AE9EB8 /* YouTrackMenu */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = YouTrackMenu; path = Packages/YouTrackMenu; sourceTree = "<group>"; };
+		93D1FF012FF1000100AE9EB8 /* DiffModelMapping */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = DiffModelMapping; path = Packages/DiffModelMapping; sourceTree = "<group>"; };
+		93D1FF022FF1000100AE9EB8 /* SettingsFeature */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = SettingsFeature; path = Packages/SettingsFeature; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -66,6 +69,7 @@
 			files = (
 				93B04CFF2F793341008328A2 /* AppUI in Frameworks */,
 				93B04D022F7933BD008328A2 /* Settings in Frameworks */,
+				93D1FF032FF1000100AE9EB8 /* SettingsFeature in Frameworks */,
 				93B04CFC2F793324008328A2 /* GitCore in Frameworks */,
 				93B04D082F7933D7008328A2 /* TerminalFeature in Frameworks */,
 				93B04D0B2F7933E3008328A2 /* RepositoryFeature in Frameworks */,
@@ -85,6 +89,7 @@
 				93AC71012FE0000100AE9EB8 /* ActivityLog */,
 				932CED7A2F793C71004ED67F /* AppUI */,
 				93B1A0022FF0000100AE9EB8 /* CreateWorktreeFeature */,
+				93D1FF012FF1000100AE9EB8 /* DiffModelMapping */,
 				9303DBEA2F7A967A00AE9EB8 /* GitActionsMenu */,
 				932CED7B2F793C71004ED67F /* GitCore */,
 				93761C4F2FA4111100AE9EB8 /* GitGraphFeature */,
@@ -92,6 +97,7 @@
 				93761C4E2F7A6D5D0049F6F0 /* ProcessExecution */,
 				932CED7C2F793C71004ED67F /* RepositoryFeature */,
 				932CED7D2F793C71004ED67F /* Settings */,
+				93D1FF022FF1000100AE9EB8 /* SettingsFeature */,
 				93B1A0012FF0000100AE9EB8 /* SimulatorFeature */,
 				93D4B2C12FAB515100AE9EB8 /* StagingFeature */,
 				932CED7E2F793C71004ED67F /* TerminalFeature */,
@@ -132,6 +138,7 @@
 				93B04CFB2F793324008328A2 /* GitCore */,
 				93B04CFE2F793341008328A2 /* AppUI */,
 				93B04D012F7933BD008328A2 /* Settings */,
+				93D1FF042FF1000100AE9EB8 /* SettingsFeature */,
 				93B04D042F7933CA008328A2 /* ToolsIntegration */,
 				93B04D072F7933D7008328A2 /* TerminalFeature */,
 				93B04D0A2F7933E3008328A2 /* RepositoryFeature */,
@@ -459,6 +466,10 @@
 		93B04D012F7933BD008328A2 /* Settings */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = Settings;
+		};
+		93D1FF042FF1000100AE9EB8 /* SettingsFeature */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SettingsFeature;
 		};
 		93B04D042F7933CA008328A2 /* ToolsIntegration */ = {
 			isa = XCSwiftPackageProductDependency;
