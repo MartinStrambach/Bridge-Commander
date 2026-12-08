@@ -5,39 +5,41 @@ import Settings
 import ToolsIntegration
 
 @Reducer
-struct ClaudeCodeButtonReducer {
+public struct ClaudeCodeButtonReducer {
 	@ObservableState
-	struct State: Equatable {
-		let repositoryPath: String
-		var isLaunching = false
+	public struct State: Equatable {
+		public let repositoryPath: String
+		public var isLaunching = false
 
 		@Shared(.terminalApp)
-		var terminalApp = TerminalApp.systemTerminal
+		public var terminalApp = TerminalApp.systemTerminal
 
 		@Shared(.claudeCodeOpeningBehavior)
-		var claudeCodeOpeningBehavior = TerminalOpeningBehavior.newWindow
+		public var claudeCodeOpeningBehavior = TerminalOpeningBehavior.newWindow
 
-		var mobileSubfolderPath: String
+		public var mobileSubfolderPath: String
 
 		@Presents
-		var alert: AlertState<Action.Alert>?
+		public var alert: AlertState<Action.Alert>?
 
-		init(repositoryPath: String, mobileSubfolderPath: String = "") {
+		public init(repositoryPath: String, mobileSubfolderPath: String = "") {
 			self.repositoryPath = repositoryPath
 			self.mobileSubfolderPath = mobileSubfolderPath
 		}
 	}
 
-	enum Action: Equatable {
+	public enum Action: Equatable {
 		case launchClaudeCodeButtonTapped
 		case didLaunchClaudeCode
 		case launchFailed(String)
 		case alert(PresentationAction<Alert>)
 
-		enum Alert: Equatable {}
+		public enum Alert: Equatable {}
 	}
 
-	var body: some Reducer<State, Action> {
+	public init() {}
+
+	public var body: some Reducer<State, Action> {
 		Reduce { state, action in
 			switch action {
 			case .launchClaudeCodeButtonTapped:

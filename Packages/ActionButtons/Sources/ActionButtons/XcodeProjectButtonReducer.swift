@@ -7,40 +7,40 @@ import ToolsIntegration
 // MARK: - Xcode Project Button Reducer
 
 @Reducer
-struct XcodeProjectButtonReducer {
+public struct XcodeProjectButtonReducer {
 	@ObservableState
-	struct State: Equatable {
-		let repositoryPath: String
-		var projectState: XcodeProjectState = .idle
-		var projectPath: String?
+	public struct State: Equatable {
+		public let repositoryPath: String
+		public var projectState: XcodeProjectState = .idle
+		public var projectPath: String?
 		/// The tool whose manifest the iOS subfolder holds, which the button runs when the project
 		/// is missing. Nil when there is none, and then a missing project cannot be made here.
-		var generator: ProjectGenerator?
-		var iosSubfolderPath: String
-		var xcodeFilePreference: XcodeFilePreference
+		public var generator: ProjectGenerator?
+		public var iosSubfolderPath: String
+		public var xcodeFilePreference: XcodeFilePreference
 		@Shared(.openXcodeAfterGenerate)
-		var openXcodeAfterGenerate = true
+		public var openXcodeAfterGenerate = true
 		@Shared(.misePath)
-		var misePath = NSHomeDirectory() + "/.local/bin/mise"
+		public var misePath = NSHomeDirectory() + "/.local/bin/mise"
 		@Shared(.tuistRunMode)
-		var tuistRunMode = GeneratorRunMode.mise
+		public var tuistRunMode = GeneratorRunMode.mise
 		@Shared(.xcodeGenRunMode)
-		var xcodeGenRunMode = GeneratorRunMode.mise
+		public var xcodeGenRunMode = GeneratorRunMode.mise
 		@Presents
-		var alert: AlertState<Action.Alert>?
+		public var alert: AlertState<Action.Alert>?
 		@Presents
-		var errorAlert: ScrollableAlertReducer.State?
+		public var errorAlert: ScrollableAlertReducer.State?
 
 		fileprivate var isLoaded = false
 
-		init(repositoryPath: String, iosSubfolderPath: String, xcodeFilePreference: XcodeFilePreference = .auto) {
+		public init(repositoryPath: String, iosSubfolderPath: String, xcodeFilePreference: XcodeFilePreference = .auto) {
 			self.repositoryPath = repositoryPath
 			self.iosSubfolderPath = iosSubfolderPath
 			self.xcodeFilePreference = xcodeFilePreference
 		}
 	}
 
-	enum Action {
+	public enum Action {
 		case onAppear
 		case refresh
 		case foundProjectPath(String?, generator: ProjectGenerator?)
@@ -53,7 +53,7 @@ struct XcodeProjectButtonReducer {
 		case alert(PresentationAction<Alert>)
 		case errorAlert(PresentationAction<ScrollableAlertReducer.Action>)
 
-		enum Alert: Equatable {
+		public enum Alert: Equatable {
 			case confirmGenerate
 		}
 	}
@@ -61,7 +61,9 @@ struct XcodeProjectButtonReducer {
 	@Dependency(XcodeClient.self)
 	private var xcodeClient
 
-	var body: some Reducer<State, Action> {
+	public init() {}
+
+	public var body: some Reducer<State, Action> {
 		Reduce { state, action in
 			switch action {
 			case .onAppear:
@@ -104,7 +106,7 @@ struct XcodeProjectButtonReducer {
 
 				state.projectState = .opening
 
-				return .run { send in
+				return .run { [xcodeClient] send in
 					do {
 						try await xcodeClient.openProject(at: projectPath)
 						await send(.didOpenProject)
@@ -137,7 +139,8 @@ struct XcodeProjectButtonReducer {
 					iosSubfolderPath = state.iosSubfolderPath,
 					shouldOpen = state.openXcodeAfterGenerate,
 					misePath = state.misePath,
-					runMode = generator == .tuist ? state.tuistRunMode : state.xcodeGenRunMode
+					runMode = generator == .tuist ? state.tuistRunMode : state.xcodeGenRunMode,
+					xcodeClient
 				] send in
 					do {
 						// Progress is awaited, not sent from a detached `Task`: unordered, the last
@@ -199,7 +202,7 @@ struct XcodeProjectButtonReducer {
 			return .none
 		}
 
-		return .run { [path = state.repositoryPath, iosSubfolderPath = state.iosSubfolderPath, preference = state.xcodeFilePreference] send in
+		return .run { [path = state.repositoryPath, iosSubfolderPath = state.iosSubfolderPath, preference = state.xcodeFilePreference, xcodeClient] send in
 			let projectPath = xcodeClient.findXcodeProject(in: path, iosSubfolderPath: iosSubfolderPath, preference: preference)
 			let generator = xcodeClient.projectGenerator(in: path, iosSubfolderPath: iosSubfolderPath)
 			await send(.foundProjectPath(projectPath, generator: generator))

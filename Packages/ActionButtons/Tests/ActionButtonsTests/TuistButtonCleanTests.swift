@@ -3,7 +3,7 @@ import ComposableArchitecture
 import Foundation
 import Testing
 import ToolsIntegration
-@testable import RepositoryFeature
+@testable import ActionButtons
 
 @Suite("Tuist button clean action")
 struct TuistButtonCleanTests {

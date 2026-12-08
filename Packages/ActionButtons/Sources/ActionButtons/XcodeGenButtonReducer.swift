@@ -8,31 +8,31 @@ import ToolsIntegration
 
 /// The XcodeGen menu: generate the Xcode project from the spec, open the spec, show its summary.
 @Reducer
-struct XcodeGenButtonReducer {
+public struct XcodeGenButtonReducer {
 	@ObservableState
-	struct State: Equatable {
-		let repositoryPath: String
-		var runningAction: XcodeGenAction?
-		var iosSubfolderPath: String
+	public struct State: Equatable {
+		public let repositoryPath: String
+		public var runningAction: XcodeGenAction?
+		public var iosSubfolderPath: String
 		/// Which of a workspace and a project a Generate opens, as the group's Xcode button does.
-		var xcodeFilePreference: XcodeFilePreference
+		public var xcodeFilePreference: XcodeFilePreference
 		@Shared(.openXcodeAfterGenerate)
-		var openXcodeAfterGenerate = true
+		public var openXcodeAfterGenerate = true
 		@Shared(.misePath)
-		var misePath = NSHomeDirectory() + "/.local/bin/mise"
+		public var misePath = NSHomeDirectory() + "/.local/bin/mise"
 		@Shared(.xcodeGenRunMode)
-		var xcodeGenRunMode = GeneratorRunMode.mise
+		public var xcodeGenRunMode = GeneratorRunMode.mise
 		@Presents
-		var alert: ScrollableAlertReducer.State?
+		public var alert: ScrollableAlertReducer.State?
 
-		init(repositoryPath: String, iosSubfolderPath: String, xcodeFilePreference: XcodeFilePreference = .auto) {
+		public init(repositoryPath: String, iosSubfolderPath: String, xcodeFilePreference: XcodeFilePreference = .auto) {
 			self.repositoryPath = repositoryPath
 			self.iosSubfolderPath = iosSubfolderPath
 			self.xcodeFilePreference = xcodeFilePreference
 		}
 	}
 
-	enum Action {
+	public enum Action {
 		case generateTapped
 		case generateUsingCacheTapped
 		case dumpSummaryTapped
@@ -48,7 +48,9 @@ struct XcodeGenButtonReducer {
 	@Dependency(XcodeClient.self)
 	private var xcodeClient
 
-	var body: some Reducer<State, Action> {
+	public init() {}
+
+	public var body: some Reducer<State, Action> {
 		Reduce { state, action in
 			switch action {
 			case .generateTapped:
@@ -61,7 +63,7 @@ struct XcodeGenButtonReducer {
 				return run(.dumpSummary, state: &state)
 
 			case .editSpecTapped:
-				return .run { [repositoryPath = state.repositoryPath, iosSubfolderPath = state.iosSubfolderPath] send in
+				return .run { [repositoryPath = state.repositoryPath, iosSubfolderPath = state.iosSubfolderPath, xcodeGenClient] send in
 					do {
 						try await xcodeGenClient.openSpec(repositoryPath: repositoryPath, iosSubfolderPath: iosSubfolderPath)
 					}
@@ -120,7 +122,9 @@ struct XcodeGenButtonReducer {
 			shouldOpen = state.openXcodeAfterGenerate,
 			preference = state.xcodeFilePreference,
 			misePath = state.misePath,
-			runMode = state.xcodeGenRunMode
+			runMode = state.xcodeGenRunMode,
+			xcodeGenClient,
+			xcodeClient
 		] send in
 			let iosFolderPath = XcodeProjectDetector.iosFolderPath(in: repositoryPath, iosSubfolderPath: iosSubfolderPath)
 			var result = await xcodeGenClient.run(action: action, at: iosFolderPath, misePath: misePath, runMode: runMode)

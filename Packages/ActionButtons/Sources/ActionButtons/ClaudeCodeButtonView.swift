@@ -4,9 +4,9 @@ import AppUI
 
 // MARK: - Claude Code Button View
 
-struct ClaudeCodeButtonView: View {
+public struct ClaudeCodeButtonView: View {
 	@Bindable
-	var store: StoreOf<ClaudeCodeButtonReducer>
+	public var store: StoreOf<ClaudeCodeButtonReducer>
 
 	private var buttonTooltip: String {
 		if store.isLaunching {
@@ -17,7 +17,11 @@ struct ClaudeCodeButtonView: View {
 		}
 	}
 
-	var body: some View {
+	public init(store: StoreOf<ClaudeCodeButtonReducer>) {
+		self.store = store
+	}
+
+	public var body: some View {
 		ToolButton(
 			label: store.isLaunching ? "Launching" : "Claude Code",
 			icon: .systemImage("sparkles"),
@@ -31,7 +35,7 @@ struct ClaudeCodeButtonView: View {
 
 }
 
-extension Store where State == ClaudeCodeButtonReducer.State, Action == ClaudeCodeButtonReducer.Action {
+public extension Store where State == ClaudeCodeButtonReducer.State, Action == ClaudeCodeButtonReducer.Action {
 	/// The button as an entry of the repository row's "⋯" menu.
 	var menuEntry: PopUpMenuAction {
 		PopUpMenuAction(
@@ -44,7 +48,7 @@ extension Store where State == ClaudeCodeButtonReducer.State, Action == ClaudeCo
 	}
 }
 
-extension View {
+public extension View {
 	/// The Claude Code button's error alert, for a `ClaudeCodeMenuItem`.
 	func claudeCodePresentations(store: StoreOf<ClaudeCodeButtonReducer>) -> some View {
 		modifier(ClaudeCodePresentations(store: store))

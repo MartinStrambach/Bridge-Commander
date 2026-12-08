@@ -5,16 +5,16 @@ import ToolsIntegration
 
 // MARK: - Xcode Project Button View
 
-struct XcodeProjectButtonView: View {
-	enum Style {
+public struct XcodeProjectButtonView: View {
+	public enum Style {
 		case tool
 		case compact
 	}
 
 	@Bindable
-	var store: StoreOf<XcodeProjectButtonReducer>
+	public var store: StoreOf<XcodeProjectButtonReducer>
 
-	var style: Style = .tool
+	public var style: Style = .tool
 
 	private var isNotFound: Bool {
 		store.projectState == .idle && store.projectPath == nil && store.generator == nil
@@ -80,7 +80,12 @@ struct XcodeProjectButtonView: View {
 		}
 	}
 
-	var body: some View {
+	public init(store: StoreOf<XcodeProjectButtonReducer>, style: Style = .tool) {
+		self.store = store
+		self.style = style
+	}
+
+	public var body: some View {
 		Group {
 			switch style {
 			case .tool:
@@ -120,7 +125,7 @@ struct XcodeProjectButtonView: View {
 	}
 }
 
-extension Store where State == XcodeProjectButtonReducer.State, Action == XcodeProjectButtonReducer.Action {
+public extension Store where State == XcodeProjectButtonReducer.State, Action == XcodeProjectButtonReducer.Action {
 	/// The button as an entry of the repository row's "⋯" menu.
 	var menuEntry: PopUpMenuAction {
 		PopUpMenuAction(
@@ -154,7 +159,7 @@ extension Store where State == XcodeProjectButtonReducer.State, Action == XcodeP
 	}
 }
 
-extension View {
+public extension View {
 	/// The Xcode button's alerts. Applied by `XcodeProjectButtonView` itself; an
 	/// `XcodeProjectMenuItem` needs it on a view outside the menu it sits in.
 	func xcodeProjectPresentations(store: StoreOf<XcodeProjectButtonReducer>) -> some View {

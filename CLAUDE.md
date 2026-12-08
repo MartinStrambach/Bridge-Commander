@@ -24,7 +24,7 @@ Packages/
   Settings/               # Settings state, view, and app-wide keys
   ToolsIntegration/       # Xcode, YouTrack, Android Studio, Terminal, Claude Code
   TerminalFeature/        # Embedded terminal (session, view, store)
-  ActionButtons/          # Android Studio button Reducer+View pair
+  ActionButtons/          # Row tool buttons and generator menus (Android Studio, Xcode, Claude Code, Tuist, XcodeGen)
   GitActionsMenu/         # Git actions menu (push/pull/fetch/stash/merge/checkout default/discard/abort)
   YouTrackMenu/           # YouTrack ticket menu (move to a reachable state)
   GitGraphFeature/        # Commit graph view + selected commit's diff
@@ -44,7 +44,7 @@ The Homer console section is the `HomerFeature` product of a separate repository
 
 ### Package READMEs
 
-Each package's design notes and gotchas live in `Packages/<Name>/README.md` (the app target's in `BridgeCommander/README.md`); ActionButtons and GitActionsMenu have none yet — create one when there is a decision to record there. **Read the README of every package you are about to change before editing it**, and record new non-obvious decisions there, not in this file. Only project-wide information belongs here.
+Each package's design notes and gotchas live in `Packages/<Name>/README.md` (the app target's in `BridgeCommander/README.md`); GitActionsMenu has none yet — create one when there is a decision to record there. **Read the README of every package you are about to change before editing it**, and record new non-obvious decisions there, not in this file. Only project-wide information belongs here.
 
 ## Architecture
 
@@ -55,7 +55,7 @@ TCA throughout. Dependencies are `@DependencyClient` structs of closures, confor
 ## Common Tasks
 
 **New Button:**
-- Create `XxxButtonReducer.swift` + `XxxButtonView.swift` in `Packages/RepositoryFeature/Sources/RepositoryFeature/`
+- A tool button or generator menu (an IDE, a build tool) goes in `Packages/ActionButtons/Sources/ActionButtons/` as `XxxButtonReducer.swift` + `XxxButtonView.swift`, public like its neighbours (see `Packages/ActionButtons/README.md`); any other row button in `Packages/RepositoryFeature/Sources/RepositoryFeature/`
 - If it goes in the row's action bar: add a `RepositoryRowItem` case (`Settings/RepositoryRowLayout.swift`), render it in `RepositoryRowView`'s item switch and in `RepositoryRowMoreMenu.swift` (see `Packages/RepositoryFeature/README.md`)
 
 **New Git Operation:**
