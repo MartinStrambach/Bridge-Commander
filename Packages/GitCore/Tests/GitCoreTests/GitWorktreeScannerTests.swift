@@ -80,6 +80,54 @@ struct GitWorktreeScannerTests {
 		#expect(worktree?.branchName == nil)
 	}
 
+	// MARK: - Worktree being created
+
+	/// Leaves the worktree as `git worktree add` keeps it during its checkout: locked, with no
+	/// `index` yet.
+	private func simulateCheckoutInProgress(in repository: Repository) async throws {
+		try await repository.git("worktree", "lock", "--reason", "initializing", repository.worktreePath)
+		let gitDirectory = try #require(GitDirectoryResolver.resolveGitDirectory(at: repository.worktreePath))
+		try FileManager.default.removeItem(atPath: gitDirectory + "/index")
+	}
+
+	@Test
+	func worktreeStillBeingCheckedOutIsLeftOut() async throws {
+		let repository = try await Repository()
+		defer { repository.remove() }
+
+		try await simulateCheckoutInProgress(in: repository)
+
+		let repositories = await GitWorktreeScanner.listWorktrees(forRepo: repository.path)
+
+		#expect(repositories.map(\.isWorktree) == [false])
+	}
+
+	@Test
+	func worktreeLockedByTheUserIsListed() async throws {
+		let repository = try await Repository()
+		defer { repository.remove() }
+
+		try await repository.git("worktree", "lock", "--reason", "on a removable drive", repository.worktreePath)
+
+		#expect(await repository.scannedWorktree() != nil)
+	}
+
+	@Test
+	func worktreeWhoseCreationWasKilledIsListedOnceItsLockIsOld() async throws {
+		let repository = try await Repository()
+		defer { repository.remove() }
+
+		try await simulateCheckoutInProgress(in: repository)
+		let block = "worktree \(repository.worktreePath)\nHEAD 0\ndetached\nlocked initializing"
+
+		#expect(GitWorktreeScanner.isBeingCreated(block: block, worktreePath: repository.worktreePath))
+		#expect(!GitWorktreeScanner.isBeingCreated(
+			block: block,
+			worktreePath: repository.worktreePath,
+			now: Date().addingTimeInterval(GitWorktreeScanner.staleCreationLockAge + 1)
+		))
+	}
+
 	/// `git worktree list` reports a rebasing worktree as detached, like `git status` does.
 	@Test(arguments: [["rebase"], ["rebase", "--apply"]])
 	func rebasingWorktreeStaysOnTheBranchBeingRebased(rebase: [String]) async throws {

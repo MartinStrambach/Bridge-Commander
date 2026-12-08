@@ -4,9 +4,15 @@ import ProcessExecution
 public nonisolated enum GitWorktreeScanner {
 
 	/// Lists all worktrees for a given repository using `git worktree list --porcelain`
-	/// - Parameter repositoryPath: The path to the main Git repository
+	/// - Parameters:
+	///   - repositoryPath: The path to the main Git repository
+	///   - includingBeingCreated: Also list worktrees `git worktree add` is still checking out
+	///     (`isBeingCreated`), which a row should not show yet but git has registered
 	/// - Returns: An array of ScannedRepository entries (main repo first, then worktrees)
-	public static func listWorktrees(forRepo repositoryPath: String) async -> [ScannedRepository] {
+	public static func listWorktrees(
+		forRepo repositoryPath: String,
+		includingBeingCreated: Bool = false
+	) async -> [ScannedRepository] {
 		let result = await ProcessRunner.runGit(
 			arguments: ["worktree", "list", "--porcelain"],
 			at: repositoryPath
@@ -31,6 +37,10 @@ public nonisolated enum GitWorktreeScanner {
 			}
 
 			let isWorktree = index != 0
+			if isWorktree, !includingBeingCreated, isBeingCreated(block: trimmed, worktreePath: worktreePath) {
+				continue
+			}
+
 			let url = URL(fileURLWithPath: worktreePath)
 			let name = url.lastPathComponent
 			let directory = url.deletingLastPathComponent().path
@@ -56,6 +66,37 @@ public nonisolated enum GitWorktreeScanner {
 		}
 
 		return repositories
+	}
+
+	/// A lock left behind by a `git worktree add` that was killed is this old before the worktree
+	/// is listed again, so the broken worktree does not stay hidden for good.
+	static let staleCreationLockAge: TimeInterval = 10 * 60
+
+	/// Whether `git worktree add` is still checking the worktree out. A row for it would show a
+	/// half-written tree and run `git status` on every batch of files the checkout writes —
+	/// hundreds of runs, each cancelling the last.
+	///
+	/// Git locks the worktree (`worktrees/<id>/locked`, reason "initializing") for the whole
+	/// checkout and writes its `index` only at the end (checked 2026-12-08 against git 2.54.0,
+	/// Apple Git-157). The reason is translated in a localized git, so the missing `index` is what
+	/// tells a checkout from a worktree locked with `git worktree lock`. The lock's removal at the
+	/// end rescans the group (`GitChangeClassifier`).
+	static func isBeingCreated(block: String, worktreePath: String, now: Date = Date()) -> Bool {
+		let isLocked = block.components(separatedBy: "\n").contains { $0 == "locked" || $0.hasPrefix("locked ") }
+		guard isLocked, let gitDirectory = GitDirectoryResolver.resolveGitDirectory(at: worktreePath) else {
+			return false
+		}
+
+		let fileManager = FileManager.default
+		guard
+			!fileManager.fileExists(atPath: gitDirectory + "/index"),
+			let attributes = try? fileManager.attributesOfItem(atPath: gitDirectory + "/locked"),
+			let lockedAt = attributes[.modificationDate] as? Date
+		else {
+			return false
+		}
+
+		return now.timeIntervalSince(lockedAt) < staleCreationLockAge
 	}
 
 	private static func extractValue(from block: String, prefix: String) -> String? {
