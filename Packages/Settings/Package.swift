@@ -1,6 +1,8 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
+// The app's settings as values and `@Shared` keys, read by every feature. The Settings screen
+// (reducer, view, backup) is the SettingsFeature package, which only the app target uses.
 let package = Package(
     name: "Settings",
     platforms: [.macOS(.v26)],
@@ -8,10 +10,8 @@ let package = Package(
         .library(name: "Settings", targets: ["Settings"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/pointfreeco/swift-composable-architecture.git", from: "1.26.1", traits: ["ComposableArchitecture2Deprecations", "ComposableArchitecture2DeprecationOverloads"]),
         .package(url: "https://github.com/pointfreeco/swift-sharing", from: "2.9.1"),
         .package(path: "../ToolsIntegration"),
-        .package(path: "../GitHosting"),
         .package(path: "../AppUI"),
         .package(path: "../ActivityLog"),
     ],
@@ -19,10 +19,8 @@ let package = Package(
         .target(
             name: "Settings",
             dependencies: [
-                .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
                 .product(name: "Sharing", package: "swift-sharing"),
                 .product(name: "ToolsIntegration", package: "ToolsIntegration"),
-                .product(name: "GitHosting", package: "GitHosting"),
                 .product(name: "AppUI", package: "AppUI"),
                 .product(name: "ActivityLog", package: "ActivityLog"),
             ]
@@ -31,8 +29,8 @@ let package = Package(
             name: "SettingsTests",
             dependencies: [
                 "Settings",
-                .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
                 .product(name: "ToolsIntegration", package: "ToolsIntegration"),
+                .product(name: "AppUI", package: "AppUI"),
             ]
         ),
     ]

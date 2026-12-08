@@ -1,5 +1,6 @@
 import Foundation
 import GitHosting
+import Settings
 import Sharing
 import ToolsIntegration
 

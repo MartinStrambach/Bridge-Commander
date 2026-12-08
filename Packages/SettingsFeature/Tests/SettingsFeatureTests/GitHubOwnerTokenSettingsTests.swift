@@ -2,7 +2,7 @@ import ComposableArchitecture
 import Foundation
 import GitHosting
 import Testing
-@testable import Settings
+@testable import SettingsFeature
 
 @MainActor
 @Suite("SettingsReducer GitHub tokens by owner")

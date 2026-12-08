@@ -2,6 +2,7 @@ import AppUI
 import ComposableArchitecture
 import Foundation
 import GitHosting
+import Settings
 import ToolsIntegration
 
 /// Outcome of a "Test Connection" run against a hosting provider token.

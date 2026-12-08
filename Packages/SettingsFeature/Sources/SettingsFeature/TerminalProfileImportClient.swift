@@ -1,6 +1,7 @@
 import Dependencies
 import DependenciesMacros
 import Foundation
+import Settings
 
 /// Imports Terminal.app color profiles, either from Terminal's own settings or from files the
 /// user picked. Wrapped as a dependency so the reducer's import flow is testable without

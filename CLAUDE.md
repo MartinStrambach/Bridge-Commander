@@ -22,7 +22,8 @@ Packages/
   GitHosting/             # GitHub/GitLab pull request + pipeline services
   AppUI/                  # Shared UI components and diff viewer (no GitCore dependency)
   DiffModelMapping/       # GitCore diff models → AppUI's, for the features that render diffs
-  Settings/               # Settings state, view, and app-wide keys
+  Settings/               # Settings values and app-wide @Shared keys (what features read)
+  SettingsFeature/        # Settings screen: reducer, view, backup (used only by the app target)
   ToolsIntegration/       # Xcode, YouTrack, Android Studio, Terminal, Claude Code
   TerminalFeature/        # Embedded terminal (session, view, store)
   ActionButtons/          # Row tool buttons and generator menus (Android Studio, Xcode, Claude Code, Tuist, XcodeGen)

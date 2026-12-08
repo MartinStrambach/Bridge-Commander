@@ -2,6 +2,7 @@ import ActivityLog
 import ComposableArchitecture
 import RepositoryFeature
 import Settings
+import SettingsFeature
 import Sparkle
 import SwiftUI
 

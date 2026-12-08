@@ -1,9 +1,10 @@
 import ComposableArchitecture
 import Foundation
 import GitHosting
+import Settings
 import Testing
 import ToolsIntegration
-@testable import Settings
+@testable import SettingsFeature
 
 @MainActor
 @Suite("SettingsReducer")
