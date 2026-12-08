@@ -95,6 +95,14 @@ struct GitRepositoryWatcherTests {
 	}
 
 	@Test
+	func finishingAWorktreeCheckoutAsksForTheListAgain() {
+		// `git worktree add` deletes the lock once its checkout is done; the scan skipped it until then.
+		let unlocked = classify(FileSystemEvent(path: "/r/.git/worktrees/other/locked", isCreatedOrRemoved: true))
+		#expect(unlocked.kinds == ["/r": .worktreeList])
+		#expect(classify(FileSystemEvent(path: "/r/.git/worktrees/other/locked")) == .init())
+	}
+
+	@Test
 	func modifyingAWorktreeEntryIsNotAListChange() {
 		#expect(classify(FileSystemEvent(path: "/r/.git/worktrees/feature")) == .init())
 		#expect(classify(FileSystemEvent(path: "/r/.git/worktrees/feature/commondir")) == .init())

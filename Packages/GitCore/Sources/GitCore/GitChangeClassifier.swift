@@ -241,10 +241,13 @@ nonisolated enum GitChangeClassifier {
 
 		case "worktrees"
 			where (components.count == 2 && event.isCreatedOrRemoved)
-			|| (components.count == 3 && components[2] == "gitdir"):
+			|| (components.count == 3 && components[2] == "gitdir")
+			|| (components.count == 3 && components[2] == "locked" && event.isCreatedOrRemoved):
 			// `git worktree add` creates `worktrees/<name>`, `remove`/`prune` deletes it, and
-			// `move` (or `repair`) only rewrites its `gitdir` — the worktree's path. Other changes
-			// inside an existing one are its own `HEAD`/`index`, handled above.
+			// `move` (or `repair`) only rewrites its `gitdir` — the worktree's path. `add` also
+			// deletes `locked` once its checkout is done: the scan leaves the worktree out until
+			// then (`GitWorktreeScanner.isBeingCreated`). Other changes inside an existing one are
+			// its own `HEAD`/`index`, handled above.
 			let main = sharing.first { $0.gitDirectory == commonGitDirectory } ?? sharing.first
 			if let main {
 				result.kinds[main.repositoryPath, default: []].insert(.worktreeList)

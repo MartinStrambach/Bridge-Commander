@@ -73,7 +73,7 @@ public nonisolated enum GitWorktreeRemover {
 	/// Whether git lists `path` among the worktrees of the repository at `mainRepositoryPath`;
 	/// nil when the list cannot be read.
 	private static func isRegistered(_ path: String, in mainRepositoryPath: String) async -> Bool? {
-		let worktrees = await GitWorktreeScanner.listWorktrees(forRepo: mainRepositoryPath)
+		let worktrees = await GitWorktreeScanner.listWorktrees(forRepo: mainRepositoryPath, includingBeingCreated: true)
 		// The main repository is always listed, so an empty list is a failed one.
 		guard !worktrees.isEmpty else {
 			return nil
