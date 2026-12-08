@@ -300,7 +300,7 @@ struct CreateWorktreeDialogView: View {
 				set: { store.send(.pullRequestSelected($0)) }
 			)) {
 				ForEach(store.filteredPullRequests) { pullRequest in
-					PullRequestRow(pullRequest: pullRequest)
+					PullRequestRow(pullRequest: pullRequest, existingWorktree: store.state.existingWorktree(for: pullRequest))
 						.tag(pullRequest.number)
 				}
 			}
@@ -317,7 +317,15 @@ struct CreateWorktreeDialogView: View {
 			if let error = store.pullRequestSearchError {
 				sectionNote("\(error) — showing only the most recently updated")
 			}
-			if let pullRequest = store.selectedPullRequest {
+			if let worktree = store.selectedPullRequestWorktree {
+				Label("Already checked out in \(worktree.name)", systemImage: "exclamationmark.triangle")
+					.scaledFont(.caption)
+					.foregroundStyle(.orange)
+					.lineLimit(1)
+					.truncationMode(.middle)
+					.help(worktree.path)
+			}
+			else if let pullRequest = store.selectedPullRequest {
 				sectionNote("Checks out \(pullRequest.headBranchLabel)\(pullRequest.isFromFork ? " from a fork" : "")")
 			}
 		}
@@ -708,6 +716,8 @@ private struct TicketRow: View {
 
 private struct PullRequestRow: View {
 	let pullRequest: OpenPullRequest
+	/// Where the PR/MR is checked out already; such a row cannot be created again.
+	let existingWorktree: LocalWorktree?
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 2) {
@@ -727,6 +737,17 @@ private struct PullRequestRow: View {
 						.padding(.vertical, 1)
 						.background(Color.secondary.opacity(0.16), in: Capsule())
 				}
+				if let existingWorktree {
+					Label("Checked out", systemImage: "folder.fill")
+						.labelStyle(.titleAndIcon)
+						.scaledFont(.caption2)
+						.fontWeight(.medium)
+						.foregroundStyle(.secondary)
+						.padding(.horizontal, 6)
+						.padding(.vertical, 1)
+						.background(Color.secondary.opacity(0.16), in: Capsule())
+						.help("Already checked out in \(existingWorktree.path)")
+				}
 			}
 			Text([pullRequest.headBranchLabel, pullRequest.author].compactMap(\.self).joined(separator: " · "))
 				.scaledFont(.caption)
@@ -734,7 +755,8 @@ private struct PullRequestRow: View {
 				.lineLimit(1)
 				.truncationMode(.middle)
 		}
-		.help(pullRequest.title)
+		// Both lines truncate; the branch is usually the longer one.
+		.help("\(pullRequest.title)\n\(pullRequest.headBranchLabel)")
 	}
 }
 

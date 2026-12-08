@@ -21,6 +21,19 @@ enum WorktreeTerminalLaunch: Equatable, Sendable {
 	}
 }
 
+/// A worktree of the repository, the main checkout included, with what the dialog needs to tell
+/// whether a PR/MR is already checked out in it.
+struct LocalWorktree: Equatable, Sendable {
+	let path: String
+	let branch: String
+	/// The fork's PR/MR head the branch was made from (`GitWorktreeCreator.pullRequestRefs`).
+	var pullRequestRef: String?
+
+	var name: String {
+		URL(fileURLWithPath: path).lastPathComponent
+	}
+}
+
 @Reducer
 struct CreateWorktreeButtonReducer {
 	@ObservableState
@@ -71,6 +84,9 @@ struct CreateWorktreeButtonReducer {
 		var isLoadingPullRequests = false
 		var pullRequestError: String?
 		var selectedPullRequestNumber: Int?
+		/// The repository's worktrees on a branch, read as the dialog opens. A PR/MR checked out in
+		/// one of them is marked and cannot be picked for another: git checks a branch out once.
+		var localWorktrees: [LocalWorktree] = []
 
 		/// Typed after `claude` when the follow-up runs Claude; blank starts it without a prompt.
 		/// Prefilled from the picked ticket or PR; for a new ticket, a blank one is filled in once
@@ -125,6 +141,23 @@ struct CreateWorktreeButtonReducer {
 			}
 		}
 
+		/// The worktree that already has the PR/MR's branch checked out, if any.
+		func existingWorktree(for pullRequest: OpenPullRequest) -> LocalWorktree? {
+			guard pullRequest.isFromFork else {
+				return localWorktrees.first { $0.branch == pullRequest.sourceBranch }
+			}
+			// A fork's branch names are guesses that can name any local branch (a fork's PR often
+			// comes from its `main`); only a branch the creator made for this PR/MR counts.
+			return localWorktrees.first { worktree in
+				worktree.pullRequestRef == pullRequest.headRef
+					&& pullRequest.forkBranchCandidates.contains(worktree.branch)
+			}
+		}
+
+		var selectedPullRequestWorktree: LocalWorktree? {
+			selectedPullRequest.flatMap(existingWorktree(for:))
+		}
+
 		var canCreate: Bool {
 			switch source {
 			case .branch:
@@ -134,7 +167,7 @@ struct CreateWorktreeButtonReducer {
 			case .newTicket:
 				!availableBranches.isEmpty && newTicket.canSubmit
 			case .pullRequest:
-				selectedPullRequest != nil
+				selectedPullRequest != nil && selectedPullRequestWorktree == nil
 			}
 		}
 
@@ -187,6 +220,7 @@ struct CreateWorktreeButtonReducer {
 		case didFailWithError(String)
 		case loadBranches
 		case branchesLoaded([BranchInfo])
+		case localWorktreesLoaded([LocalWorktree])
 		case sourceChanged(WorktreeSource)
 		case followUpChanged(WorktreeCreationFollowUp)
 		case searchTickets
@@ -209,6 +243,7 @@ struct CreateWorktreeButtonReducer {
 		case ticketSearch
 		case pullRequests
 		case pullRequestSearch
+		case localWorktrees
 	}
 
 	/// Typing pauses this long before YouTrack is asked, so a search is not sent per keystroke.
@@ -254,7 +289,11 @@ struct CreateWorktreeButtonReducer {
 				state.claudePrompt = ""
 				state.source = (state.groupSettings[state.repositoryPath] ?? RepoGroupSettings())
 					.openingWorktreeSource(fallback: state.legacyDefaultSource)
-				return .merge(.send(.loadBranches), loadSourceItems(for: state.source, in: &state))
+				return .merge(
+					.send(.loadBranches),
+					loadLocalWorktrees(at: state.repositoryPath),
+					loadSourceItems(for: state.source, in: &state)
+				)
 
 			case .loadBranches:
 				state.isLoadingBranches = true
@@ -274,6 +313,10 @@ struct CreateWorktreeButtonReducer {
 				) {
 					state.selectedBaseBranch = resolved
 				}
+				return .none
+
+			case let .localWorktreesLoaded(worktrees):
+				state.localWorktrees = worktrees
 				return .none
 
 			case let .sourceChanged(source):
@@ -432,7 +475,8 @@ struct CreateWorktreeButtonReducer {
 				return .merge(
 					.cancel(id: CancelID.ticketSearch),
 					.cancel(id: CancelID.pullRequests),
-					.cancel(id: CancelID.pullRequestSearch)
+					.cancel(id: CancelID.pullRequestSearch),
+					.cancel(id: CancelID.localWorktrees)
 				)
 
 			case .confirmCreation:
@@ -586,6 +630,22 @@ struct CreateWorktreeButtonReducer {
 		}
 	}
 
+	/// Lists the repository's worktrees with the fork PR/MR each one's branch was made for. Ones
+	/// still being checked out count: their branch is taken already.
+	private func loadLocalWorktrees(at path: String) -> Effect<Action> {
+		.run { [gitClient] send in
+			async let listed = gitClient.listWorktrees(path)
+			async let pullRequestRefs = gitClient.pullRequestRefs(path)
+			let (all, refs) = await (listed, pullRequestRefs)
+			let worktrees = all.compactMap { worktree in
+				worktree.branchName.map { LocalWorktree(path: worktree.path, branch: $0, pullRequestRef: refs[$0]) }
+			}
+			await send(.localWorktreesLoaded(worktrees))
+		}
+		// A dialog closed and reopened quickly must not get the older listing last.
+		.cancellable(id: CancelID.localWorktrees, cancelInFlight: true)
+	}
+
 	/// Starts the list the source picks from, unless it is already loaded or loading.
 	private func loadSourceItems(for source: WorktreeSource, in state: inout State) -> Effect<Action> {
 		switch source {
@@ -704,6 +764,7 @@ struct CreateWorktreeButtonReducer {
 		state.pullRequestSearchError = nil
 		state.isLoadingPullRequests = false
 		state.selectedPullRequestNumber = nil
+		state.localWorktrees = []
 		state.claudePrompt = ""
 		state.newTicket = NewTicketFormReducer.State(repositoryPath: state.repositoryPath)
 	}

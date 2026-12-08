@@ -149,4 +149,31 @@ struct GitWorktreeCreatorForkTests {
 			try await fixture.create(candidates: ["main"])
 		}
 	}
+
+	@Test
+	func theBranchMadeForThePullRequestReportsItsRef() async throws {
+		let fixture = try await Fixture()
+		defer { fixture.remove() }
+		#expect(await GitWorktreeCreator.pullRequestRefs(at: fixture.clone).isEmpty)
+
+		_ = try await fixture.create(candidates: ["main", "someone/main.v2"])
+
+		#expect(await GitWorktreeCreator.pullRequestRefs(at: fixture.clone) == ["someone/main.v2": "refs/pull/1/head"])
+	}
+
+	@Test
+	func parsesPullRequestRefLinesAndSkipsOthers() {
+		let output = """
+		branch.feature.x.bridgecommanderpullrequest refs/merge-requests/7/head
+		branch.Fix.bridgeCommanderPullRequest refs/pull/3/head
+		branch..bridgecommanderpullrequest refs/pull/4/head
+		remote.origin.bridgecommanderpullrequest refs/pull/5/head
+
+		"""
+
+		#expect(GitWorktreeCreator.parsePullRequestRefs(output) == [
+			"feature.x": "refs/merge-requests/7/head",
+			"Fix": "refs/pull/3/head",
+		])
+	}
 }

@@ -242,6 +242,38 @@ public nonisolated enum GitWorktreeCreator {
 	/// branch's own config section — `git branch -d/-m` drop or move it with the branch.
 	static let pullRequestRefKey = "bridgeCommanderPullRequest"
 
+	/// The ref each local branch `createWorktree(fetching:…)` made was fetched from
+	/// (`pullRequestRefKey`), by branch name. Empty when there are none.
+	public static func pullRequestRefs(at repositoryPath: String) async -> [String: String] {
+		// Git matches the regex against the canonical key, whose variable name is lowercased.
+		let result = await ProcessRunner.runGit(
+			arguments: ["config", "--get-regexp", "^branch\\..*\\.\(pullRequestRefKey.lowercased())$"],
+			at: repositoryPath
+		)
+		return parsePullRequestRefs(result.outputString)
+	}
+
+	/// Reads `git config --get-regexp` lines, `branch.<name>.bridgecommanderpullrequest <ref>`. A
+	/// branch name has no spaces, so the key ends at the first one; it may have dots.
+	static func parsePullRequestRefs(_ output: String) -> [String: String] {
+		let prefix = "branch."
+		let suffix = "." + pullRequestRefKey.lowercased()
+		var refs: [String: String] = [:]
+		for line in output.split(separator: "\n") {
+			guard let space = line.firstIndex(of: " ") else {
+				continue
+			}
+			let key = line[..<space]
+			let ref = line[line.index(after: space)...].trimmingCharacters(in: .whitespaces)
+			guard key.hasPrefix(prefix), key.lowercased().hasSuffix(suffix),
+			      key.count > prefix.count + suffix.count, !ref.isEmpty else {
+				continue
+			}
+			refs[String(key.dropFirst(prefix.count).dropLast(suffix.count))] = ref
+		}
+		return refs
+	}
+
 	private static func addWorktree(
 		arguments: [String],
 		branch: String,
