@@ -12,6 +12,7 @@ let package = Package(
 		.package(path: "../GitCore"),
 		.package(path: "../GitGraphFeature"),
 		.package(path: "../AppUI"),
+		.package(path: "../CreateWorktreeFeature"),
 		.package(path: "../Settings"),
 		.package(path: "../ToolsIntegration"),
 		.package(path: "../GitHosting"),
@@ -31,6 +32,7 @@ let package = Package(
 				.product(name: "GitCore", package: "GitCore"),
 				.product(name: "GitGraphFeature", package: "GitGraphFeature"),
 				.product(name: "AppUI", package: "AppUI"),
+				.product(name: "CreateWorktreeFeature", package: "CreateWorktreeFeature"),
 				.product(name: "Settings", package: "Settings"),
 				.product(name: "ToolsIntegration", package: "ToolsIntegration"),
 				.product(name: "GitHosting", package: "GitHosting"),
@@ -53,6 +55,7 @@ let package = Package(
 				.product(name: "GitActionsMenu", package: "GitActionsMenu"),
 				.product(name: "ToolsIntegration", package: "ToolsIntegration"),
 				.product(name: "AppUI", package: "AppUI"),
+				.product(name: "CreateWorktreeFeature", package: "CreateWorktreeFeature"),
 				.product(name: "YouTrackMenu", package: "YouTrackMenu"),
 			]
 		),

@@ -2,6 +2,7 @@ import ActionButtons
 import ActivityLog
 import AppKit
 import ComposableArchitecture
+import CreateWorktreeFeature
 import Foundation
 import GitActionsMenu
 import GitCore

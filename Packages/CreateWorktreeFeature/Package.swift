@@ -1,0 +1,49 @@
+// swift-tools-version: 6.2
+import PackageDescription
+
+let package = Package(
+	name: "CreateWorktreeFeature",
+	platforms: [.macOS(.v26)],
+	products: [
+		.library(name: "CreateWorktreeFeature", targets: ["CreateWorktreeFeature"]),
+	],
+	dependencies: [
+		.package(url: "https://github.com/pointfreeco/swift-composable-architecture.git", from: "1.26.1", traits: ["ComposableArchitecture2Deprecations", "ComposableArchitecture2DeprecationOverloads"]),
+		.package(path: "../AppUI"),
+		.package(path: "../GitCore"),
+		.package(path: "../GitHosting"),
+		.package(path: "../Settings"),
+		.package(path: "../ToolsIntegration"),
+	],
+	targets: [
+		.target(
+			name: "CreateWorktreeFeature",
+			dependencies: [
+				.product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
+				.product(name: "AppUI", package: "AppUI"),
+				.product(name: "GitCore", package: "GitCore"),
+				.product(name: "GitHosting", package: "GitHosting"),
+				.product(name: "Settings", package: "Settings"),
+				.product(name: "ToolsIntegration", package: "ToolsIntegration"),
+			]
+		),
+		.testTarget(
+			name: "CreateWorktreeFeatureTests",
+			dependencies: [
+				"CreateWorktreeFeature",
+				.product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
+				.product(name: "GitCore", package: "GitCore"),
+				.product(name: "GitHosting", package: "GitHosting"),
+				.product(name: "Settings", package: "Settings"),
+				.product(name: "ToolsIntegration", package: "ToolsIntegration"),
+			]
+		),
+	]
+)
+
+for target in package.targets {
+    target.swiftSettings = (target.swiftSettings ?? []) + [
+        .treatAllWarnings(as: .error),
+        .enableUpcomingFeature("MemberImportVisibility"),
+    ]
+}

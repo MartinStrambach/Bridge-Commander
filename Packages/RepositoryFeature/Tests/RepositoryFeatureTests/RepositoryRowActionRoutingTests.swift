@@ -1,4 +1,5 @@
 import ComposableArchitecture
+import CreateWorktreeFeature
 import Foundation
 import GitActionsMenu
 import GitCore

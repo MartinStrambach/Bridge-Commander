@@ -1,6 +1,6 @@
 import ComposableArchitecture
 import Testing
-@testable import RepositoryFeature
+@testable import CreateWorktreeFeature
 
 @Suite("Create worktree dialog: new branch name input")
 @MainActor

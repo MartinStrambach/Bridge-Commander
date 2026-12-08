@@ -1,6 +1,7 @@
 import ActionButtons
 import AppUI
 import ComposableArchitecture
+import CreateWorktreeFeature
 import GitActionsMenu
 import GitGraphFeature
 import GitHosting

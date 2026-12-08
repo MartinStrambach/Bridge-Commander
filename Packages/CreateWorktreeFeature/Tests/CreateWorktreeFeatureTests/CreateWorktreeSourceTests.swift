@@ -5,7 +5,7 @@ import GitHosting
 import Settings
 import Testing
 import ToolsIntegration
-@testable import RepositoryFeature
+@testable import CreateWorktreeFeature
 
 // The create-worktree dialog's ticket and PR/MR sources: what gets searched or listed, what a
 // pick turns into (branch name, Claude prompt), and what is finally handed to the creator.
