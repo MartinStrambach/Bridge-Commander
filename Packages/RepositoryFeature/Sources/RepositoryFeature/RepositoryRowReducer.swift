@@ -384,6 +384,10 @@ struct RepositoryRowReducer {
 				)
 
 			case .refresh:
+				guard !state.deleteWorktreeButton.isRemoving else {
+					return .none
+				}
+
 				return .merge(
 					fetchBranchInfo(for: &state),
 					.send(.gitActionsMenu(.refresh)),
@@ -391,6 +395,12 @@ struct RepositoryRowReducer {
 				)
 
 			case let .changedOnDisk(kinds):
+				// Git deletes the worktree's files before it unregisters it: every batch of them
+				// would start a `git status` of a tree being emptied, cancelling the one before.
+				// The rescan after the delete drops the row, or a failed one leaves it as it was.
+				guard !state.deleteWorktreeButton.isRemoving else {
+					return .none
+				}
 				guard kinds.contains(.status) else {
 					return kinds.contains(.stash) ? .send(.gitActionsMenu(.refresh)) : .none
 				}

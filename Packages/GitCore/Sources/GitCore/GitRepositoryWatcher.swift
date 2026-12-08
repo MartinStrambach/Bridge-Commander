@@ -138,6 +138,7 @@ nonisolated enum GitRepositoryWatcher {
 
 	static func changes(in batch: [FileSystemEvent], targets: [GitWatchTarget]) async -> [GitRepositoryChange] {
 		var classification = GitChangeClassifier.classify(batch, targets: targets)
+		dropRemovedWorkTrees(from: &classification, targets: targets)
 		for (repositoryPath, paths) in classification.workingTreePaths {
 			guard
 				classification.kinds[repositoryPath]?.contains(.status) != true,
@@ -155,6 +156,33 @@ nonisolated enum GitRepositoryWatcher {
 			.filter { !$0.value.isEmpty }
 			.map { GitRepositoryChange(repositoryPath: $0.key, kinds: $0.value) }
 			.sorted { $0.repositoryPath < $1.repositoryPath }
+	}
+
+	/// Drops what a batch says about a working tree whose `.git` or git directory is gone.
+	/// `git worktree remove` deletes the files first and unregisters the worktree last, so every
+	/// batch until then would bring a `git check-ignore` and a `git status` that fail — not a
+	/// repository any more, or no folder to start in — up to a couple of thousand per removal of a
+	/// large worktree. A removal that could not delete every file leaves the folder with a `.git`
+	/// pointing to nothing (`GitWorktreeRemover.Outcome.removedLeavingFiles`): its git directory,
+	/// which git deletes on unregistering either way, is what tells. The `.worktreeList` that the
+	/// unregistering brings (reported for the main checkout) is kept, and its rescan drops the row.
+	static func dropRemovedWorkTrees(
+		from classification: inout GitChangeClassifier.Classification,
+		targets: [GitWatchTarget]
+	) {
+		let fileManager = FileManager.default
+		let reported = Set(classification.kinds.keys).union(classification.workingTreePaths.keys)
+		let removed = targets.filter {
+			reported.contains($0.repositoryPath)
+				&& !(fileManager.fileExists(atPath: $0.workTree + "/.git") && fileManager.fileExists(atPath: $0.gitDirectory))
+		}
+		for target in removed {
+			classification.workingTreePaths[target.repositoryPath] = nil
+			classification.kinds[target.repositoryPath]?.subtract([.status, .stash])
+			if classification.kinds[target.repositoryPath]?.isEmpty == true {
+				classification.kinds[target.repositoryPath] = nil
+			}
+		}
 	}
 
 	/// Whether any of `paths` (relative to `workTree`) is one `git status` would report on.
