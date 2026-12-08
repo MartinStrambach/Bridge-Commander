@@ -11,6 +11,7 @@ let package = Package(
 	],
 	dependencies: [
 		.package(url: "https://github.com/pointfreeco/swift-composable-architecture.git", from: "1.26.1", traits: ["ComposableArchitecture2Deprecations", "ComposableArchitecture2DeprecationOverloads"]),
+		.package(url: "https://github.com/pointfreeco/swift-dependencies", from: "1.15.0"),
 		.package(url: "https://github.com/pointfreeco/swift-sharing", from: "2.9.1"),
 		.package(path: "../Settings"),
 		.package(path: "../GitHosting"),
@@ -23,6 +24,8 @@ let package = Package(
 			name: "SettingsFeature",
 			dependencies: [
 				.product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
+				.product(name: "Dependencies", package: "swift-dependencies"),
+				.product(name: "DependenciesMacros", package: "swift-dependencies"),
 				.product(name: "Sharing", package: "swift-sharing"),
 				.product(name: "Settings", package: "Settings"),
 				.product(name: "GitHosting", package: "GitHosting"),
