@@ -31,7 +31,7 @@ if [[ "${1:-}" == "--one" ]]; then
   fi
   if [[ "$name" == "TerminalFeature" ]]; then
     (cd "Packages/$name" && xcodebuild test -scheme "$name" -destination 'platform=macOS' \
-      -skipMacroValidation -skipPackagePluginValidation) >"$log" 2>&1
+      -skipPackagePluginValidation) >"$log" 2>&1
   else
     swift test --package-path "Packages/$name" >"$log" 2>&1
   fi

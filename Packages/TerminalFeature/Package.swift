@@ -8,17 +8,15 @@ let package = Package(
 		.library(name: "TerminalFeature", targets: ["TerminalFeature"]),
 	],
 	dependencies: [
-		.package(url: "https://github.com/pointfreeco/swift-composable-architecture.git", from: "1.26.1", traits: ["ComposableArchitecture2Deprecations", "ComposableArchitecture2DeprecationOverloads"]),
+		.package(url: "https://github.com/pointfreeco/swift-identified-collections", from: "1.1.1"),
 		.package(url: "https://github.com/migueldeicaza/SwiftTerm", from: "1.99.3", traits: []),
-		.package(path: "../AppUI"),
 	],
 	targets: [
 		.target(
 			name: "TerminalFeature",
 			dependencies: [
-				.product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
+				.product(name: "IdentifiedCollections", package: "swift-identified-collections"),
 				.product(name: "SwiftTerm", package: "SwiftTerm"),
-				.product(name: "AppUI", package: "AppUI"),
 			]
 		),
 		.testTarget(

@@ -1,5 +1,5 @@
 import AppKit
-import ComposableArchitecture
+import IdentifiedCollections
 import SwiftTerm
 import SwiftUI
 
