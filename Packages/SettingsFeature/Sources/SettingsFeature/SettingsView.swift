@@ -2,6 +2,7 @@ import AppUI
 import AppKit
 import ComposableArchitecture
 import GitHosting
+import Settings
 import SwiftUI
 import ToolsIntegration
 import UniformTypeIdentifiers

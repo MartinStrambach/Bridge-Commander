@@ -1,7 +1,8 @@
 import ComposableArchitecture
 import Foundation
+import Settings
 import Testing
-@testable import Settings
+@testable import SettingsFeature
 
 @MainActor
 @Suite("SettingsReducer terminal profile import")

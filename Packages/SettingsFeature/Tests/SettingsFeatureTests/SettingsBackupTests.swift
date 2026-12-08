@@ -1,8 +1,9 @@
 import ComposableArchitecture
 import Foundation
+import Settings
 import Testing
 import ToolsIntegration
-@testable import Settings
+@testable import SettingsFeature
 
 @Suite("SettingsBackup file format")
 struct SettingsBackupFormatTests {

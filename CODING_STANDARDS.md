@@ -17,8 +17,9 @@ judgement those cannot make.
 - **A lower package does not gain a dependency on a feature package.** TerminalFeature knows
   nothing of Settings or SimulatorFeature (fonts arrive as `NSFont`, colours as `NSColor`, the
   MCP environment as a closure), AppUI nothing of GitCore (`DiffModelMapping` is where they
-  meet), GitGraphFeature nothing of Settings, Settings nothing of Sparkle, ActivityLog nothing
-  at all. A new import in a `Package.swift` that points up the graph is a finding: pass the
+  meet), GitGraphFeature nothing of Settings, Settings and SettingsFeature nothing of Sparkle,
+  ActivityLog nothing at all; only the app target uses SettingsFeature (features read
+  Settings). A new import in a `Package.swift` that points up the graph is a finding: pass the
   value or a closure down instead. Each package's README names its own seam.
 - **New row status goes on `GitPorcelainStatus` and `RepositoryRowReducer.State`, not on
   `ScannedRepository`**, which holds only what a scan finds.
@@ -39,7 +40,7 @@ judgement those cannot make.
   of these. [`Packages/RepositoryFeature/README.md`](Packages/RepositoryFeature/README.md).
 - **A check that depends on an input is reset *and* cancelled when that input changes.**
   Resetting alone re-enables the button while the old run lands its verdict under the new
-  value. [`Packages/Settings/README.md`](Packages/Settings/README.md), "Accounts".
+  value. [`Packages/SettingsFeature/README.md`](Packages/SettingsFeature/README.md), "Accounts".
 - **State meant for after an action completes is stored by its completion action**, not when
   it is sent, so a refresh answering in between cannot use it up (`PendingSelection`).
   [`Packages/StagingFeature/README.md`](Packages/StagingFeature/README.md).

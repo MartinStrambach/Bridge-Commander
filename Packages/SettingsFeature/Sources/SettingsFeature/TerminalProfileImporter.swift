@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Settings
 
 public enum TerminalProfileImportError: Error, Equatable, LocalizedError {
 	case unreadableFile(name: String)

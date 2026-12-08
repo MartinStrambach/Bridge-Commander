@@ -1,7 +1,8 @@
 import AppKit
 import Foundation
+import Settings
 import Testing
-@testable import Settings
+@testable import SettingsFeature
 
 /// Encodes what Terminal.app writes under a profile's `Font` key, so a test can name a face that
 /// is not installed — archiving a real `NSFont` cannot, since one cannot be constructed.
