@@ -224,6 +224,84 @@ struct CreateWorktreeSourceTests {
 		))
 	}
 
+	@Test("a PR/MR whose branch a worktree has checked out is marked and cannot be created again")
+	func checkedOutPullRequestIsBlocked() async {
+		let checkedOut = pullRequest(7, "Login")
+		let free = pullRequest(8, "Logout")
+		var state = makeState(youtrack: false)
+		state.source = .pullRequest
+		state.pullRequests = [checkedOut, free]
+		let store = TestStore(initialState: state) { CreateWorktreeButtonReducer() }
+		let worktree = LocalWorktree(path: "/worktrees/branch-7", branch: "branch-7")
+
+		await store.send(.localWorktreesLoaded([LocalWorktree(path: repo, branch: "main"), worktree])) {
+			$0.localWorktrees = [LocalWorktree(path: self.repo, branch: "main"), worktree]
+		}
+		#expect(store.state.existingWorktree(for: checkedOut) == worktree)
+		#expect(store.state.existingWorktree(for: free) == nil)
+
+		await store.send(.pullRequestSelected(7)) {
+			$0.selectedPullRequestNumber = 7
+			$0.claudePrompt = CreateWorktreeButtonReducer.claudePrompt(for: checkedOut)
+		}
+		#expect(store.state.selectedPullRequestWorktree == worktree)
+		#expect(!store.state.canCreate)
+		// Create does nothing: git would refuse the branch anyway.
+		await store.send(.confirmCreation)
+
+		await store.send(.pullRequestSelected(8)) {
+			$0.selectedPullRequestNumber = 8
+			$0.claudePrompt = CreateWorktreeButtonReducer.claudePrompt(for: free)
+		}
+		#expect(store.state.canCreate)
+	}
+
+	@Test("opening the dialog reads the worktrees on a branch, with each branch's fork PR/MR ref")
+	func openingReadsLocalWorktrees() async {
+		let state = makeState(youtrack: false)
+		let store = TestStore(initialState: state) {
+			CreateWorktreeButtonReducer()
+		} withDependencies: {
+			Self.stubWorktrees(
+				&$0,
+				worktrees: [
+					ScannedRepository(path: "/repos/app", name: "app", directory: "/repos", isWorktree: false, branchName: "main"),
+					ScannedRepository(path: "/wt/detached", name: "detached", directory: "/wt", isWorktree: true),
+					ScannedRepository(path: "/wt/lm_main", name: "lm_main", directory: "/wt", isWorktree: true, branchName: "lm/main"),
+				],
+				pullRequestRefs: ["lm/main": "refs/pull/96/head"]
+			)
+		}
+		store.exhaustivity = .off
+
+		await store.send(.showDialog)
+		await store.receive(\.localWorktreesLoaded) {
+			$0.localWorktrees = [
+				LocalWorktree(path: "/repos/app", branch: "main"),
+				LocalWorktree(path: "/wt/lm_main", branch: "lm/main", pullRequestRef: "refs/pull/96/head"),
+			]
+		}
+	}
+
+	@Test("a fork's PR counts as checked out only on a branch made for it, not any branch of its name")
+	func forkPullRequestMatchesOnlyItsOwnBranch() {
+		let fork = OpenPullRequest(
+			number: 96, title: "Fix", sourceBranch: "main", author: "lm",
+			url: "https://github.com/o/r/pull/96", isDraft: false, provider: .github,
+			isFromFork: true, forkOwner: "lm"
+		)
+		var state = makeState(youtrack: false)
+		state.localWorktrees = [LocalWorktree(path: repo, branch: "main")]
+		#expect(state.existingWorktree(for: fork) == nil)
+
+		let made = LocalWorktree(path: "/worktrees/lm_main", branch: "lm/main", pullRequestRef: "refs/pull/96/head")
+		state.localWorktrees.append(made)
+		#expect(state.existingWorktree(for: fork) == made)
+
+		state.localWorktrees = [LocalWorktree(path: "/worktrees/lm_main", branch: "lm/main", pullRequestRef: "refs/pull/95/head")]
+		#expect(state.existingWorktree(for: fork) == nil)
+	}
+
 	@Test("only mine narrows the list to the viewer's PRs/MRs and drops a pick it hides")
 	func onlyMyPullRequests() async {
 		let mine = OpenPullRequest(
@@ -433,6 +511,8 @@ struct CreateWorktreeSourceTests {
 		}
 		let store = TestStore(initialState: CreateWorktreeButtonReducer.State(repositoryPath: repo)) {
 			CreateWorktreeButtonReducer()
+		} withDependencies: {
+			Self.stubWorktrees(&$0)
 		}
 		store.exhaustivity = .off
 
@@ -462,7 +542,11 @@ struct CreateWorktreeSourceTests {
 		@Shared(.defaultWorktreeSource) var defaultSource = WorktreeSource.branch
 		$defaultSource.withLock { $0 = .ticket }
 		let state = makeState(youtrack: false)
-		let store = TestStore(initialState: state) { CreateWorktreeButtonReducer() }
+		let store = TestStore(initialState: state) {
+			CreateWorktreeButtonReducer()
+		} withDependencies: {
+			Self.stubWorktrees(&$0)
+		}
 		store.exhaustivity = .off
 
 		await store.send(.showDialog)
@@ -470,6 +554,15 @@ struct CreateWorktreeSourceTests {
 	}
 
 	// MARK: - Helpers
+
+	private static func stubWorktrees(
+		_ dependencies: inout DependencyValues,
+		worktrees: [ScannedRepository] = [],
+		pullRequestRefs: [String: String] = [:]
+	) {
+		dependencies[GitClient.self].listWorktrees = { _ in worktrees }
+		dependencies[GitClient.self].pullRequestRefs = { _ in pullRequestRefs }
+	}
 
 	private func pullRequest(_ number: Int, _ title: String) -> OpenPullRequest {
 		OpenPullRequest(
@@ -518,6 +611,7 @@ struct CreateWorktreeSourceTests {
 			CreateWorktreeButtonReducer()
 		} withDependencies: {
 			$0.continuousClock = clock
+			Self.stubWorktrees(&$0)
 			$0[YouTrackClient.self].searchIssues = { query, baseURL, authToken in
 				#expect(baseURL == "https://yt.example")
 				#expect(authToken == "token")

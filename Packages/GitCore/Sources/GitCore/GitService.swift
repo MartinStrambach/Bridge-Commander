@@ -12,6 +12,11 @@ public struct GitClient: Sendable {
 
 	public var getOriginRemote: @Sendable (_ at: String) async -> GitRemote? = { _ in nil }
 
+	/// The repository's worktrees, the main checkout first, including ones still being checked out.
+	public var listWorktrees: @Sendable (_ forRepo: String) async -> [ScannedRepository] = { _ in [] }
+	/// The fork PR/MR ref each local branch was made from (`GitWorktreeCreator.pullRequestRefs`).
+	public var pullRequestRefs: @Sendable (_ at: String) async -> [String: String] = { _ in [:] }
+
 	public var mergeDefaultBranch: @Sendable (_ at: String, _ baseBranch: String) async throws -> GitMergeHelper.MergeResult
 	/// Returns the branch name that was checked out.
 	public var checkoutDefaultBranch: @Sendable (_ at: String, _ baseBranch: String) async throws -> String
@@ -27,6 +32,12 @@ extension GitClient: DependencyKey {
 			},
 			getOriginRemote: { at in
 				await GitRemoteHelper.getOriginRemote(at: at)
+			},
+			listWorktrees: { repositoryPath in
+				await GitWorktreeScanner.listWorktrees(forRepo: repositoryPath, includingBeingCreated: true)
+			},
+			pullRequestRefs: { at in
+				await GitWorktreeCreator.pullRequestRefs(at: at)
 			},
 			mergeDefaultBranch: { at, baseBranch in
 				try await GitMergeHelper.mergeDefaultBranch(at: at, baseBranch: baseBranch)
