@@ -5,11 +5,15 @@ import ToolsIntegration
 
 // MARK: - Tuist Button View
 
-struct TuistButtonView: View {
+public struct TuistButtonView: View {
 	@Bindable
-	var store: StoreOf<TuistButtonReducer>
+	public var store: StoreOf<TuistButtonReducer>
 
-	var body: some View {
+	public init(store: StoreOf<TuistButtonReducer>) {
+		self.store = store
+	}
+
+	public var body: some View {
 		Group {
 			if let runningAction = store.runningAction {
 				GitOperationProgressView(
@@ -78,7 +82,7 @@ struct TuistButtonView: View {
 	}
 }
 
-extension Store where State == TuistButtonReducer.State, Action == TuistButtonReducer.Action {
+public extension Store where State == TuistButtonReducer.State, Action == TuistButtonReducer.Action {
 	/// The Tuist menu as an entry of another menu (the repository row's "⋯" menu): a submenu, or
 	/// while a command runs a disabled entry naming it.
 	///
@@ -142,7 +146,7 @@ private extension Store where State == TuistButtonReducer.State, Action == Tuist
 	}
 }
 
-extension View {
+public extension View {
 	/// The Tuist menu's error sheet. Applied by `TuistButtonView` itself; a `submenuEntry` needs
 	/// it on a view outside the menu it sits in.
 	func tuistPresentations(store: StoreOf<TuistButtonReducer>) -> some View {

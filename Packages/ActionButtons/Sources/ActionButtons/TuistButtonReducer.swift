@@ -7,35 +7,35 @@ import ToolsIntegration
 // MARK: - Tuist Button Reducer
 
 @Reducer
-struct TuistButtonReducer {
+public struct TuistButtonReducer {
 	@ObservableState
-	struct State: Equatable {
-		let repositoryPath: String
-		var runningAction: TuistAction?
-		var iosSubfolderPath: String
+	public struct State: Equatable {
+		public let repositoryPath: String
+		public var runningAction: TuistAction?
+		public var iosSubfolderPath: String
 		@Shared(.openXcodeAfterGenerate)
-		var openXcodeAfterGenerate = true
+		public var openXcodeAfterGenerate = true
 		@Shared(.tuistCacheType)
-		var tuistCacheType = TuistCacheType.externalOnly
+		public var tuistCacheType = TuistCacheType.externalOnly
 		@Shared(.misePath)
-		var misePath = NSHomeDirectory() + "/.local/bin/mise"
+		public var misePath = NSHomeDirectory() + "/.local/bin/mise"
 		@Shared(.tuistRunMode)
-		var tuistRunMode = GeneratorRunMode.mise
+		public var tuistRunMode = GeneratorRunMode.mise
 		@Presents
-		var alert: ScrollableAlertReducer.State?
+		public var alert: ScrollableAlertReducer.State?
 
-		var isProcessing: Bool {
+		public var isProcessing: Bool {
 			runningAction != nil
 		}
 
-		init(repositoryPath: String, iosSubfolderPath: String) {
+		public init(repositoryPath: String, iosSubfolderPath: String) {
 			self.repositoryPath = repositoryPath
 			self.iosSubfolderPath = iosSubfolderPath
 			self.runningAction = nil
 		}
 	}
 
-	enum Action {
+	public enum Action {
 		case generateTapped
 		case generateWithoutCacheTapped
 		case installTapped
@@ -49,7 +49,9 @@ struct TuistButtonReducer {
 		case alert(PresentationAction<ScrollableAlertReducer.Action>)
 	}
 
-	var body: some Reducer<State, Action> {
+	public init() {}
+
+	public var body: some Reducer<State, Action> {
 		Reduce { state, action in
 			switch action {
 			case .generateTapped:

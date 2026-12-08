@@ -5,11 +5,15 @@ import ToolsIntegration
 
 // MARK: - XcodeGen Button View
 
-struct XcodeGenButtonView: View {
+public struct XcodeGenButtonView: View {
 	@Bindable
-	var store: StoreOf<XcodeGenButtonReducer>
+	public var store: StoreOf<XcodeGenButtonReducer>
 
-	var body: some View {
+	public init(store: StoreOf<XcodeGenButtonReducer>) {
+		self.store = store
+	}
+
+	public var body: some View {
 		Group {
 			if let runningAction = store.runningAction {
 				GitOperationProgressView(
@@ -49,7 +53,7 @@ struct XcodeGenButtonView: View {
 	}
 }
 
-extension Store where State == XcodeGenButtonReducer.State, Action == XcodeGenButtonReducer.Action {
+public extension Store where State == XcodeGenButtonReducer.State, Action == XcodeGenButtonReducer.Action {
 	/// The XcodeGen menu as an entry of another menu (the repository row's "⋯" menu): a submenu,
 	/// or while a command runs a disabled entry naming it.
 	///
@@ -91,7 +95,7 @@ private extension Store where State == XcodeGenButtonReducer.State, Action == Xc
 	}
 }
 
-extension View {
+public extension View {
 	/// The XcodeGen menu's sheet. Applied by `XcodeGenButtonView` itself; a `submenuEntry` needs
 	/// it on a view outside the menu it sits in.
 	func xcodeGenPresentations(store: StoreOf<XcodeGenButtonReducer>) -> some View {

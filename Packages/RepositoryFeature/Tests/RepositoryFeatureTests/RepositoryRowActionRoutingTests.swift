@@ -1,3 +1,4 @@
+import ActionButtons
 import ComposableArchitecture
 import CreateWorktreeFeature
 import Foundation
@@ -173,6 +174,34 @@ struct RepositoryRowActionRoutingTests {
 			} message: {
 				TextState("exists")
 			}
+		}
+	}
+
+	// MARK: - XcodeGen
+
+	@Test("a finished generate makes the row look for the Xcode project again")
+	func generateRefreshesXcodeButton() async {
+		let store = TestStore(
+			initialState: RepositoryRowReducer.State(
+				path: "/repos/app",
+				name: "app",
+				branchName: "main",
+				supportsIOS: true,
+				iosSubfolderPath: "ios",
+				supportsXcodeGen: true
+			)
+		) {
+			RepositoryRowReducer()
+		} withDependencies: {
+			$0[XcodeClient.self].findXcodeProject = { _, _, _ in "/repos/app/ios/App.xcodeproj" }
+			$0[XcodeClient.self].projectGenerator = { _, _ in .xcodeGen }
+		}
+		store.exhaustivity = .off
+
+		await store.send(.xcodeGenButton(.actionCompleted(.generate, .success(""))))
+		await store.receive(\.xcodeButton.refresh)
+		await store.receive(\.xcodeButton.foundProjectPath) {
+			$0.xcodeButton.projectPath = "/repos/app/ios/App.xcodeproj"
 		}
 	}
 

@@ -49,6 +49,7 @@ let package = Package(
 			name: "RepositoryFeatureTests",
 			dependencies: [
 				"RepositoryFeature",
+				.product(name: "ActionButtons", package: "ActionButtons"),
 				.product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
 				.product(name: "GitCore", package: "GitCore"),
 				.product(name: "GitGraphFeature", package: "GitGraphFeature"),

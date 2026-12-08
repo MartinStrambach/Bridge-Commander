@@ -10,6 +10,7 @@ let package = Package(
 	dependencies: [
 		.package(url: "https://github.com/pointfreeco/swift-composable-architecture.git", from: "1.26.1", traits: ["ComposableArchitecture2Deprecations", "ComposableArchitecture2DeprecationOverloads"]),
 		.package(path: "../AppUI"),
+		.package(path: "../Settings"),
 		.package(path: "../ToolsIntegration"),
 	],
 	targets: [
@@ -18,6 +19,17 @@ let package = Package(
 			dependencies: [
 				.product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
 				.product(name: "AppUI", package: "AppUI"),
+				.product(name: "Settings", package: "Settings"),
+				.product(name: "ToolsIntegration", package: "ToolsIntegration"),
+			]
+		),
+		.testTarget(
+			name: "ActionButtonsTests",
+			dependencies: [
+				"ActionButtons",
+				.product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
+				.product(name: "AppUI", package: "AppUI"),
+				.product(name: "Settings", package: "Settings"),
 				.product(name: "ToolsIntegration", package: "ToolsIntegration"),
 			]
 		),
