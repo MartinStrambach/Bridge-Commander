@@ -131,19 +131,6 @@ struct RepositoryChangedOnDiskTests {
 		await store.finish()
 	}
 
-	@Test("a row whose worktree is being deleted reads nothing while git empties it")
-	func rowBeingDeletedIgnoresChanges() async {
-		var row = knownStatus
-		row.deleteWorktreeButton.isRemoving = true
-		// Every git client is unimplemented: a status read, stash check or menu refresh fails the test.
-		let store = makeRowStore(row)
-
-		await store.send(.changedOnDisk([.status, .stash]))
-		await store.send(.changedOnDisk(.stash))
-		await store.send(.refresh)
-		await store.finish()
-	}
-
 	@Test("a newer change cancels a status fetch still running, so an older snapshot cannot land last")
 	func newerChangeSupersedesRunningFetch() async {
 		let store = makeRowStore(knownStatus)

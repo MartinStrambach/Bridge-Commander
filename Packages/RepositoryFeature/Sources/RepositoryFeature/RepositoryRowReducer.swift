@@ -384,10 +384,6 @@ struct RepositoryRowReducer {
 				)
 
 			case .refresh:
-				guard !state.deleteWorktreeButton.isRemoving else {
-					return .none
-				}
-
 				return .merge(
 					fetchBranchInfo(for: &state),
 					.send(.gitActionsMenu(.refresh)),
@@ -395,12 +391,6 @@ struct RepositoryRowReducer {
 				)
 
 			case let .changedOnDisk(kinds):
-				// Git deletes the worktree's files before it unregisters it: every batch of them
-				// would start a `git status` of a tree being emptied, cancelling the one before.
-				// The rescan after the delete drops the row, or a failed one leaves it as it was.
-				guard !state.deleteWorktreeButton.isRemoving else {
-					return .none
-				}
 				guard kinds.contains(.status) else {
 					return kinds.contains(.stash) ? .send(.gitActionsMenu(.refresh)) : .none
 				}
@@ -701,9 +691,10 @@ struct RepositoryRowReducer {
 
 	// MARK: - Private Effect Builders
 
-	/// Starts a status fetch, cancelling any still under way: changes on disk arrive every few
-	/// tenths of a second during a checkout or a pull, and a slower, older `git status` landing
-	/// after a newer one would leave the row showing a snapshot from the middle of it. A refresh
+	/// Starts a status fetch, cancelling any still under way: during a long checkout or pull,
+	/// changes on disk still arrive every 2 s (`GitChangeSettler`), and a slower, older
+	/// `git status` landing after a newer one would leave the row showing a snapshot from the
+	/// middle of it. A refresh
 	/// superseded this way is not lost — the fetch replacing it reports as one.
 	private func fetchBranchInfo(
 		for state: inout State,
