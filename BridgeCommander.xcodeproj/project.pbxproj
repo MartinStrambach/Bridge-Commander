@@ -425,7 +425,7 @@
 			repositoryURL = "https://github.com/pointfreeco/swift-composable-architecture.git";
 			requirement = {
 				kind = exactVersion;
-				version = 1.26.2;
+				version = 1.27.1;
 			};
 			traits = (
 				ComposableArchitecture2DeprecationOverloads,

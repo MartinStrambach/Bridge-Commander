@@ -24,7 +24,9 @@ enum SortMode: String, Equatable {
 struct RepositoryListReducer {
 	@ObservableState
 	struct State: Equatable {
-		fileprivate(set) var repositoryGroups: IdentifiedArrayOf<RepoGroupReducer.State> = []
+		/// Not `fileprivate(set)`: `RepositoryListView` scopes it into a store collection, and TCA
+		/// deprecates scoping through a read-only key path.
+		var repositoryGroups: IdentifiedArrayOf<RepoGroupReducer.State> = []
 		fileprivate(set) var isScanning = false
 		fileprivate(set) var sortMode: SortMode = .state
 
@@ -1982,15 +1984,3 @@ private func startupCommand(
 	if !own.isEmpty { return own }
 	return repoSettings.skipGlobalTerminalStartupCommand ? "" : state.terminalStartupCommand
 }
-
-#if DEBUG
-extension RepositoryListReducer.State {
-	/// Write access for `TestStore` assertions, which describe an expected change by mutating
-	/// state — a row's, here, reached through the list. Debug builds only, and in this file
-	/// because nothing else can use `repositoryGroups`' setter.
-	var repositoryGroupsForTesting: IdentifiedArrayOf<RepoGroupReducer.State> {
-		get { repositoryGroups }
-		set { repositoryGroups = newValue }
-	}
-}
-#endif

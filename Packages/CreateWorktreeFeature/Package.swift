@@ -8,7 +8,7 @@ let package = Package(
 		.library(name: "CreateWorktreeFeature", targets: ["CreateWorktreeFeature"]),
 	],
 	dependencies: [
-		.package(url: "https://github.com/pointfreeco/swift-composable-architecture.git", from: "1.26.1", traits: ["ComposableArchitecture2Deprecations", "ComposableArchitecture2DeprecationOverloads"]),
+		.package(url: "https://github.com/pointfreeco/swift-composable-architecture.git", from: "1.27.1", traits: ["ComposableArchitecture2Deprecations", "ComposableArchitecture2DeprecationOverloads"]),
 		.package(path: "../AppUI"),
 		.package(path: "../GitCore"),
 		.package(path: "../GitHosting"),

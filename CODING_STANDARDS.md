@@ -49,6 +49,13 @@ judgement those cannot make.
   row's own store rather than holding a copy, and take scoped stores, never row values:
   `IdentifiedArray` observation compares ids only, so a value freezes.
   [`Packages/RepositoryFeature/README.md`](Packages/RepositoryFeature/README.md).
+- **State a view scopes a store to is a stored `var` its view can write**: not a `let`, not a
+  get-only computed property, and not `fileprivate(set)` when the view is in another file. In
+  preparation for 2.0, TCA deprecates scoping an optional child, a collection or a navigation
+  stack through a read-only key path, and the deprecation traits make that an error here. A
+  plain child still compiles without a warning (checked on TCA 1.27.1); hold it to the same
+  rule, so making it optional later does not break its views. Only the reducer changes the
+  state all the same. State no store is scoped to keeps its restricted setter.
 - **Shared mutable state outside a reducer is claimed under its lock**, and a stream that keeps
   only the newest value yields under the lock that read it. Checking and then acting raced in
   `SimulatorMCPServer.startIfNeeded` and the recorder's device stream.
