@@ -1,5 +1,5 @@
 {
-  "originHash" : "37899b51d391f76d9a5369117ba6c74033c746956294bdca72de8e0782a977d2",
+  "originHash" : "49d1b4cc6dba50d5f14b55b39ed83533ce5ddcdcadb9cd142704be53a19174d5",
   "pins" : [
     {
       "identity" : "combine-schedulers",
@@ -159,8 +159,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/migueldeicaza/SwiftTerm",
       "state" : {
-        "revision" : "282c3c3a932b55c129628876b70f37d993af1615",
-        "version" : "1.99.3"
+        "revision" : "2ac12e98beadedc67cd56e622285a38f369075b8",
+        "version" : "1.99.6"
       }
     }
   ],
