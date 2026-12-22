@@ -251,11 +251,13 @@ public final class TerminalPaneView: LocalProcessTerminalView {
 	/// as soon as SwiftTerm reaps the child, and a pid that was never assigned is refused so the
 	/// signal can never go to this process's own group.
 	public func hangUp() {
-		guard let process, process.running, process.shellPid > 0 else {
+		// Read once: SwiftTerm zeroes the pid on another thread when the shell exits, and signalling
+		// pid 0 would hang up this process's own group.
+		guard let process, process.running, case let shell = process.shellPid, shell > 0 else {
 			return
 		}
 
-		kill(process.shellPid, SIGHUP)
+		kill(shell, SIGHUP)
 	}
 
 	/// The directory the pane's shell is in now, or `nil` once it has exited.

@@ -71,7 +71,7 @@ public struct TerminalContainerRepresentable: NSViewRepresentable {
 			// because both are documented as applying to newly opened terminals.
 			termView.copiesSelectionAutomatically = copyOnSelect
 			// Guarded on a real change: since SwiftTerm 1.99.4 the setter works out the pointer
-			// again, which looks up the link under it.
+			// again, and since 1.99.5 that looks up the link under it.
 			if termView.allowMouseReporting != mouseReporting {
 				termView.allowMouseReporting = mouseReporting
 			}
