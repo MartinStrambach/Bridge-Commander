@@ -4,7 +4,7 @@ import Foundation
 public struct TerminalFileLink: Equatable, Sendable {
 	/// Absolute and standardized. The file or directory existed when the link was clicked.
 	public let path: String
-	/// The line of a `path:line` or `path:line:column` link.
+	/// The line the link names after the path; the first one of a range.
 	public let line: Int?
 
 	public init(path: String, line: Int?) {
@@ -25,7 +25,8 @@ public enum TerminalLinkTarget: Equatable, Sendable {
 	/// Anything but a file — a web page, `mailto:` — for its default handler.
 	case url(URL)
 
-	/// - Parameter directories: Where a relative path is looked up, in order.
+	/// - Parameter directories: Where a relative path is looked up, in order. The repository root
+	///   goes last: a path from a git diff is relative to it, so those are looked up from the end.
 	/// - Returns: `nil` for a link that names neither an existing file nor a URL.
 	public init?(
 		link: String,
@@ -46,8 +47,20 @@ public enum TerminalLinkTarget: Equatable, Sendable {
 			return
 		}
 
-		for (path, line) in Self.pathCandidates(text) {
+		let candidates = Self.pathCandidates(text)
+		for (path, line) in candidates {
 			if let resolved = Self.resolve(path, relativeTo: directories, fileExists: fileExists) {
+				self = .file(TerminalFileLink(path: resolved, line: line))
+				return
+			}
+		}
+
+		// Only once the path as printed names nothing: a directory may really be called `a`.
+		for (path, line) in candidates {
+			if
+				let diffPath = Self.withoutDiffPrefix(path),
+				let resolved = Self.resolve(diffPath, relativeTo: directories.reversed(), fileExists: fileExists)
+			{
 				self = .file(TerminalFileLink(path: resolved, line: line))
 				return
 			}
@@ -66,18 +79,37 @@ public enum TerminalLinkTarget: Equatable, Sendable {
 		self = .url(url)
 	}
 
-	/// The text as a path, and the text without a trailing `:line` or `:line:column` (what
-	/// compilers and Claude Code put after a path) together with that line. The whole text goes
-	/// first, the way SwiftTerm checks it: a file's name may itself end in such digits.
+	/// The text as a path, and the text without the line after it together with that line. The
+	/// whole text goes first, the way SwiftTerm checks it: a file's name may itself end that way.
 	private static func pathCandidates(_ text: String) -> [(path: String, line: Int?)] {
 		var candidates: [(path: String, line: Int?)] = [(text, nil)]
-		if
-			let match = text.firstMatch(of: /:(\d+)(?::\d+)?$/),
-			match.range.lowerBound != text.startIndex
-		{
-			candidates.append((String(text[..<match.range.lowerBound]), Int(match.1)))
+		if let (start, line) = lineSuffix(of: text), start != text.startIndex {
+			candidates.append((String(text[..<start]), line))
 		}
 		return candidates
+	}
+
+	/// Where the line after a path starts, and its number. What compilers and Claude Code print
+	/// (`:12`, `:12:5`, `:12-20`) and GitHub's anchors (`#L12`, `#L12-L20`, `#L12C3-L20C8`).
+	private static func lineSuffix(of text: String) -> (start: String.Index, line: Int?)? {
+		if let match = text.firstMatch(of: /:(\d+)(?::\d+)?(?:-\d+(?::\d+)?)?$/) {
+			return (match.range.lowerBound, Int(match.1))
+		}
+		if let match = text.firstMatch(of: /#L(\d+)(?:C\d+)?(?:-L?\d+(?:C\d+)?)?$/) {
+			return (match.range.lowerBound, Int(match.1))
+		}
+		return nil
+	}
+
+	/// The path without the `a/` or `b/` git puts before the two sides of a diff.
+	private static func withoutDiffPrefix(_ path: String) -> String? {
+		guard path.hasPrefix("a/") || path.hasPrefix("b/") else {
+			return nil
+		}
+
+		let rest = path.dropFirst(2)
+		// `a//etc/hosts` must not turn into an absolute path, nor `a/` into the directory itself.
+		return rest.isEmpty || rest.hasPrefix("/") || rest.hasPrefix("~") ? nil : String(rest)
 	}
 
 	private static func resolve(
