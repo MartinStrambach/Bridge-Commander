@@ -15,7 +15,7 @@ struct CreateWorktreeBranchNameTests {
 	func typedSpacesBecomeUnderscores() async {
 		let store = makeStore()
 
-		await store.send(\.binding.branchName, "fix login bug") {
+		await store.send(.binding(.set(\.branchName, "fix login bug"))) {
 			$0.branchName = "fix_login_bug"
 		}
 	}
@@ -24,7 +24,7 @@ struct CreateWorktreeBranchNameTests {
 	func nameWithoutSpacesIsUnchanged() async {
 		let store = makeStore()
 
-		await store.send(\.binding.branchName, "feature/MOB-123_login") {
+		await store.send(.binding(.set(\.branchName, "feature/MOB-123_login"))) {
 			$0.branchName = "feature/MOB-123_login"
 		}
 	}
@@ -33,7 +33,7 @@ struct CreateWorktreeBranchNameTests {
 	func leadingSpacesAreDropped() async {
 		let store = makeStore()
 
-		await store.send(\.binding.branchName, "  fix login") {
+		await store.send(.binding(.set(\.branchName, "  fix login"))) {
 			$0.branchName = "fix_login"
 		}
 	}
@@ -42,7 +42,7 @@ struct CreateWorktreeBranchNameTests {
 	func onlySpacesCannotBeSubmitted() async {
 		let store = makeStore()
 
-		await store.send(\.binding.branchName, "   ")
+		await store.send(.binding(.set(\.branchName, "   ")))
 		// Exhaustive: no state change (`isCreating` stays false) and no git process. Before, the
 		// spaces became "___", which passed the empty-name guard and was created as a branch.
 		await store.send(.confirmCreation)
@@ -52,7 +52,7 @@ struct CreateWorktreeBranchNameTests {
 	func otherBindingsAreNotSanitized() async {
 		let store = makeStore()
 
-		await store.send(\.binding.branchSearchText, "release 2") {
+		await store.send(.binding(.set(\.branchSearchText, "release 2"))) {
 			$0.branchSearchText = "release 2"
 		}
 	}

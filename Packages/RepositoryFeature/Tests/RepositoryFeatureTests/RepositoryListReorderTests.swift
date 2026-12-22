@@ -195,8 +195,8 @@ struct RepositoryListReorderTests {
 		}
 	}
 
-	/// Sends a drop and leaves exhaustivity off: the reducer mutates `repositoryGroups` and
-	/// `trackedRepoPaths`, which are `fileprivate(set)` and so cannot be asserted from a `send`
+	/// Sends a drop and leaves exhaustivity off: the reducer mutates
+	/// `trackedRepoPaths`, which is `fileprivate(set)` and so cannot be asserted from a `send`
 	/// closure here. Each test reads the result back with `#expect` instead. The tests where
 	/// *nothing* may change stay exhaustive and send directly.
 	private func drop(
