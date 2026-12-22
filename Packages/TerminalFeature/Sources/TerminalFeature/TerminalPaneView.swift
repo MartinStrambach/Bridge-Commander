@@ -22,11 +22,9 @@ public final class TerminalPaneView: LocalProcessTerminalView {
 	private lazy var detector = ProgramStatusDetector(
 		label: repositoryPath,
 		foreground: { [weak self] in
-			guard let process = self?.process else {
-				return nil
+			self?.withPtyDescriptor { shell, descriptor in
+				PtyForegroundProcess.foreground(ofShell: shell, ptyDescriptor: descriptor)
 			}
-
-			return PtyForegroundProcess.foreground(ofShell: process.shellPid, ptyDescriptor: process.childfd)
 		},
 		onStatusChange: { [weak self] status, report in
 			guard let self else {
@@ -59,7 +57,6 @@ public final class TerminalPaneView: LocalProcessTerminalView {
 		optionAsMetaKeyForFunctionalKeys = true
 		changeScrollback(3000)
 		registerForDraggedTypes([.fileURL])
-		observeNotifications()
 		observeProcessOutput()
 	}
 
@@ -94,39 +91,6 @@ public final class TerminalPaneView: LocalProcessTerminalView {
 
 	// MARK: - Notifications
 
-	/// Keeps the OSC observation below alive for as long as the pane.
-	private var oscObservation: TerminalOscObservation?
-
-	/// Handles OSC 9 and OSC 777 the way Ghostty does. SwiftTerm parses OSC 777 but hands it to a
-	/// delegate method its Mac view never implements, and treats OSC 9 as a progress report only,
-	/// so both are watched here. The observation is passive — SwiftTerm still handles every
-	/// sequence itself, so a `9;4` progress report still reaches its progress bar — and its events
-	/// arrive on a private serial queue, in the order they were parsed.
-	private func observeNotifications() {
-		oscObservation = observeOscEvents { [weak self] event in
-			guard event.code == 9 || event.code == 777 else {
-				return
-			}
-
-			DispatchQueue.main.async {
-				self?.oscEventReceived(code: event.code, payload: event.payload[...])
-			}
-		}
-	}
-
-	private func oscEventReceived(code: Int, payload: ArraySlice<UInt8>) {
-		if code == 777 {
-			if let notification = TerminalNotification(osc777: payload) {
-				notificationReceived(notification)
-			}
-			return
-		}
-
-		if case let .notification(notification) = OSC9Payload(payload) {
-			notificationReceived(notification)
-		}
-	}
-
 	/// OSC 7501 reports, as SwiftTerm stores them: all of the pane's current records, on the main
 	/// thread, possibly several updates folded into one call. SwiftTerm answers a program's
 	/// `OSC 7501 ; ?` probe itself, which is what makes Claude Code report at all.
@@ -135,18 +99,27 @@ public final class TerminalPaneView: LocalProcessTerminalView {
 		detector.statusReported(TerminalProgramReport(records: records))
 	}
 
-	/// Passes a notification up, unless the pane's session is being killed, marked with whether the
-	/// program reports its status. The pane's status is left to the program's reports: a
-	/// notification alone does not say the program is waiting.
-	private func notificationReceived(_ notification: TerminalNotification) {
-		guard !detector.isStopped else {
+	/// A desktop notification the program asked for with OSC 9 or OSC 777, on the main thread. An
+	/// OSC 9 one has no title. ConEmu's numbered OSC 9 commands, `9;4` progress among them, do not
+	/// come here.
+	///
+	/// Passed up, unless the pane's session is being killed, marked with whether the program reports
+	/// its status. The pane's status is left to the program's reports: a notification alone does not
+	/// say the program is waiting.
+	override public func notification(source: TerminalView, title: String, body: String) {
+		super.notification(source: source, title: title, body: body)
+		guard !detector.isStopped, !title.isEmpty || !body.isEmpty else {
 			return
 		}
 
-		var notification = notification
-		notification.isFromStatusReportingProgram = detector.isReportStanding
-
-		events.onNotification(sessionId, notification)
+		events.onNotification(
+			sessionId,
+			TerminalNotification(
+				title: title.isEmpty ? nil : title,
+				body: body,
+				isFromStatusReportingProgram: detector.isReportStanding
+			)
+		)
 	}
 
 	// MARK: - Links
@@ -161,8 +134,7 @@ public final class TerminalPaneView: LocalProcessTerminalView {
 	/// `openDefault()`, so a file sent up here is not checked by it: ToolsIntegration's
 	/// `FileOpener` keeps executables, scripts and applications from running instead.
 	override public func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {
-		let directories = [currentDirectory, repositoryPath].compactMap(\.self)
-		switch TerminalLinkTarget(link: request.link, relativeTo: directories) {
+		switch linkTarget(of: request.link) {
 		case let .file(file):
 			events.onOpenFile(sessionId, file)
 		case .url:
@@ -170,6 +142,26 @@ public final class TerminalPaneView: LocalProcessTerminalView {
 		case nil:
 			NSSound.beep()
 		}
+	}
+
+	/// Whether the pointer turns into a hand over a link, and whether the preview of an OSC 8 link
+	/// leaves out "(blocked)": for what `requestOpenLink` opens. SwiftTerm's own answer is about its
+	/// default opener, which looks a relative path up only in a directory the shell reported with
+	/// OSC 7 (zsh does not by default) and refuses files that `FileOpener` handles. Called on every
+	/// pointer move over a link.
+	override public func pointerShowsHand(overLink link: String, isExplicit: Bool) -> Bool {
+		switch linkTarget(of: link) {
+		case .file:
+			true
+		case .url:
+			super.pointerShowsHand(overLink: link, isExplicit: isExplicit)
+		case nil:
+			false
+		}
+	}
+
+	private func linkTarget(of link: String) -> TerminalLinkTarget? {
+		TerminalLinkTarget(link: link, relativeTo: [currentDirectory, repositoryPath].compactMap(\.self))
 	}
 
 	// MARK: - Focus
@@ -278,11 +270,24 @@ public final class TerminalPaneView: LocalProcessTerminalView {
 	/// The Claude Code conversation in the pane's foreground, or `nil` when Claude is not running
 	/// there.
 	public var claudeSessionId: String? {
-		guard let process, process.running else {
+		withPtyDescriptor { _, descriptor in
+			ClaudeSession.id(inForegroundOf: descriptor)
+		}
+	}
+
+	/// Runs `body` with the shell's pid and a descriptor of the pane's pseudo-terminal, or returns
+	/// `nil` once that has closed.
+	///
+	/// The descriptor is a duplicate, closed again right after. SwiftTerm closes its own (`childfd`)
+	/// on another thread when the shell exits, and the system may hand the number to a different
+	/// file, another pane's pseudo-terminal included, before a call made with it runs.
+	private func withPtyDescriptor<Value>(_ body: (_ shell: pid_t, _ descriptor: Int32) -> Value?) -> Value? {
+		guard let process, case let .success(descriptor?) = process.duplicatePrimaryDescriptor() else {
 			return nil
 		}
+		defer { close(descriptor) }
 
-		return ClaudeSession.id(inForegroundOf: process.childfd)
+		return body(process.shellPid, descriptor)
 	}
 
 	/// Whether highlighting text with the mouse copies it to the pasteboard without a ⌘C.

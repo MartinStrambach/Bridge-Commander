@@ -61,6 +61,22 @@ struct TerminalPaneLinkTests {
 		#expect(opened.items.map(\.line) == [12])
 	}
 
+	/// The pointer promises what a click does: a hand over a path the pane opens, which SwiftTerm's
+	/// own check would refuse, and none over a path that only beeps.
+	@Test func thePointerShowsAHandOverTheLinksAClickOpens() throws {
+		let repository = try makeRepository()
+		defer { try? FileManager.default.removeItem(at: repository) }
+		let pane = TerminalPaneView(
+			repositoryPath: repository.path,
+			sessionId: UUID(),
+			events: TerminalPaneEvents()
+		)
+
+		#expect(pane.pointerShowsHand(overLink: "Root.swift:12", isExplicit: false))
+		#expect(pane.pointerShowsHand(overLink: "https://example.com", isExplicit: false))
+		#expect(!pane.pointerShowsHand(overLink: "Missing.swift:12", isExplicit: false))
+	}
+
 	/// The program that printed the path was started where the shell is now, so that directory
 	/// wins over the repository root; a file only at the root is still found.
 	@Test func theShellsDirectoryComesBeforeTheRepositoryRoot() async throws {

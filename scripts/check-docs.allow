@@ -21,3 +21,5 @@ visibleRowsText
 mouseMode
 shiftBypassesMouseReporting
 selectNone
+resolveLocalLink
+setSelectionRange

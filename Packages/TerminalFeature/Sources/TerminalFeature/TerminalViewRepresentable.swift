@@ -70,15 +70,19 @@ public struct TerminalContainerRepresentable: NSViewRepresentable {
 			// setting, and the colors and image file permission only look like they don't
 			// because both are documented as applying to newly opened terminals.
 			termView.copiesSelectionAutomatically = copyOnSelect
-			termView.allowMouseReporting = mouseReporting
+			// Guarded on a real change: since SwiftTerm 1.99.4 the setter works out the pointer
+			// again, which looks up the link under it.
+			if termView.allowMouseReporting != mouseReporting {
+				termView.allowMouseReporting = mouseReporting
+			}
 
-			// Guarded on a real change, unlike the two flags above: SwiftTerm's font setter
-			// rebuilds the bold/italic faces, drops the selection and re-derives the column and
-			// row count from the new cell size, which resizes the PTY and sends the shell a
-			// SIGWINCH. That is the right thing to do when the user picks a font, and the wrong
-			// thing to do on every unrelated update pass. Compared by name and size rather than
-			// with `!=`: NSFont equality also weighs matrix and descriptor attributes that the
-			// view may have derived, which would make the guard fire every pass.
+			// Guarded on a real change as well: SwiftTerm's font setter rebuilds the bold/italic
+			// faces, drops the selection and re-derives the column and row count from the new cell
+			// size, which resizes the PTY and sends the shell a SIGWINCH. That is the right thing to
+			// do when the user picks a font, and the wrong thing to do on every unrelated update
+			// pass. Compared by name and size rather than with `!=`: NSFont equality also weighs
+			// matrix and descriptor attributes that the view may have derived, which would make the
+			// guard fire every pass.
 			if
 				termView.font.fontName != font.fontName
 				|| termView.font.pointSize != font.pointSize

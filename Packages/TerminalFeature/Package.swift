@@ -9,7 +9,7 @@ let package = Package(
 	],
 	dependencies: [
 		.package(url: "https://github.com/pointfreeco/swift-identified-collections", from: "1.1.1"),
-		.package(url: "https://github.com/migueldeicaza/SwiftTerm", from: "1.99.3", traits: []),
+		.package(url: "https://github.com/migueldeicaza/SwiftTerm", from: "1.99.6", traits: []),
 	],
 	targets: [
 		.target(
