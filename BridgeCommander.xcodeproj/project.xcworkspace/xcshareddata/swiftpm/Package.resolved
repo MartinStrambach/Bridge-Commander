@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/MartinStrambach/Homer-console-mac-app",
       "state" : {
-        "revision" : "07ad96e6856de08f62c00413c7d0ef8aec66ecb2",
-        "version" : "0.7.0"
+        "revision" : "e3d8cb1c91993f48c9b7c239a52cf901e71d0174",
+        "version" : "0.7.1"
       }
     },
     {
