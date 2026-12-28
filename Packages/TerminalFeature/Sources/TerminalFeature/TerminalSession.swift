@@ -2,7 +2,11 @@ import Foundation
 
 public enum TerminalSessionStatus: Equatable, Sendable {
 	case launching
+	/// A shell, or a program that does not say what it is doing.
 	case active
+	/// The program in the tab reports that it is working (Claude in the middle of a turn).
+	case working
+	/// The program in the tab reports that it is waiting for the user.
 	case waitingForInput
 	case failed(String)
 
@@ -11,7 +15,7 @@ public enum TerminalSessionStatus: Equatable, Sendable {
 	/// "no terminal" to anything filtering on terminal activity.
 	public var isLive: Bool {
 		switch self {
-		case .launching, .active, .waitingForInput:
+		case .launching, .active, .working, .waitingForInput:
 			true
 		case .failed:
 			false

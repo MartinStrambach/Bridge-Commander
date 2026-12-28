@@ -158,7 +158,7 @@ final class ProgramStatusDetector {
 	static func status(for state: TerminalProgramReport.State) -> TerminalSessionStatus {
 		switch state {
 		case .working:
-			.active
+			.working
 		case .blocked,
 		     .done,
 		     .error,
