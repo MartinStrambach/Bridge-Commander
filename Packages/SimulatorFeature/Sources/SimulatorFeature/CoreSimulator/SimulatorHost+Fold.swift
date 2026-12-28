@@ -99,9 +99,7 @@ extension SimulatorHost {
 		try await sendDeviceState(SimulatorDeviceStateReport.hinge(angle: fold.hingeAngle), udid: device.id)
 		Self.record(fold, udid: device.id, device: simDevice, displays: displays)
 		// The guest swings the hinge there over about a second, and moves the interface on the way.
-		try await SimulatorFoldMonitor.shared.waitForReading(udid: device.id, timeout: .seconds(4)) { reading in
-			reading.showsInnerPanel == fold.showsInnerPanel && reading.hingeAngle.map { abs($0 - fold.hingeAngle) < 1 } == true
-		}
+		try await SimulatorFoldMonitor.shared.waitForReading(udid: device.id, timeout: .seconds(4)) { $0.hasArrived(at: fold) }
 
 		guard let folded = try devices().first(where: { $0.id == device.id }) else {
 			throw SimulatorError.deviceNotFound(device.id)

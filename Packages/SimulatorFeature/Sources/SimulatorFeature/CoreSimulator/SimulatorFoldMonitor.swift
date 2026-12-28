@@ -24,6 +24,14 @@ struct SimulatorFoldReading: Equatable, Sendable {
 		}
 		return (hingeAngle ?? 180) >= Self.flatAngle ? .open : .partiallyOpen
 	}
+
+	/// Whether a fold to `fold` is done: its panel shows, and the hinge has stopped where it was sent.
+	func hasArrived(at fold: SimulatorFold) -> Bool {
+		guard showsInnerPanel == fold.showsInnerPanel, let hingeAngle else {
+			return false
+		}
+		return abs(hingeAngle - fold.hingeAngle) < 1
+	}
 }
 
 /// Follows the hinge of every booted device that folds, so a fold made anywhere — here, or with

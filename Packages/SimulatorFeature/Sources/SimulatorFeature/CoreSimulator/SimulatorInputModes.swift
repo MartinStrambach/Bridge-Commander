@@ -10,11 +10,24 @@ struct SimulatorInputModes: Equatable, Sendable {
 	var all: [String]
 	/// When the keyboard was last switched.
 	var switchedAt: Date?
+	/// Whether the preferences are those of now. The file they are written to lags a switch by up
+	/// to 10 s, so it may not know of the last one yet.
+	var isCurrent: Bool
+
+	/// From what the guest's preferences daemon `exported`, or if that is missing or no property
+	/// list, from the `file`.
+	init(exported: String?, file: @autoclosure () -> [String: Any], fallback: @autoclosure () -> [String] = []) {
+		let current = exported.flatMap {
+			try? PropertyListSerialization.propertyList(from: Data($0.utf8), format: nil) as? [String: Any]
+		}
+		self.init(preferences: current ?? file(), isCurrent: current != nil, fallback: fallback())
+	}
 
 	/// From `com.apple.keyboard.preferences`, and for a device that has not shown a keyboard yet,
 	/// `fallback`.
-	init(preferences: [String: Any], fallback: @autoclosure () -> [String] = []) {
+	init(preferences: [String: Any], isCurrent: Bool, fallback: @autoclosure () -> [String] = []) {
 		self.lastUsed = preferences["KeyboardLastUsed"] as? String
+		self.isCurrent = isCurrent
 		self.switchedAt = preferences["KeyboardInputModeUpdateDate"] as? Date
 		let byLanguage = preferences["KeyboardLastUsedForLanguage"] as? [String: String] ?? [:]
 		let recent = preferences["KeyboardsCurrentAndNext"] as? [String] ?? []
@@ -28,9 +41,9 @@ struct SimulatorInputModes: Equatable, Sendable {
 	/// The keyboard an app started at `appStart` reads keys with, or nil when it may be any of them.
 	/// An app keeps the hardware layout of the keyboard in use when it started, whatever is
 	/// switched to later (checked live, 2026-12-28). So it is the last one used, if that was chosen
-	/// before the app started.
+	/// before the app started, and the preferences know of every switch.
 	func certainMode(appStart: Date?) -> String? {
-		guard let lastUsed, let appStart, let switchedAt, switchedAt < appStart else {
+		guard isCurrent, let lastUsed, let appStart, let switchedAt, switchedAt < appStart else {
 			return nil
 		}
 		return lastUsed

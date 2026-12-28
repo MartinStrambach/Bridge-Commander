@@ -80,7 +80,7 @@ struct SimulatorTypingTests {
 			"KeyboardInputModeUpdateDate": switchedAt,
 			"KeyboardsCurrentAndNext": [Self.czechMode, Self.english],
 			"KeyboardLastUsedForLanguage": ["en_US": Self.english, "cs_CZ": Self.czechMode],
-		])
+		], isCurrent: true)
 		#expect(modes.certainMode(appStart: switchedAt + 1) == Self.czechMode)
 		#expect(modes.certainMode(appStart: switchedAt - 1) == nil)
 		#expect(modes.certainMode(appStart: nil) == nil)
@@ -88,8 +88,28 @@ struct SimulatorTypingTests {
 	}
 
 	@Test
+	func onlyWhatTheGuestExportedIsCertain() throws {
+		let switchedAt = Date(timeIntervalSince1970: 1000)
+		func preferences(_ mode: String) -> [String: Any] {
+			["KeyboardLastUsed": mode, "KeyboardInputModeUpdateDate": switchedAt]
+		}
+		let data = try PropertyListSerialization.data(fromPropertyList: preferences(Self.czechMode), format: .xml, options: 0)
+
+		let exported = SimulatorInputModes(exported: String(decoding: data, as: UTF8.self), file: preferences(Self.english))
+		#expect(exported.certainMode(appStart: switchedAt + 1) == Self.czechMode)
+		#expect(exported.all == [Self.czechMode])
+
+		// The file may not know of the last switch yet: its keyboard is only a candidate.
+		for missing in [nil, "", "Domain does not exist"] {
+			let read = SimulatorInputModes(exported: missing, file: preferences(Self.english))
+			#expect(read.certainMode(appStart: switchedAt + 1) == nil)
+			#expect(read.all == [Self.english])
+		}
+	}
+
+	@Test
 	func aDeviceThatShowedNoKeyboardYetFallsBack() {
-		let modes = SimulatorInputModes(preferences: [:], fallback: [Self.english])
+		let modes = SimulatorInputModes(preferences: [:], isCurrent: true, fallback: [Self.english])
 		#expect(modes.certainMode(appStart: .now) == nil)
 		#expect(modes.all == [Self.english])
 	}
@@ -172,6 +192,112 @@ struct SimulatorTypingTests {
 	}
 
 	@Test
+	func theEditMenuIsOpenedOnlyAtTheEndOfAFieldWithNothingSelected() throws {
+		let point = CGPoint(x: 10, y: 20)
+		func focused(_ text: SimulatorFieldText, endPoint: CGPoint? = point) -> SimulatorFocusedField {
+			SimulatorFocusedField(endPoint: endPoint, isMultiline: false, text: text)
+		}
+		#expect(try SimulatorHost.pointForEditMenu(in: focused(Self.field("ab", 2))) == point)
+		#expect(try SimulatorHost.pointForEditMenu(in: focused(Self.field("", 0))) == point)
+		// A field that does not say where its caret is.
+		#expect(try SimulatorHost.pointForEditMenu(in: focused(SimulatorFieldText(value: "ab", length: 2))) == point)
+
+		func refusal(_ field: SimulatorFocusedField?) -> String {
+			let error = #expect(throws: SimulatorError.self) { try SimulatorHost.pointForEditMenu(in: field) }
+			return error?.localizedDescription ?? ""
+		}
+		#expect(refusal(nil).contains("no text field has the keyboard's focus"))
+		#expect(refusal(focused(Self.field("ab", 2), endPoint: nil)).contains("is covered"))
+		#expect(refusal(focused(Self.field("ab", 1))).contains("the caret is elsewhere"))
+		// Also when the selection ends where the text does.
+		#expect(refusal(focused(Self.field("ab", 0, 2))).contains("text is selected"))
+		#expect(refusal(focused(Self.field("ab", 0, 1))).contains("text is selected"))
+	}
+
+	// MARK: - Entering
+
+	/// Enters `text` on a US keyboard, noting what is pressed and pasted, in order.
+	private static func enter(
+		_ text: String,
+		isTextView: Bool = false,
+		press: () throws -> Void = {},
+		paste: (String) throws -> SimulatorHost.PasteResult = { _ in .init() }
+	) async -> (steps: [String], result: Result<SimulatorTypingOutcome, Error>) {
+		var steps: [String] = []
+		do {
+			let outcome = try await SimulatorHost.enter(
+				text,
+				layouts: [],
+				isTextViewFocused: { isTextView },
+				press: { strokes in
+					try press()
+					steps.append("press \(strokes.count)")
+				},
+				paste: { piece in
+					let result = try paste(piece)
+					steps.append("paste \(piece)")
+					return result
+				}
+			)
+			return (steps, .success(outcome))
+		}
+		catch {
+			return (steps, .failure(error))
+		}
+	}
+
+	@Test
+	func onlyLinesWithoutKeysArePasted() async throws {
+		let typed = await Self.enter("ab\ncd")
+		#expect(typed.steps == ["press 5"])
+		#expect(try typed.result.get() == SimulatorTypingOutcome())
+
+		let mixed = await Self.enter("ab\nž c\td\n")
+		#expect(mixed.steps == ["press 2", "press 1", "paste ž c", "press 1", "press 1", "press 1"])
+		#expect(try mixed.result.get() == SimulatorTypingOutcome(pasted: true))
+	}
+
+	@Test
+	func aTextViewTakesItsLinesInOnePaste() async {
+		#expect(await Self.enter("a\nž\n", isTextView: true).steps == ["paste a\nž", "press 1"])
+		#expect(await Self.enter("a\nž\n", isTextView: false).steps == ["press 1", "press 1", "paste ž", "press 1"])
+	}
+
+	@Test
+	func whatAFieldReadsInsteadIncludesWhatWasTypedAfter() async throws {
+		let entered = await Self.enter("ž\nb\tš", paste: { piece in
+			SimulatorHost.PasteResult(unexpectedValue: piece == "ž" ? "x ž" : nil, isUnverified: piece == "š")
+		})
+		#expect(try entered.result.get() == SimulatorTypingOutcome(pasted: true, unexpectedValues: ["x ž\nb"], isUnverified: true))
+	}
+
+	private struct Refusal: Error {}
+
+	private static func entered(before error: Error?) -> String? {
+		guard case let .typedPartly(entered, _) = error as? SimulatorError else {
+			return nil
+		}
+		return entered
+	}
+
+	@Test
+	func aFailureOnceTextIsEnteredSaysHowMuch() async {
+		// The second line's paste, and the key press after a paste.
+		let paste = await Self.enter("ab\nž", paste: { _ in throw Refusal() })
+		#expect(Self.entered(before: paste.result.failure) == "ab\n")
+		let press = await Self.enter("ž\nb", press: { throw Refusal() })
+		#expect(Self.entered(before: press.result.failure) == "ž")
+	}
+
+	@Test
+	func aFailureBeforeAnyTextIsEnteredIsPassedOn() async {
+		let paste = await Self.enter("ž\nb", paste: { _ in throw Refusal() })
+		#expect(paste.result.failure is Refusal)
+		let press = await Self.enter("ab", press: { throw Refusal() })
+		#expect(press.result.failure is Refusal)
+	}
+
+	@Test
 	func aFailurePartwaySaysWhatWasEntered() {
 		let error = SimulatorError.typedPartly(entered: "Hello\n", reason: "It stopped.")
 		#expect(error.localizedDescription == "Only \"Hello\n\" was entered, so do not type that again. It stopped.")
@@ -220,5 +346,14 @@ struct SimulatorTypingTests {
 		try await first.value
 		await #expect(throws: CancellationError.self) { try await second.value }
 		#expect(hasTyped.withLock { $0 } == false)
+	}
+}
+
+private extension Result {
+	var failure: Failure? {
+		guard case let .failure(error) = self else {
+			return nil
+		}
+		return error
 	}
 }

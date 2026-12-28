@@ -161,6 +161,22 @@ struct SimulatorFoldTests {
 		#expect(SimulatorFoldReading(showsInnerPanel: true).fold == .open)
 	}
 
+	@Test
+	func aFoldIsDoneOnceBothThePanelAndTheHingeAreThere() {
+		#expect(SimulatorFoldReading(showsInnerPanel: true, hingeAngle: 179.5).hasArrived(at: .open))
+		#expect(SimulatorFoldReading(showsInnerPanel: true, hingeAngle: 130).hasArrived(at: .partiallyOpen))
+		#expect(SimulatorFoldReading(showsInnerPanel: false, hingeAngle: 0).hasArrived(at: .closed))
+		// The hinge still swings.
+		#expect(!SimulatorFoldReading(showsInnerPanel: true, hingeAngle: 176).hasArrived(at: .open))
+		#expect(!SimulatorFoldReading(showsInnerPanel: true, hingeAngle: 150).hasArrived(at: .partiallyOpen))
+		// The interface has not moved yet.
+		#expect(!SimulatorFoldReading(showsInnerPanel: false, hingeAngle: 180).hasArrived(at: .open))
+		#expect(!SimulatorFoldReading(showsInnerPanel: true, hingeAngle: 0).hasArrived(at: .closed))
+		// The guest has not said.
+		#expect(!SimulatorFoldReading(hingeAngle: 180).hasArrived(at: .open))
+		#expect(!SimulatorFoldReading(showsInnerPanel: true).hasArrived(at: .open))
+	}
+
 	private static func event(_ elements: [xpc_object_t]) -> xpc_object_t {
 		let array = xpc_array_create(nil, 0)
 		for element in elements {

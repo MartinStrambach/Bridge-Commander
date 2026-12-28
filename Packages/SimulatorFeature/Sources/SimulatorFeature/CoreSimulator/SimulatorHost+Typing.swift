@@ -37,29 +37,47 @@ extension SimulatorHost {
 	private func typeNow(device: SimulatorDevice, text: String) async throws -> SimulatorTypingOutcome {
 		let app = await frontmostApp(device: device)
 		let layouts = await keyboardLayouts(device: device, app: app)
+		return try await Self.enter(
+			text,
+			layouts: layouts,
+			isTextViewFocused: { try await self.focusedField(device: device)?.isMultiline ?? false },
+			press: { try await self.pressKeys($0, udid: device.id) },
+			paste: { try await self.paste($0, device: device, app: app, layouts: layouts) }
+		)
+	}
+
+	/// `type`'s steps: what of `text` is pressed as keys of `layouts` and what is pasted, in order.
+	/// Once some of it is entered, a failure says so, so that it is not typed twice.
+	static func enter(
+		_ text: String,
+		layouts: [SimulatorHardwareLayout],
+		isTextViewFocused: () async throws -> Bool,
+		press: ([SimulatorKeyStroke]) async throws -> Void,
+		paste: (String) async throws -> PasteResult
+	) async throws -> SimulatorTypingOutcome {
 		if let strokes = SimulatorKeyboardMap.keyStrokes(for: text, on: layouts) {
-			try await pressKeys(strokes, udid: device.id)
+			try await press(strokes)
 			return SimulatorTypingOutcome()
 		}
 
 		var outcome = SimulatorTypingOutcome()
 		var entered = ""
 		do {
-			for cell in Self.pieces(of: text, cutAt: { $0 == "\t" }) {
+			for cell in pieces(of: text, cutAt: { $0 == "\t" }) {
 				let isSeveralLines = cell.trimmingCharacters(in: .newlines).contains(where: \.isNewline)
 				let isTextView = isSeveralLines
-					? try await focusedField(device: device)?.isMultiline ?? false
+					? try await isTextViewFocused()
 					: false
-				let (body, end) = Self.trailingNewlines(of: cell)
+				let (body, end) = trailingNewlines(of: cell)
 				var unexpectedValue: String?
-				let pieces = isTextView ? [body] + end : Self.pieces(of: cell, cutAt: \.isNewline)
+				let pieces = isTextView ? [body] + end : pieces(of: cell, cutAt: \.isNewline)
 				for piece in pieces {
 					if let strokes = SimulatorKeyboardMap.keyStrokes(for: piece, on: layouts) {
-						try await pressKeys(strokes, udid: device.id)
+						try await press(strokes)
 						unexpectedValue? += piece
 					}
 					else {
-						let result = try await paste(piece, device: device, app: app, layouts: layouts)
+						let result = try await paste(piece)
 						unexpectedValue = result.unexpectedValue ?? unexpectedValue.map { $0 + piece }
 						outcome.pasted = true
 						outcome.isUnverified = outcome.isUnverified || result.isUnverified
@@ -191,11 +209,9 @@ extension SimulatorHost {
 		func read(_ domain: String) -> [String: Any] {
 			NSDictionary(contentsOf: preferences.appending(path: "\(domain).plist")) as? [String: Any] ?? [:]
 		}
-		let current = exported.flatMap {
-			try? PropertyListSerialization.propertyList(from: Data($0.utf8), format: nil) as? [String: Any]
-		}
 		let modes = SimulatorInputModes(
-			preferences: current ?? read(keyboardDomain),
+			exported: exported,
+			file: read(keyboardDomain),
 			fallback: {
 				let global = read(".GlobalPreferences")
 				return global["AppleKeyboards"] as? [String]
@@ -203,8 +219,7 @@ extension SimulatorHost {
 					?? []
 			}()
 		)
-		// The file may not know of the last switch yet, so nothing is certain by it.
-		if current != nil, let mode = modes.certainMode(appStart: app?.startedAt), let layout = table.layout(forInputMode: mode) {
+		if let mode = modes.certainMode(appStart: app?.startedAt), let layout = table.layout(forInputMode: mode) {
 			return ([layout], true)
 		}
 		// A keyboard with no layout of its own, such as emoji, leaves another's in use.
@@ -232,7 +247,7 @@ extension SimulatorHost {
 	text can be pasted anywhere.
 	"""
 
-	private struct PasteResult {
+	struct PasteResult: Equatable {
 		/// What the field reads, if that is not what was expected.
 		var unexpectedValue: String?
 		/// Whether the field could not be read.
@@ -287,6 +302,21 @@ extension SimulatorHost {
 			return result
 		}
 
+		let point = try Self.pointForEditMenu(in: field)
+		let menu = try await openEditMenu(at: point, device: device)
+		try await tap(device: device, x: menu.paste.midX, y: menu.paste.midY)
+		var result = try await result(ofPasting: text, over: menu.text, at: point, device: device)
+		await waitForKeysToWork(at: point, device: device)
+		if result.unexpectedValue == nil, menu.text.value != field?.text.value {
+			// Touching the field accepts a pending autocorrection, which the caller should hear of.
+			result.unexpectedValue = menu.text.value + text
+		}
+		return result
+	}
+
+	/// Where to touch `field` to paste at the end of its text with the edit menu. Throws when that
+	/// cannot be done, or would not put the text where the caret is.
+	static func pointForEditMenu(in field: SimulatorFocusedField?) throws(SimulatorError) -> CGPoint {
 		guard let field else {
 			throw SimulatorError.cannotPaste("no text field has the keyboard's focus. Tap the field first. \(Self.permissionHint)")
 		}
@@ -302,15 +332,7 @@ extension SimulatorHost {
 		guard field.text.isCaretAtEnd else {
 			throw SimulatorError.cannotPaste("only at the end of a field's text, and the caret is elsewhere. Press cmd+down to move it there. \(Self.permissionHint)")
 		}
-		let menu = try await openEditMenu(at: point, device: device)
-		try await tap(device: device, x: menu.paste.midX, y: menu.paste.midY)
-		var result = try await result(ofPasting: text, over: menu.text, at: point, device: device)
-		await waitForKeysToWork(at: point, device: device)
-		if result.unexpectedValue == nil, menu.text.value != field.text.value {
-			// Touching the field accepts a pending autocorrection, which the caller should hear of.
-			result.unexpectedValue = menu.text.value + text
-		}
-		return result
+		return point
 	}
 
 	/// After a paste an app drops the keys pressed for a while: from not at all to almost 3 s in

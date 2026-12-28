@@ -32,6 +32,12 @@ struct SimulatorPermissionTests {
 	}
 
 	@Test
+	func resettingBothLocationsResetsEach() {
+		let change = SimulatorPermissionChange(action: .reset, services: [.locationAlways, .location], bundleId: "a")
+		#expect(change.simctlCommands(udid: "U").map { $0[3] } == ["location-always", "location"])
+	}
+
+	@Test
 	func onlyLocationLeavesTheAppRunning() {
 		#expect(!SimulatorPermissionChange(action: .grant, services: [.location, .locationAlways], bundleId: "a").endsApp)
 		#expect(SimulatorPermissionChange(action: .grant, services: [.location, .camera], bundleId: "a").endsApp)
