@@ -1,7 +1,7 @@
 import Foundation
 
 /// A key on the simulated keyboard: a USB HID keyboard-page usage, and the modifiers held with it.
-public struct SimulatorKeyStroke: Equatable, Sendable {
+public struct SimulatorKeyStroke: Hashable, Sendable {
 	public var usage: UInt64
 	public var modifiers: [UInt64]
 
@@ -20,6 +20,15 @@ public nonisolated enum SimulatorKeyboardMap {
 	static let leftControl: UInt64 = 0xE0
 	static let leftOption: UInt64 = 0xE2
 	static let leftCommand: UInt64 = 0xE3
+
+	static let commandV = SimulatorKeyStroke(usage: 0x19, modifiers: [leftCommand])
+	static let rightArrow = SimulatorKeyStroke(usage: 0x4F)
+	static let leftArrow = SimulatorKeyStroke(usage: 0x50)
+
+	/// Whether a key has a character of its own, which its place depends on the layout for.
+	static func isCharacterKey(_ usage: UInt64) -> Bool {
+		(0x04...0x27).contains(usage) || (0x2D...0x38).contains(usage)
+	}
 
 	/// The keystroke that types `character`, or `nil` when a US keyboard has no key for it.
 	public static func keyStroke(for character: Character) -> SimulatorKeyStroke? {

@@ -221,7 +221,7 @@ final class SimulatorAccessibility: @unchecked Sendable {
 	}
 
 	/// The guest process an element belongs to, which the translation carries, so no round trip.
-	private static func process(of element: NSAccessibilityElement) -> UInt32? {
+	static func process(of element: NSAccessibilityElement) -> UInt32? {
 		guard let translation = ObjCRuntime.object(element, "translation"), ObjCRuntime.responds(translation, to: "pid") else {
 			return nil
 		}

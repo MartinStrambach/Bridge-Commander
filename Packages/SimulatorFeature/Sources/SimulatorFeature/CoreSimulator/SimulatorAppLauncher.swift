@@ -91,14 +91,7 @@ public final class SimulatorAppLauncher: @unchecked Sendable {
 
 	public func launch(udid: String, deviceName: String, _ request: SimulatorAppLaunchRequest) async throws -> SimulatorAppLaunch {
 		let host = SimulatorHost.shared
-		let appPath: String
-		do {
-			appPath = try await host.simctl(["get_app_container", udid, request.bundleId, "app"])
-				.trimmingCharacters(in: .whitespacesAndNewlines)
-		}
-		catch {
-			throw SimulatorError.appNotInstalled(bundleId: request.bundleId, device: deviceName)
-		}
+		let appPath = try await host.appContainer(bundleId: request.bundleId, udid: udid, deviceName: deviceName)
 		let environment = Self.childEnvironment(request.environment)
 
 		guard request.captureLogs else {

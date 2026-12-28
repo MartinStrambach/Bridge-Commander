@@ -287,7 +287,8 @@ private final class HTTPConnectionSession: @unchecked Sendable {
 /// for a `claude` outside the app): the device it uses by default is that repository's.
 ///
 /// A call can be cancelled (`SimulatorMCPHandler.isCancelledByDisconnect`). Reading and waiting stop
-/// there and then, but whatever changes the device goes through `uninterrupted`.
+/// there and then, but whatever changes the device goes through `uninterrupted`, except typing, which
+/// `SimulatorHost.inTypingOrder` keeps whole.
 private struct LiveSimulatorToolActions: SimulatorToolActions {
 	let repositoryPath: String?
 
@@ -296,7 +297,7 @@ private struct LiveSimulatorToolActions: SimulatorToolActions {
 	}
 
 	func devices() async throws -> [SimulatorDevice] {
-		try host.devices()
+		try await host.devicesWithFolds()
 	}
 
 	var selectedDeviceId: String? {
@@ -304,7 +305,12 @@ private struct LiveSimulatorToolActions: SimulatorToolActions {
 	}
 
 	func resolveDevice(udid: String?) async throws -> SimulatorDevice {
-		try host.resolveDevice(udid: udid, repositoryPath: repositoryPath)
+		let device = try host.resolveDevice(udid: udid, repositoryPath: repositoryPath)
+		guard device.fold != nil else {
+			return device
+		}
+		// The panel shown decides the coordinates, so a device that folds is read once it has said.
+		return try await host.devicesWithFolds().first { $0.id == device.id } ?? device
 	}
 
 	var crashReports: any SimulatorCrashReportSource {
@@ -331,16 +337,14 @@ private struct LiveSimulatorToolActions: SimulatorToolActions {
 		}
 	}
 
-	func type(device: SimulatorDevice, text: String) async throws {
-		try await uninterrupted {
-			try await host.type(device: device, text: text)
-		}
+	// Typing sees to being uninterrupted itself (`SimulatorHost.inTypingOrder`), so that a call
+	// cancelled while it waits for another's typing does not type after all.
+	func type(device: SimulatorDevice, text: String) async throws -> SimulatorTypingOutcome {
+		try await host.type(device: device, text: text)
 	}
 
 	func press(device: SimulatorDevice, keys: [SimulatorKeyStroke]) async throws {
-		try await uninterrupted {
-			try await host.press(device: device, keys: keys)
-		}
+		try await host.press(device: device, keys: keys)
 	}
 
 	func press(device: SimulatorDevice, button: SimulatorHardwareButton, holdFor duration: Duration) async throws {
@@ -432,6 +436,18 @@ private struct LiveSimulatorToolActions: SimulatorToolActions {
 	func openURL(device: SimulatorDevice, _ url: String) async throws {
 		try await uninterrupted {
 			try await host.openURL(udid: device.id, url)
+		}
+	}
+
+	func setPermissions(device: SimulatorDevice, _ change: SimulatorPermissionChange) async throws {
+		try await uninterrupted {
+			try await host.setPermissions(device: device, change)
+		}
+	}
+
+	func sendPush(device: SimulatorDevice, _ notification: SimulatorPushNotification) async throws {
+		try await uninterrupted {
+			try await host.sendPush(device: device, notification)
 		}
 	}
 

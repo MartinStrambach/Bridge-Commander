@@ -50,14 +50,14 @@ public struct SimulatorClient: Sendable {
 
 extension SimulatorClient: DependencyKey {
 	public static let liveValue = SimulatorClient(
-		devices: { try SimulatorHost.shared.devices() },
+		devices: { try await SimulatorHost.shared.devicesWithFolds() },
 		selectedDeviceId: { SimulatorHost.shared.selectedDeviceId(repositoryPath: $0) },
 		selectDevice: { SimulatorHost.shared.select(deviceId: $0, repositoryPath: $1) },
 		boot: { try await SimulatorHost.shared.boot(udid: $0) },
 		shutdown: { try await SimulatorHost.shared.shutdown(udid: $0) },
 		pressButton: { try await SimulatorHost.shared.press(udid: $0, button: $1) },
 		rotate: { try await SimulatorHost.shared.rotate(udid: $0, clockwise: $1) },
-		setFold: { _ = try await SimulatorHost.shared.setFold(device: $0, to: $1) },
+		setFold: { try await SimulatorHost.shared.setFold(device: $0, to: $1).checkFold(is: $1) },
 		saveScreenshot: { try SimulatorScreenshotFile.save(device: $0) },
 		revealInFinder: { url in
 			await MainActor.run { NSWorkspace.shared.activateFileViewerSelecting([url]) }

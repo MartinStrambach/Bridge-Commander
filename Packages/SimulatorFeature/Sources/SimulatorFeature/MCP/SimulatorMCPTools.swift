@@ -94,13 +94,13 @@ enum SimulatorMCPTools {
 		),
 		tool(
 			"type_text",
-			"Type text into the focused field with the hardware keyboard (US layout, ASCII only). Tap the field first. \"\\n\" presses return.",
+			"Type text, in any language, into the focused field, web pages' included. Tap the field first. \"\\n\" presses return. It is typed with the hardware keyboard, on whatever layout the app uses; a line with characters that layout has no keys for (\"ž\", an emoji) is pasted at the end of the field's text instead, and the reply says so. That goes through the simulator's pasteboard: text on it is put back, an image is lost. To replace selected text with such a line, press delete first.",
 			properties: ["text": ["type": "string", "description": "The text to type."], "udid": optionalUdid, "wait_for_settle": waitForSettleProperty],
 			required: ["text"]
 		),
 		tool(
 			"press_key",
-			"Press a key, or several one after another, each optionally with modifiers joined by \"+\": e.g. \"return\", \"delete\", \"escape\", \"tab\", \"up\", \"cmd+a\", \"cmd+v\", \"shift+tab\". Named keys: \(SimulatorKeyboardMap.namedKeyList.joined(separator: ", ")); any single character also works. Give key for one, keys for a sequence (e.g. [\"cmd+a\", \"delete\"]).",
+			"Press a key, or several one after another, each optionally with modifiers joined by \"+\": e.g. \"return\", \"delete\", \"escape\", \"tab\", \"up\", \"cmd+a\", \"cmd+v\", \"shift+tab\". Named keys: \(SimulatorKeyboardMap.namedKeyList.joined(separator: ", ")); any single character of a US keyboard also works, wherever the app's keyboard layout has it. Give key for one, keys for a sequence (e.g. [\"cmd+a\", \"delete\"]).",
 			properties: [
 				"key": ["type": "string", "description": "The key to press."],
 				"keys": ["type": "array", "items": ["type": "string"], "description": "Keys to press in order, instead of key."],
@@ -365,13 +365,14 @@ enum SimulatorMCPTools {
 			case "type_text":
 				let device = try await device(for: arguments, actions: actions, reportActivity: reportActivity)
 				let value = try string(arguments, "text")
+				var outcome = SimulatorTypingOutcome()
 				return text(try await performWaitingForSettle(
-					"Typed \(value.count) characters.",
+					typingReport(outcome, characters: value.count),
 					device: device,
 					arguments: arguments,
 					actions: actions
 				) {
-					try await actions.type(device: device, text: value)
+					outcome = try await actions.type(device: device, text: value)
 				})
 
 			case "press_key":
@@ -451,6 +452,7 @@ enum SimulatorMCPTools {
 				}
 				let folded = try await actions.setFold(device: device, to: fold)
 				let size = folded.screenPointSize
+				try folded.checkFold(is: fold)
 				let panel = fold.showsInnerPanel ? "the inner panel" : "the cover screen"
 				let done = switch fold {
 				case .closed:
@@ -471,6 +473,19 @@ enum SimulatorMCPTools {
 		}
 	}
 
+	private static func typingReport(_ outcome: SimulatorTypingOutcome, characters: Int) -> String {
+		var report = "Typed \(characters) characters"
+		report += outcome.pasted ? ", pasting what the app's keyboard has no keys for." : "."
+		if outcome.isUnverified {
+			report += " What the field made of it could not be read; look at the screen."
+		}
+		for value in outcome.unexpectedValues {
+			let shown = value.count > 300 ? "…\(value.suffix(300))" : value
+			report += " That is not quite what the field has: iOS or the app changed something, such as adding a space or correcting a word. It now reads \"\(shown)\"."
+		}
+		return report
+	}
+
 	private static func listDevices(actions: any SimulatorToolActions) async throws -> String {
 		let devices = try await actions.devices()
 		guard !devices.isEmpty else {
@@ -481,7 +496,8 @@ enum SimulatorMCPTools {
 			let size = device.screenPointSize
 			let shown = device.id == selected ? " [shown]" : ""
 			let rotation = device.rotation == .upright ? "" : " \(device.rotation.label)"
-			let fold = device.fold.map { ", \($0.label)" } ?? ""
+			let hinge = device.hingeAngle.map { " (hinge at \(Int($0))°)" } ?? ""
+			let fold = device.fold.map { ", \($0.label)\(hinge)" } ?? ""
 			return "\(device.name) (\(device.runtimeName)) \(device.id) — \(device.state.label), \(Int(size.width))×\(Int(size.height)) pt\(rotation)\(fold)\(shown)"
 		}
 		.joined(separator: "\n")

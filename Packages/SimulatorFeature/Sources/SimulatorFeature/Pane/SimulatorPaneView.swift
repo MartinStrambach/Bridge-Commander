@@ -461,7 +461,7 @@ public struct SimulatorPaneView: View {
 						}
 					}
 				} label: {
-					Label("Hinge", systemImage: "book")
+					Label(device.hingeAngle.map { "Hinge (\(Int($0))°)" } ?? "Hinge", systemImage: "book")
 				}
 				.labelStyle(.titleAndIcon)
 			}

@@ -11,9 +11,10 @@ extension SimulatorMCPTools {
 
 	/// Runs `action` and returns `message`, followed — unless the call asked not to wait — by how
 	/// the screen settled. The screen is fingerprinted before the action so that a change already
-	/// under way when the action returns still counts as its effect.
+	/// under way when the action returns still counts as its effect. `message` is made after the
+	/// action, for one that depends on what it did.
 	static func performWaitingForSettle(
-		_ message: String,
+		_ message: @autoclosure () -> String,
 		device: SimulatorDevice,
 		arguments: JSONValue,
 		actions: any SimulatorToolActions,
@@ -21,12 +22,12 @@ extension SimulatorMCPTools {
 	) async throws -> String {
 		guard waitsForSettle(arguments) else {
 			try await action()
-			return message
+			return message()
 		}
 		let baseline = await actions.screenFingerprint(device: device)
 		try await action()
 		let result = await actions.waitForScreenToSettle(device: device, baseline: baseline)
-		return "\(message) \(result.summary)"
+		return "\(message()) \(result.summary)"
 	}
 
 	/// `wait_for_settle`, true unless given as false.

@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import IOKit
 import Testing
+import XPC
 @testable import SimulatorFeature
 
 struct SimulatorFoldTests {
@@ -144,5 +145,86 @@ struct SimulatorFoldTests {
 		#expect(SimulatorScreenRotation.clockwise.displayedRect(fromNative: rect, nativeSize: native) == CGRect(x: 14, y: 1, width: 4, height: 3))
 		#expect(SimulatorScreenRotation.counterclockwise.displayedRect(fromNative: rect, nativeSize: native) == CGRect(x: 2, y: 6, width: 4, height: 3))
 		#expect(SimulatorScreenRotation.upsideDown.displayedRect(fromNative: rect, nativeSize: native) == CGRect(x: 6, y: 14, width: 3, height: 4))
+	}
+
+	// MARK: - What the guest reports
+
+	@Test
+	func thePanelDecidesTheFoldAndTheAngleHowFarItIsOpen() {
+		#expect(SimulatorFoldReading().fold == nil)
+		#expect(SimulatorFoldReading(hingeAngle: 180).fold == nil)
+		#expect(SimulatorFoldReading(showsInnerPanel: false, hingeAngle: 0).fold == .closed)
+		// Opening, the interface stays on the cover to about 120°; closing, on the inner panel to 80°.
+		#expect(SimulatorFoldReading(showsInnerPanel: false, hingeAngle: 100).fold == .closed)
+		#expect(SimulatorFoldReading(showsInnerPanel: true, hingeAngle: 100).fold == .partiallyOpen)
+		#expect(SimulatorFoldReading(showsInnerPanel: true, hingeAngle: 179.6).fold == .open)
+		#expect(SimulatorFoldReading(showsInnerPanel: true).fold == .open)
+	}
+
+	@Test
+	func aFoldIsDoneOnceBothThePanelAndTheHingeAreThere() {
+		#expect(SimulatorFoldReading(showsInnerPanel: true, hingeAngle: 179.5).hasArrived(at: .open))
+		#expect(SimulatorFoldReading(showsInnerPanel: true, hingeAngle: 130).hasArrived(at: .partiallyOpen))
+		#expect(SimulatorFoldReading(showsInnerPanel: false, hingeAngle: 0).hasArrived(at: .closed))
+		// The hinge still swings.
+		#expect(!SimulatorFoldReading(showsInnerPanel: true, hingeAngle: 176).hasArrived(at: .open))
+		#expect(!SimulatorFoldReading(showsInnerPanel: true, hingeAngle: 150).hasArrived(at: .partiallyOpen))
+		// The interface has not moved yet.
+		#expect(!SimulatorFoldReading(showsInnerPanel: false, hingeAngle: 180).hasArrived(at: .open))
+		#expect(!SimulatorFoldReading(showsInnerPanel: true, hingeAngle: 0).hasArrived(at: .closed))
+		// The guest has not said.
+		#expect(!SimulatorFoldReading(hingeAngle: 180).hasArrived(at: .open))
+		#expect(!SimulatorFoldReading(showsInnerPanel: true).hasArrived(at: .open))
+	}
+
+	private static func event(_ elements: [xpc_object_t]) -> xpc_object_t {
+		let array = xpc_array_create(nil, 0)
+		for element in elements {
+			xpc_array_append_value(array, element)
+		}
+		return SimulatorCoreDeviceStream.dictionary([
+			"CoreDevice.XPCMessageKey.sideChannelStatus": SimulatorCoreDeviceStream.dictionary([
+				"pushing": SimulatorCoreDeviceStream.dictionary(["elements": array]),
+			]),
+		])
+	}
+
+	private static func sample(_ degrees: Double, isValid: Bool = true) -> xpc_object_t {
+		SimulatorCoreDeviceStream.dictionary([
+			"isAngleValid": xpc_bool_create(isValid),
+			"angle": SimulatorCoreDeviceStream.dictionary(["value": xpc_double_create(degrees)]),
+		])
+	}
+
+	@Test
+	func theLatestValidAngleOfAnEventCounts() {
+		#expect(SimulatorCoreDeviceStream.hingeAngle(in: Self.event([Self.sample(10), Self.sample(130)])) == 130)
+		#expect(SimulatorCoreDeviceStream.hingeAngle(in: Self.event([Self.sample(10), Self.sample(130, isValid: false)])) == 10)
+		#expect(SimulatorCoreDeviceStream.hingeAngle(in: Self.event([Self.sample(.nan)])) == nil)
+		#expect(SimulatorCoreDeviceStream.hingeAngle(in: Self.event([xpc_string_create("angle")])) == nil)
+		#expect(SimulatorCoreDeviceStream.hingeAngle(in: SimulatorCoreDeviceStream.dictionary([:])) == nil)
+	}
+
+	/// `(primary, active, isBuiltIn)` for each display.
+	private static func displays(_ displays: [(Bool, Bool, Bool)]) -> xpc_object_t {
+		let array = xpc_array_create(nil, 0)
+		for (primary, active, isBuiltIn) in displays {
+			xpc_array_append_value(array, SimulatorCoreDeviceStream.dictionary([
+				"primary": xpc_bool_create(primary),
+				"active": xpc_bool_create(active),
+				"type": SimulatorCoreDeviceStream.dictionary([isBuiltIn ? "integrated" : "external": SimulatorCoreDeviceStream.dictionary([:])]),
+			]))
+		}
+		return event([SimulatorCoreDeviceStream.dictionary(["displays": array])])
+	}
+
+	@Test
+	func theBuiltInDisplayInUseIsThePanelShown() {
+		#expect(SimulatorCoreDeviceStream.showsInnerPanel(in: Self.displays([(true, true, true), (false, false, true)])) == false)
+		#expect(SimulatorCoreDeviceStream.showsInnerPanel(in: Self.displays([(true, false, true), (false, true, true), (false, true, false)])) == true)
+		// Between the panels.
+		#expect(SimulatorCoreDeviceStream.showsInnerPanel(in: Self.displays([(true, true, true), (false, true, true)])) == nil)
+		#expect(SimulatorCoreDeviceStream.showsInnerPanel(in: Self.displays([(true, false, true), (false, false, true)])) == nil)
+		#expect(SimulatorCoreDeviceStream.showsInnerPanel(in: Self.event([])) == nil)
 	}
 }

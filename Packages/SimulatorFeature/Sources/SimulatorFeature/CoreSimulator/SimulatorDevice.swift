@@ -57,6 +57,8 @@ public struct SimulatorDevice: Identifiable, Equatable, Sendable {
 	public var rotation: SimulatorScreenRotation
 	/// How far the device is open, for one that folds (the iPhone Duo); nil for one that does not.
 	public let fold: SimulatorFold?
+	/// The hinge's angle in whole degrees, 0 closed and 180 flat, when the device has reported it.
+	public let hingeAngle: Double?
 	/// The ID of the screen shown when it is not the main one: an open or partially open iPhone
 	/// Duo's inner panel.
 	/// Also tells the pane to attach to another screen when it changes.
@@ -74,6 +76,7 @@ public struct SimulatorDevice: Identifiable, Equatable, Sendable {
 		screenScale: CGFloat,
 		rotation: SimulatorScreenRotation = .upright,
 		fold: SimulatorFold? = nil,
+		hingeAngle: Double? = nil,
 		screenID: UInt32? = nil,
 		portraitRotation: SimulatorScreenRotation = .upright
 	) {
@@ -85,6 +88,7 @@ public struct SimulatorDevice: Identifiable, Equatable, Sendable {
 		self.screenScale = screenScale
 		self.rotation = rotation
 		self.fold = fold
+		self.hingeAngle = hingeAngle
 		self.screenID = screenID
 		self.portraitRotation = portraitRotation
 	}
@@ -156,6 +160,10 @@ public enum SimulatorError: Error, Equatable, LocalizedError, Sendable {
 	case inputUnavailable(String)
 	case pointOutsideScreen(x: Double, y: Double, width: Double, height: Double)
 	case untypeableText(String)
+	/// Why, as the end of a sentence, with what to do about it.
+	case cannotPaste(String)
+	/// Typing stopped partway: what had been entered, and why.
+	case typedPartly(entered: String, reason: String)
 	case unknownKey(String)
 	case accessibilityUnavailable(String)
 	case commandFailed(String)
@@ -165,6 +173,8 @@ public enum SimulatorError: Error, Equatable, LocalizedError, Sendable {
 	case notRecording(String)
 	case recordingFailed(String)
 	case notFoldable(String)
+	/// A fold that ended in another state than the one asked for.
+	case foldedOtherwise(device: String, asked: SimulatorFold, actual: SimulatorFold, hingeAngle: Double?)
 	case invalidArgument(String)
 	case appNotInstalled(bundleId: String, device: String)
 	case launchFailed(String)
@@ -192,7 +202,11 @@ public enum SimulatorError: Error, Equatable, LocalizedError, Sendable {
 		case let .pointOutsideScreen(x, y, width, height):
 			"(\(x), \(y)) is outside the screen, which is \(width)×\(height) points."
 		case let .untypeableText(characters):
-			"These characters cannot be typed on the simulated US keyboard: \(characters). Put the text on the simulator's pasteboard with `xcrun simctl pbcopy <udid>` and press cmd+v instead."
+			"These characters cannot be typed on the simulated US keyboard: \(characters)."
+		case let .cannotPaste(reason):
+			"The app's keyboard has no keys for some of this text, so it has to be pasted, but \(reason)"
+		case let .typedPartly(entered, reason):
+			"Only \"\(entered)\" was entered, so do not type that again. \(reason)"
 		case let .unknownKey(key):
 			"Unknown key \"\(key)\"."
 		case let .accessibilityUnavailable(detail):
@@ -209,6 +223,8 @@ public enum SimulatorError: Error, Equatable, LocalizedError, Sendable {
 			"\(device) is not being recorded."
 		case let .recordingFailed(detail):
 			"The recording failed: \(detail)"
+		case let .foldedOtherwise(device, asked, actual, hingeAngle):
+			"Asked \(device) to be \(asked.label), but it is \(actual.label)\(hingeAngle.map { ", its hinge at \(Int($0))°" } ?? ""). Something else may be moving the hinge: DeviceHub can while it shows the device."
 		case let .notFoldable(name):
 			"\(name) does not fold; only the iPhone Duo does."
 		case let .invalidArgument(detail):

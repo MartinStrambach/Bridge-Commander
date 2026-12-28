@@ -30,9 +30,73 @@ public final class SimulatorHost: @unchecked Sendable {
 		var vendorDefinedConnections: [String: SimulatorHIDConnection] = [:]
 		/// The last report sent to each device, which the next one waits for.
 		var deviceStateSends: [String: Task<Void, Error>] = [:]
+		/// The last typing on each device, which the next waits for (`inTypingOrder`).
+		var typing: [String: Task<Void, Never>] = [:]
+		/// The app last typed into on each device, and the layout it reads keys with.
+		var appKeyboards: [String: (app: FrontmostApp, layout: SimulatorHardwareLayout)] = [:]
+		/// The keyboard layouts of each runtime typed on, by its root folder.
+		var layoutTables: [String: SimulatorLayoutTable] = [:]
 	}
 
 	private let state = OSAllocatedUnfairLock<State>(uncheckedState: State())
+
+	func layoutTable(runtimeRoot: String) -> SimulatorLayoutTable {
+		state.withLock { state in
+			if let known = state.layoutTables[runtimeRoot] {
+				return known
+			}
+			let table = SimulatorLayoutTable(runtimeRoot: URL(filePath: runtimeRoot, directoryHint: .isDirectory))
+			state.layoutTables[runtimeRoot] = table
+			return table
+		}
+	}
+
+	/// The layout `app` was found to read keys with, if it was certain.
+	func keyboard(ofApp app: FrontmostApp, udid: String) -> SimulatorHardwareLayout? {
+		state.withLock { $0.appKeyboards[udid].flatMap { $0.app == app ? $0.layout : nil } }
+	}
+
+	func remember(keyboard layout: SimulatorHardwareLayout, ofApp app: FrontmostApp, udid: String) {
+		state.withLock { $0.appKeyboards[udid] = (app, layout) }
+	}
+
+	/// Runs `work` once the typing begun before it on the device is done. Two at a time would mix
+	/// their keys, and with the pasteboard paste each other's text.
+	///
+	/// A caller cancelled while it waits its turn types nothing. Once `work` has begun it runs to
+	/// its end, as with `uninterrupted`.
+	func inTypingOrder<T: Sendable>(udid: String, _ work: @escaping @Sendable () async throws -> T) async throws -> T {
+		let isCancelled = OSAllocatedUnfairLock(initialState: Task.isCancelled)
+		let task: Task<T, Error> = state.withLock { state in
+			let previous = state.typing[udid]
+			let task = Task {
+				await previous?.value
+				if isCancelled.withLock(\.self) {
+					throw CancellationError()
+				}
+				return try await work()
+			}
+			state.typing[udid] = Task { _ = await task.result }
+			return task
+		}
+		return try await withTaskCancellationHandler {
+			try await task.value
+		} onCancel: {
+			isCancelled.withLock { $0 = true }
+		}
+	}
+
+	private static let diskQueue = DispatchQueue(label: "com.bridgecommander.simulator.disk", qos: .userInitiated)
+
+	/// Runs `work`, which reads or writes files, off the cooperative pool.
+	static func onDisk<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+		try await withCheckedThrowingContinuation { continuation in
+			diskQueue.async {
+				continuation.resume(with: Result { try work() })
+			}
+		}
+	}
+
 	private let ciContext = CIContext(options: [.cacheIntermediates: false])
 
 	private init() {}
@@ -160,11 +224,13 @@ public final class SimulatorHost: @unchecked Sendable {
 
 		let state = SimulatorDevice.State(rawValue: ObjCRuntime.unsignedInteger(device, "state"))
 		var fold: SimulatorFold?
+		var hingeAngle: Double?
 		var panel: SimulatorFoldDisplays.Panel?
 		if let displays = foldDisplays(of: device) {
 			let current = Self.fold(of: device, udid: udid.uuidString, displays: displays, isBooted: state == .booted)
-			fold = current
-			panel = current.showsInnerPanel ? displays.inner : nil
+			fold = current.fold
+			hingeAngle = current.hingeAngle?.rounded()
+			panel = current.fold.showsInnerPanel ? displays.inner : nil
 		}
 		return SimulatorDevice(
 			id: udid.uuidString,
@@ -177,6 +243,7 @@ public final class SimulatorHost: @unchecked Sendable {
 				? (try? screen(of: device, pixelSize: panel?.pixelSize)).map(screenRotation(of:)) ?? .upright
 				: .upright,
 			fold: fold,
+			hingeAngle: hingeAngle,
 			screenID: panel?.screenID,
 			portraitRotation: panel?.portraitRotation ?? .upright
 		)
@@ -556,18 +623,9 @@ public final class SimulatorHost: @unchecked Sendable {
 		try await drain()
 	}
 
-	public func type(device: SimulatorDevice, text: String) async throws {
-		let strokes = try SimulatorKeyboardMap.keyStrokes(for: text).get()
-		let connection = try await hidConnection(udid: device.id)
-		for stroke in strokes {
-			try await press(stroke, on: connection)
-		}
-		try await drain()
-	}
-
 	/// Presses `keys` one after another, each released before the next, and drains once at the end.
-	public func press(device: SimulatorDevice, keys: [SimulatorKeyStroke]) async throws {
-		let connection = try await hidConnection(udid: device.id)
+	func pressKeys(_ keys: [SimulatorKeyStroke], udid: String) async throws {
+		let connection = try await hidConnection(udid: udid)
 		for key in keys {
 			try await press(key, on: connection)
 		}
