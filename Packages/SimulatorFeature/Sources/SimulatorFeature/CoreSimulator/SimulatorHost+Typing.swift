@@ -44,34 +44,33 @@ extension SimulatorHost {
 
 		var outcome = SimulatorTypingOutcome()
 		var entered = ""
-		for cell in Self.pieces(of: text, cutAt: { $0 == "\t" }) {
-			let isSeveralLines = cell.trimmingCharacters(in: .newlines).contains(where: \.isNewline)
-			let isTextView = isSeveralLines
-				? try await focusedField(device: device)?.isMultiline ?? false
-				: false
-			let (body, end) = Self.trailingNewlines(of: cell)
-			var unexpectedValue: String?
-			let pieces = isTextView ? [body] + end : Self.pieces(of: cell, cutAt: \.isNewline)
-			for piece in pieces {
-				if let strokes = SimulatorKeyboardMap.keyStrokes(for: piece, on: layouts) {
-					try await pressKeys(strokes, udid: device.id)
-					unexpectedValue? += piece
-				}
-				else {
-					let result: PasteResult
-					do {
-						result = try await paste(piece, device: device, app: app, layouts: layouts)
+		do {
+			for cell in Self.pieces(of: text, cutAt: { $0 == "\t" }) {
+				let isSeveralLines = cell.trimmingCharacters(in: .newlines).contains(where: \.isNewline)
+				let isTextView = isSeveralLines
+					? try await focusedField(device: device)?.isMultiline ?? false
+					: false
+				let (body, end) = Self.trailingNewlines(of: cell)
+				var unexpectedValue: String?
+				let pieces = isTextView ? [body] + end : Self.pieces(of: cell, cutAt: \.isNewline)
+				for piece in pieces {
+					if let strokes = SimulatorKeyboardMap.keyStrokes(for: piece, on: layouts) {
+						try await pressKeys(strokes, udid: device.id)
+						unexpectedValue? += piece
 					}
-					catch where !entered.isEmpty {
-						throw SimulatorError.typedPartly(entered: entered, reason: error.localizedDescription)
+					else {
+						let result = try await paste(piece, device: device, app: app, layouts: layouts)
+						unexpectedValue = result.unexpectedValue ?? unexpectedValue.map { $0 + piece }
+						outcome.pasted = true
+						outcome.isUnverified = outcome.isUnverified || result.isUnverified
 					}
-					unexpectedValue = result.unexpectedValue ?? unexpectedValue.map { $0 + piece }
-					outcome.pasted = true
-					outcome.isUnverified = outcome.isUnverified || result.isUnverified
+					entered += piece
 				}
-				entered += piece
+				outcome.unexpectedValues += unexpectedValue.map { [$0] } ?? []
 			}
-			outcome.unexpectedValues += unexpectedValue.map { [$0] } ?? []
+		}
+		catch where !entered.isEmpty {
+			throw SimulatorError.typedPartly(entered: entered, reason: error.localizedDescription)
 		}
 		return outcome
 	}
@@ -204,7 +203,8 @@ extension SimulatorHost {
 					?? []
 			}()
 		)
-		if let mode = modes.certainMode(appStart: app?.startedAt), let layout = table.layout(forInputMode: mode) {
+		// The file may not know of the last switch yet, so nothing is certain by it.
+		if current != nil, let mode = modes.certainMode(appStart: app?.startedAt), let layout = table.layout(forInputMode: mode) {
 			return ([layout], true)
 		}
 		// A keyboard with no layout of its own, such as emoji, leaves another's in use.
@@ -287,30 +287,22 @@ extension SimulatorHost {
 			return result
 		}
 
-		guard var field else {
+		guard let field else {
 			throw SimulatorError.cannotPaste("no text field has the keyboard's focus. Tap the field first. \(Self.permissionHint)")
 		}
 		guard let point = field.endPoint else {
 			throw SimulatorError.cannotPaste("the end of the field is covered. Scroll it into view first. \(Self.permissionHint)")
 		}
-		let original = field.text
-		if let selection = original.selection, selection.length > 0, original.isCaretAtEnd {
-			// Typing replaces the selection; the touch that brings up the menu would only undo it.
-			field.text = try await deleteSelection(of: original, at: point, device: device)
+		// The touch that brings up the menu would unselect it. Deleting it first is the caller's to
+		// decide: if the paste then failed it would be gone, and undoing crashes an app whose field
+		// refused text (UIKit's undo, seen live on iOS 27.3, 2026-12-28).
+		guard field.text.selection?.length ?? 0 == 0 else {
+			throw SimulatorError.cannotPaste("text is selected in the field, which this cannot replace. If it should go, press delete first, then type. \(Self.permissionHint)")
 		}
 		guard field.text.isCaretAtEnd else {
 			throw SimulatorError.cannotPaste("only at the end of a field's text, and the caret is elsewhere. Press cmd+down to move it there. \(Self.permissionHint)")
 		}
-		let menu: (paste: CGRect, text: SimulatorFieldText)
-		do {
-			menu = try await openEditMenu(at: point, device: device)
-		}
-		catch where field.text != original {
-			guard await undoDeletion(of: original, at: point, device: device, layouts: layouts) else {
-				throw SimulatorError.cannotPaste("the field's edit menu did not offer Paste. The selected text was deleted for it, and could not be brought back.")
-			}
-			throw error
-		}
+		let menu = try await openEditMenu(at: point, device: device)
 		try await tap(device: device, x: menu.paste.midX, y: menu.paste.midY)
 		var result = try await result(ofPasting: text, over: menu.text, at: point, device: device)
 		await waitForKeysToWork(at: point, device: device)
@@ -319,40 +311,6 @@ extension SimulatorHost {
 			result.unexpectedValue = menu.text.value + text
 		}
 		return result
-	}
-
-	/// Deletes the selection of the field at `point`, which holds `text`, and returns what is left.
-	private func deleteSelection(
-		of text: SimulatorFieldText,
-		at point: CGPoint,
-		device: SimulatorDevice
-	) async throws -> SimulatorFieldText {
-		try await pressKeys([SimulatorKeyboardMap.deleteBackward], udid: device.id)
-		for _ in 1...15 {
-			try await Task.sleep(for: .milliseconds(100))
-			if let current = try await fieldText(at: point, device: device), current.length < text.length {
-				return current
-			}
-		}
-		throw SimulatorError.cannotPaste("the text selected in the field, which it would replace, could not be deleted.")
-	}
-
-	/// Undoes `deleteSelection` in the field that held `text`, and returns whether it does again.
-	private func undoDeletion(
-		of text: SimulatorFieldText,
-		at point: CGPoint,
-		device: SimulatorDevice,
-		layouts: [SimulatorHardwareLayout]
-	) async -> Bool {
-		try? await pressKeys([SimulatorKeyboardMap.keyStroke(SimulatorKeyboardMap.commandZ, on: layouts)], udid: device.id)
-		for _ in 1...10 {
-			try? await Task.sleep(for: .milliseconds(150))
-			let current = try? await fieldText(at: point, device: device)
-			if current?.value == text.value, current?.length == text.length {
-				return true
-			}
-		}
-		return false
 	}
 
 	/// After a paste an app drops the keys pressed for a while: from not at all to almost 3 s in

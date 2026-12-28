@@ -21,9 +21,7 @@ public nonisolated enum SimulatorKeyboardMap {
 	static let leftOption: UInt64 = 0xE2
 	static let leftCommand: UInt64 = 0xE3
 
-	static let commandZ = SimulatorKeyStroke(usage: 0x1D, modifiers: [leftCommand])
 	static let commandV = SimulatorKeyStroke(usage: 0x19, modifiers: [leftCommand])
-	static let deleteBackward = SimulatorKeyStroke(usage: 0x2A)
 	static let rightArrow = SimulatorKeyStroke(usage: 0x4F)
 	static let leftArrow = SimulatorKeyStroke(usage: 0x50)
 

@@ -336,16 +336,14 @@ private struct LiveSimulatorToolActions: SimulatorToolActions {
 		}
 	}
 
+	// Typing sees to being uninterrupted itself (`SimulatorHost.inTypingOrder`), so that a call
+	// cancelled while it waits for another's typing does not type after all.
 	func type(device: SimulatorDevice, text: String) async throws -> SimulatorTypingOutcome {
-		try await uninterrupted {
-			try await host.type(device: device, text: text)
-		}
+		try await host.type(device: device, text: text)
 	}
 
 	func press(device: SimulatorDevice, keys: [SimulatorKeyStroke]) async throws {
-		try await uninterrupted {
-			try await host.press(device: device, keys: keys)
-		}
+		try await host.press(device: device, keys: keys)
 	}
 
 	func press(device: SimulatorDevice, button: SimulatorHardwareButton, holdFor duration: Duration) async throws {

@@ -199,4 +199,26 @@ struct SimulatorTypingTests {
 		#expect(entries.count == 4)
 		#expect(entries[0].hasSuffix("began") && entries[1] == entries[0].replacing("began", with: "ended"))
 	}
+
+	@Test
+	func typingCancelledBeforeItsTurnDoesNotHappen() async throws {
+		let udid = UUID().uuidString
+		let (gate, open) = AsyncStream.makeStream(of: Void.self)
+		let first = Task {
+			try await SimulatorHost.shared.inTypingOrder(udid: udid) {
+				for await _ in gate {}
+			}
+		}
+		let hasTyped = OSAllocatedUnfairLock(initialState: false)
+		// Give the first its turn before the second asks.
+		try await Task.sleep(for: .milliseconds(50))
+		let second = Task {
+			try await SimulatorHost.shared.inTypingOrder(udid: udid) { hasTyped.withLock { $0 = true } }
+		}
+		second.cancel()
+		open.finish()
+		try await first.value
+		await #expect(throws: CancellationError.self) { try await second.value }
+		#expect(hasTyped.withLock { $0 } == false)
+	}
 }

@@ -62,17 +62,28 @@ public final class SimulatorHost: @unchecked Sendable {
 
 	/// Runs `work` once the typing begun before it on the device is done. Two at a time would mix
 	/// their keys, and with the pasteboard paste each other's text.
+	///
+	/// A caller cancelled while it waits its turn types nothing. Once `work` has begun it runs to
+	/// its end, as with `uninterrupted`.
 	func inTypingOrder<T: Sendable>(udid: String, _ work: @escaping @Sendable () async throws -> T) async throws -> T {
+		let isCancelled = OSAllocatedUnfairLock(initialState: Task.isCancelled)
 		let task: Task<T, Error> = state.withLock { state in
 			let previous = state.typing[udid]
 			let task = Task {
 				await previous?.value
+				if isCancelled.withLock(\.self) {
+					throw CancellationError()
+				}
 				return try await work()
 			}
 			state.typing[udid] = Task { _ = await task.result }
 			return task
 		}
-		return try await task.value
+		return try await withTaskCancellationHandler {
+			try await task.value
+		} onCancel: {
+			isCancelled.withLock { $0 = true }
+		}
 	}
 
 	private static let diskQueue = DispatchQueue(label: "com.bridgecommander.simulator.disk", qos: .userInitiated)

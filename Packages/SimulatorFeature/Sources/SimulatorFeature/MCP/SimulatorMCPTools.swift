@@ -94,7 +94,7 @@ enum SimulatorMCPTools {
 		),
 		tool(
 			"type_text",
-			"Type text, in any language, into the focused field, web pages' included. Tap the field first. \"\\n\" presses return. It is typed with the hardware keyboard, on whatever layout the app uses; a line with characters that layout has no keys for (\"ž\", an emoji) is pasted at the end of the field's text instead, and the reply says so. That goes through the simulator's pasteboard: text on it is put back, an image is lost.",
+			"Type text, in any language, into the focused field, web pages' included. Tap the field first. \"\\n\" presses return. It is typed with the hardware keyboard, on whatever layout the app uses; a line with characters that layout has no keys for (\"ž\", an emoji) is pasted at the end of the field's text instead, and the reply says so. That goes through the simulator's pasteboard: text on it is put back, an image is lost. To replace selected text with such a line, press delete first.",
 			properties: ["text": ["type": "string", "description": "The text to type."], "udid": optionalUdid, "wait_for_settle": waitForSettleProperty],
 			required: ["text"]
 		),
