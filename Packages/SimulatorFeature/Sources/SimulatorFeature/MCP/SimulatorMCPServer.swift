@@ -287,7 +287,8 @@ private final class HTTPConnectionSession: @unchecked Sendable {
 /// for a `claude` outside the app): the device it uses by default is that repository's.
 ///
 /// A call can be cancelled (`SimulatorMCPHandler.isCancelledByDisconnect`). Reading and waiting stop
-/// there and then, but whatever changes the device goes through `uninterrupted`.
+/// there and then, but whatever changes the device goes through `uninterrupted`, except typing, which
+/// `SimulatorHost.inTypingOrder` keeps whole.
 private struct LiveSimulatorToolActions: SimulatorToolActions {
 	let repositoryPath: String?
 

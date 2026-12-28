@@ -66,7 +66,8 @@ public struct SimulatorPermissionChange: Equatable, Sendable {
 		if services.isEmpty, action == .reset {
 			return [["privacy", udid, action.rawValue, "all", bundleId]]
 		}
-		// `location-always` includes `location`, and after it `location` would take "always" back.
+		// `location-always` includes `location`: granting `location` after it would take "always" back,
+		// and revoking either one denies both (checked live, 2026-12-28).
 		let all = services.isEmpty ? SimulatorPermissionService.allCases : services
 		let named = action != .reset && all.contains(.locationAlways) ? all.filter { $0 != .location } : all
 		return named.map { ["privacy", udid, action.rawValue, $0.simctlName, bundleId] }
