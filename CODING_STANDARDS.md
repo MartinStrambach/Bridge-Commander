@@ -101,7 +101,7 @@ judgement those cannot make.
 
 - **Git runs through `ProcessRunner.runGit`, other commands through `ProcessRunner.run`.** A
   git command launched another way (inside a `/bin/sh` script) records itself in the activity
-  log, as GitCore's worktree helpers do. A read-only status call passes
+  log, as `GitWorktreeCreator` does. A read-only status call passes
   `--no-optional-locks`, or its index write wakes the watcher and every refresh schedules the
   next. [`Packages/ProcessExecution/README.md`](Packages/ProcessExecution/README.md),
   [`Packages/GitCore/README.md`](Packages/GitCore/README.md).
@@ -125,6 +125,17 @@ judgement those cannot make.
   asks first.** DerivedData cleanup once matched sibling worktrees' folders by a shared name
   prefix, and `deleteFolders(of:)` classifies afresh rather than trusting an earlier
   measurement. `erase_device` takes no default device.
+  [`Packages/ToolsIntegration/README.md`](Packages/ToolsIntegration/README.md).
+- **A value never becomes part of a script's or a URL's text unescaped.** Branch names, paths,
+  PR titles and scheme names can be a stranger's choice, and git allows a branch called
+  `fix$(command)`, which its worktree's folder is named after; deleting such a worktree once
+  ran the command. Pass values as process arguments (`$1` in a script). Where only text will
+  do (AppleScript, a typed command), use a quoting helper: `TerminalLauncher.appleScriptLiteral`,
+  or `TerminalLauncher.shellCommand`, which quotes the path but not the command. In a URL's
+  query, escape `&`, `=` and `+` too, which `urlQueryAllowed` leaves alone
+  (`TerminalLauncher.warpURL`). New code of this kind is tested with a name holding `$(…)`, a
+  backtick, quotes and `&`.
+  [`Packages/GitCore/README.md`](Packages/GitCore/README.md),
   [`Packages/ToolsIntegration/README.md`](Packages/ToolsIntegration/README.md).
 - **Text typed into a shell is quoted for it**, line breaks flattened, and anything taken from
   a file before being typed is validated to its expected shape (`ClaudeCommand.make(prompt:)`;

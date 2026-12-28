@@ -1,4 +1,5 @@
 import Foundation
+import ProcessExecution
 import Testing
 @testable import ToolsIntegration
 
@@ -47,6 +48,35 @@ struct TerminalLauncherTests {
 			TerminalLauncher.shellCommand(at: "/tmp/$HOME `whoami` \"x\"", command: nil)
 				== "cd '/tmp/$HOME `whoami` \"x\"'"
 		)
+	}
+
+	/// A worktree's folder is named after its branch, which on a fork's PR is a stranger's choice.
+	@Test("a folder name that is shell code is entered, not run", arguments: ["fix$(echo>PWNED)", "fix`echo>PWNED`", "it's\";echo>PWNED"])
+	func folderNameIsNotRun(name: String) async throws {
+		let root = FileManager.default.temporaryDirectory.appending(path: "TerminalLauncherTests-\(UUID().uuidString)")
+		let folder = root.appending(path: name)
+		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: root) }
+
+		let result = await ProcessRunner.run(
+			executableURL: URL(filePath: "/bin/zsh"),
+			arguments: ["-f", "-c", TerminalLauncher.shellCommand(at: folder.path, command: "pwd")],
+			currentDirectory: root
+		)
+
+		#expect(result.trimmedOutput.hasSuffix("/" + name))
+		#expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == [name])
+	}
+
+	// MARK: - Warp URL
+
+	@Test("a folder name cannot end the path or add a parameter to Warp's URL", arguments: ["fix&command=x", "a+b", "a b#c%20;d"])
+	func warpURLHoldsOnlyThePath(name: String) throws {
+		let url = try #require(TerminalLauncher.warpURL(at: "/tmp/" + name, action: "new_tab"))
+		let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+
+		#expect(items == [URLQueryItem(name: "path", value: "/tmp/" + name)])
+		#expect(!url.absoluteString.contains("+"))
 	}
 
 	// MARK: - AppleScript Literal

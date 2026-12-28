@@ -26,7 +26,10 @@ let package = Package(
         ),
         .testTarget(
             name: "ToolsIntegrationTests",
-            dependencies: ["ToolsIntegration"]
+            dependencies: [
+                "ToolsIntegration",
+                .product(name: "ProcessExecution", package: "ProcessExecution"),
+            ]
         ),
     ]
 )
