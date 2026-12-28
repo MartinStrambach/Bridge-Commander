@@ -26,12 +26,10 @@ public nonisolated enum TerminalLauncher {
 			try await openSystemTerminal(at: path, command: command, newTab: behavior == .newTab)
 
 		case .iTerm2:
-			if behavior == .newTab {
-				try await openITerm2InNewTab(at: path, command: command)
-			}
-			else {
-				try await openITerm2InNewWindow(at: path, command: command)
-			}
+			try await runAppleScript(iTerm2Script(
+				commandLiteral: appleScriptLiteral(shellCommand(at: path, command: command)),
+				newTab: behavior == .newTab
+			))
 
 		case .ghostty:
 			try await openAppInNewWindow(appName: app.appName, at: path)
@@ -213,7 +211,8 @@ public nonisolated enum TerminalLauncher {
 		return result.outputString
 	}
 
-	/// A `cd` into `path`, optionally chained with `command`, safe to hand to a shell.
+	/// A `cd` into `path`, which is quoted for the shell, optionally chained with `command`, which is
+	/// not: it is shell code, so a value in it must already be quoted (`ClaudeCommand.make(prompt:)`).
 	internal static func shellCommand(at path: String, command: String?) -> String {
 		let quotedPath = "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
 
@@ -233,53 +232,19 @@ public nonisolated enum TerminalLauncher {
 		return "\"\(escaped)\""
 	}
 
-	private static func openITerm2InNewTab(at path: String, command: String?) async throws {
-		let escapedPath = path
-			.replacingOccurrences(of: "\\", with: "\\\\")
-			.replacingOccurrences(of: "\"", with: "\\\"")
-
-		let script = """
-		if application "iTerm" is not running then
-			tell application "iTerm"
-				activate
-			end tell
-			delay 0.3
-			tell application "iTerm"
-				tell current session of current window
-					write text "cd \\"\(escapedPath)\\" && '\(command ?? ":")'"
-				end tell
-			end tell
-		else
-			tell application "iTerm"
+	/// Runs the command in iTerm2: in the window it opens at launch when it was not running, otherwise
+	/// in a new tab of the current window or a new window.
+	internal static func iTerm2Script(commandLiteral: String, newTab: Bool) -> String {
+		let newTabBranch = """
 				if (count of windows) = 0 then
 					set newSession to current session of (create window with default profile)
 				else
 					set newSession to current session of (create tab with default profile of current window)
 				end if
-				tell newSession
-					write text "cd \\"\(escapedPath)\\" && '\(command ?? ":")'"
-				end tell
-				activate
-			end tell
-		end if
 		"""
+		let newWindowBranch = "\t\tset newSession to current session of (create window with default profile)"
 
-		let result = await ProcessRunner.run(
-			executableURL: URL(filePath: "/usr/bin/osascript"),
-			arguments: ["-e", script]
-		)
-
-		if !result.success {
-			throw TerminalLauncherError.failed(result.errorString)
-		}
-	}
-
-	private static func openITerm2InNewWindow(at path: String, command: String?) async throws {
-		let escapedPath = path
-			.replacingOccurrences(of: "\\", with: "\\\\")
-			.replacingOccurrences(of: "\"", with: "\\\"")
-
-		let script = """
+		return """
 		if application "iTerm" is not running then
 			tell application "iTerm"
 				activate
@@ -287,35 +252,31 @@ public nonisolated enum TerminalLauncher {
 			delay 0.3
 			tell application "iTerm"
 				tell current session of current window
-					write text "cd \\"\(escapedPath)\\" && '\(command ?? ":")'"
+					write text \(commandLiteral)
 				end tell
 			end tell
 		else
 			tell application "iTerm"
-				set newWindow to (create window with default profile)
-				tell current session of newWindow
-					write text "cd \\"\(escapedPath)\\" && '\(command ?? ":")'"
+		\(newTab ? newTabBranch : newWindowBranch)
+				tell newSession
+					write text \(commandLiteral)
 				end tell
 				activate
 			end tell
 		end if
 		"""
+	}
 
-		let result = await ProcessRunner.run(
-			executableURL: URL(filePath: "/usr/bin/osascript"),
-			arguments: ["-e", script]
-		)
-
-		if !result.success {
-			throw TerminalLauncherError.failed(result.errorString)
-		}
+	/// `urlQueryAllowed` keeps `&`, `=` and `+`, so a folder named after a branch such as `fix&x=y`
+	/// would end the path early and add a parameter of its own.
+	internal static func warpURL(at path: String, action: String) -> URL? {
+		let allowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&=+;"))
+		return path.addingPercentEncoding(withAllowedCharacters: allowed)
+			.flatMap { URL(string: "warp://action/\(action)?path=\($0)") }
 	}
 
 	private static func openWarp(at path: String, action: String) async throws {
-		guard
-			let encodedPath = path.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-			let url = URL(string: "warp://action/\(action)?path=\(encodedPath)")
-		else {
+		guard let url = warpURL(at: path, action: action) else {
 			return
 		}
 

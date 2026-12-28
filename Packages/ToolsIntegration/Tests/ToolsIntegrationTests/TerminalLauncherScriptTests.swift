@@ -95,4 +95,20 @@ struct TerminalLauncherScriptTests {
 
 		#expect(script.contains("is not \"/dev/tty\\\"s\""))
 	}
+
+	// MARK: - iTerm2
+
+	@Test("iTerm2 is typed the quoted command, launched or already running", arguments: [true, false])
+	func iTerm2WritesTheCommandLiteral(newTab: Bool) {
+		let script = TerminalLauncher.iTerm2Script(commandLiteral: command, newTab: newTab)
+
+		#expect(script.components(separatedBy: "write text \(command)\n").count == 3)
+		#expect(script.components(separatedBy: "write text").count == 3)
+	}
+
+	@Test("only the new-tab behavior adds a tab to iTerm2's window")
+	func iTerm2NewTab() {
+		#expect(TerminalLauncher.iTerm2Script(commandLiteral: command, newTab: true).contains("create tab"))
+		#expect(!TerminalLauncher.iTerm2Script(commandLiteral: command, newTab: false).contains("create tab"))
+	}
 }

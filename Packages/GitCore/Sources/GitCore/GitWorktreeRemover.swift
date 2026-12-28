@@ -1,4 +1,3 @@
-import ActivityLog
 import Foundation
 import ProcessExecution
 
@@ -31,31 +30,11 @@ public nonisolated enum GitWorktreeRemover {
 			wasRegistered = await isRegistered(path, in: mainRepositoryPath) == true
 		}
 
-		let forceFlag = force ? "--force" : ""
-		let script = """
-		folder="\(path)"
-
-		if git worktree list | grep -qF "$folder"; then
-		  echo "→ Removing worktree at: $folder"
-		  git worktree remove \(forceFlag) "$folder"
-		else
-		  echo "No worktree found at: $folder" >&2
-		  exit 1
-		fi
-		"""
-
-		let start = ContinuousClock.now
-		let result = await ProcessRunner.run(
-			executableURL: URL(filePath: "/bin/sh"),
-			arguments: ["-c", script],
-			currentDirectory: URL(filePath: path),
-			environment: EnvironmentHelper.setupEnvironment()
-		)
-		// The script's git calls bypass `runGit`, so the removal is recorded here.
-		ActivityLog.shared.record(
-			result.success ? .git : .error,
-			"worktree remove \(force ? "--force " : "")\(path) → exit \(result.exitCode) in \((ContinuousClock.now - start).activityLogDescription)",
-			details: result.success ? nil : result.trimmedError
+		// Arguments, never a shell script with the path written into it: the folder is named after the
+		// branch, and a fork's PR can come from one called `fix$(command)`.
+		let result = await ProcessRunner.runGit(
+			arguments: ["worktree", "remove"] + (force ? ["--force"] : []) + [path],
+			at: path
 		)
 
 		guard result.success else {

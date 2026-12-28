@@ -74,6 +74,28 @@ struct GitWorktreeRemoverTests {
 		#expect(!FileManager.default.fileExists(atPath: repository.worktreePath))
 	}
 
+	/// The folder is named after the branch, and a fork's PR can come from a branch of any name git
+	/// allows. Written into a shell script, the ones holding a command ran it.
+	@Test(
+		"a branch name that is shell code is removed, not run",
+		arguments: ["fix$(touch${IFS}PWNED)", "fix`touch${IFS}PWNED`", "fix\";touch${IFS}PWNED;\"", "it's"]
+	)
+	func branchNameIsNotRun(branch: String) async throws {
+		let repository = try await Repository()
+		defer { repository.remove() }
+		let folder = try await GitWorktreeCreator.createWorktree(
+			branchName: branch,
+			startPoint: "HEAD",
+			repositoryPath: repository.path,
+			worktreeBasePath: "../worktrees"
+		)
+
+		let outcome = try await GitWorktreeRemover.removeWorktree(name: branch, path: folder.path)
+
+		#expect(outcome == .removed)
+		#expect(!FileManager.default.fileExists(atPath: folder.path))
+	}
+
 	@Test("a worktree git refuses to remove is an error, and stays")
 	func refusalThrows() async throws {
 		let repository = try await Repository()
