@@ -164,6 +164,10 @@ judgement those cannot make.
 - **Nothing secret reaches the activity log or an error message**: no request headers or
   bodies, no tokens in URLs, the home folder written as `~`. The log is attached to bug
   reports.
+- **A secret is a `.keychain` shared key, never `appStorage` or a file**: the preferences file
+  can be read by any program the user runs. Its `loadError` and `saveError` are shown where it
+  is edited, or an unreadable secret looks like one never set.
+  [`Packages/KeychainStorage/README.md`](Packages/KeychainStorage/README.md).
 - **A response that is not the expected shape throws**, rather than reading as "none". A 200
   with a null repository is `.unauthenticated`; a wrong YouTrack base URL answers with a web
   page. [`Packages/GitHosting/README.md`](Packages/GitHosting/README.md).

@@ -14,6 +14,7 @@ let package = Package(
         .package(path: "../GitHosting"),
         .package(path: "../AppUI"),
         .package(path: "../ActivityLog"),
+        .package(path: "../KeychainStorage"),
     ],
     targets: [
         .target(
@@ -25,12 +26,14 @@ let package = Package(
                 .product(name: "GitHosting", package: "GitHosting"),
                 .product(name: "AppUI", package: "AppUI"),
                 .product(name: "ActivityLog", package: "ActivityLog"),
+                .product(name: "KeychainStorage", package: "KeychainStorage"),
             ]
         ),
         .testTarget(
             name: "SettingsTests",
             dependencies: [
                 "Settings",
+                .product(name: "KeychainStorage", package: "KeychainStorage"),
                 .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
                 .product(name: "ToolsIntegration", package: "ToolsIntegration"),
             ]

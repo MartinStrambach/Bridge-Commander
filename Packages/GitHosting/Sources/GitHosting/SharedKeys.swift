@@ -1,18 +1,19 @@
+import KeychainStorage
 import Sharing
 
-public nonisolated extension SharedReaderKey where Self == AppStorageKey<String> {
+public nonisolated extension SharedReaderKey where Self == KeychainKey<String> {
 	static var githubToken: Self {
-		appStorage("githubToken")
+		keychain("githubToken")
 	}
 
 	static var gitlabToken: Self {
-		appStorage("gitlabToken")
+		keychain("gitlabToken")
 	}
 }
 
-public nonisolated extension SharedReaderKey where Self == AppStorageKey<GitHubOwnerTokens> {
+public nonisolated extension SharedReaderKey where Self == KeychainKey<GitHubOwnerTokens> {
 	/// GitHub tokens for owners `githubToken` does not reach; see `GitHubOwnerTokens`.
 	static var githubOwnerTokens: Self {
-		appStorage("githubOwnerTokens")
+		keychain("githubOwnerTokens", empty: GitHubOwnerTokens())
 	}
 }

@@ -17,6 +17,7 @@ The app is modularized into SPM packages under `Packages/`, with the thin app ta
 BridgeCommander/          # App entry point (BridgeCommanderApp.swift), Sparkle updater
 Packages/
   ActivityLog/            # Shareable log of git commands, network requests and errors (Settings ▸ Activity Log)
+  KeychainStorage/        # Secrets (access tokens) in the login Keychain, as `@Shared(.keychain(…))` keys
   ProcessExecution/       # Shelling out to external processes (ProcessRunner)
   GitCore/                # Git operations and models
   GitHosting/             # GitHub/GitLab pull request + pipeline services
