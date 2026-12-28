@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Scan every commit reachable from the given revisions for secrets with Betterleaks
 # (https://github.com/betterleaks/betterleaks). The pre-push hook and the "Secrets"
-# workflow both run this, so a push the hook lets through also passes on GitHub.
+# workflow both run this. The workflow pins a Betterleaks version and Homebrew installs the
+# latest, so their rules can differ until the workflow's version is updated.
 #
 # The whole history is scanned (it takes well under a second), not only the new
 # commits: it needs no base revision, and a secret removed by a later commit is still
@@ -25,22 +26,33 @@ fi
 unset BETTERLEAKS_CONFIG BETTERLEAKS_CONFIG_TOML BETTERLEAKS_IGNORE_FILE
 unset BETTERLEAKS_FINGERPRINT_HMAC_KEY BETTERLEAKS_VALIDATE BETTERLEAKS_ANALYZE
 
-result=0
+# Betterleaks 2.0.3 exits 1 for some errors too (an unknown revision), so findings get a
+# code of their own.
+found_code=3
+found=0
+failed=0
 for revision in "$@"; do
   # merges: a secret typed into a conflict resolution is in no other commit's patch.
+  include=merges,commit-messages
+  # This reads every local tag's message, so only when a tag itself is being pushed.
+  [[ $(git cat-file -t "$revision" 2>/dev/null) != tag ]] || include+=,tag-messages
+  # 100 MiB is GitHub's file size limit. Betterleaks skips larger files with only a warning.
   betterleaks git . \
     --revision="$revision" \
-    --include=merges,commit-messages \
+    --include="$include" \
+    --git-max-blob-mib=100 \
+    --exit-code="$found_code" \
     --ignore-file=.betterleaksignore \
     --redact --no-banner --log-level=warn
-  status=$?
-  [[ $status -le $result ]] || result=$status
+  case $? in
+    0) ;;
+    "$found_code") found=1 ;;
+    *) failed=1 ;;
+  esac
 done
 
-case $result in
-  0) echo "Secrets: ok" ;;
-  1)
-    cat >&2 <<'MESSAGE'
+if [[ $found -eq 1 ]]; then
+  cat >&2 <<'MESSAGE'
 
 Secrets: found (listed above, redacted).
   A real secret: revoke it if it was ever pushed, then take it out of the commit that
@@ -48,7 +60,10 @@ Secrets: found (listed above, redacted).
   A false positive: add `betterleaks:allow` in a comment on that line before committing,
   or add the value's fingerprint to .betterleaksignore (see the comment there).
 MESSAGE
-    ;;
-  *) echo "Secrets: the scan failed or did not finish (exit $result)" >&2 ;;
-esac
-exit "$result"
+fi
+if [[ $failed -eq 1 ]]; then
+  echo "Secrets: the scan failed or did not finish (see the error above)" >&2
+  exit 2
+fi
+[[ $found -eq 0 ]] || exit 1
+echo "Secrets: ok"

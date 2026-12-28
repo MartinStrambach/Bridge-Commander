@@ -44,11 +44,12 @@ check:
 secrets:
 	@bash $(SCRIPTS)/check-secrets.sh
 
-# Relative, so each linked worktree runs the hook of the branch it has checked out.
+# Relative, so each linked worktree runs the hook of the branch it has checked out. git says
+# nothing when a branch from before the hook existed has none.
 hooks:
 	@command -v betterleaks >/dev/null || { echo "Install Betterleaks first: brew install betterleaks"; exit 1; }
 	@git config core.hooksPath .githooks
-	@echo "Pushes from this clone and its worktrees are now scanned for secrets."
+	@echo "Pushes are now scanned for secrets, from every worktree whose branch contains .githooks/pre-push."
 
 bump:
 	@bash $(SCRIPTS)/bump-version.sh $(VERSION)
