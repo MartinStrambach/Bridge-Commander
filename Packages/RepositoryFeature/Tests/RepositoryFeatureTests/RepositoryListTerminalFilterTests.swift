@@ -117,6 +117,7 @@ struct RepositoryListTerminalFilterTests {
 	@Test("only sessions with a usable terminal count as live")
 	func failedSessionsAreNotLive() {
 		#expect(TerminalSessionStatus.active.isLive)
+		#expect(TerminalSessionStatus.working.isLive)
 		#expect(TerminalSessionStatus.launching.isLive)
 		#expect(TerminalSessionStatus.waitingForInput.isLive)
 		// `.failed` lingers in state after the shell exits but shows no dot and has no attached

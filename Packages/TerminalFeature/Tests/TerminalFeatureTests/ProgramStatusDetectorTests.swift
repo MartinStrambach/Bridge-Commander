@@ -52,7 +52,7 @@ struct ProgramStatusDetectorTests {
 	// MARK: - Reports
 
 	@Test(arguments: [
-		(TerminalProgramReport.State.working, TerminalSessionStatus.active),
+		(TerminalProgramReport.State.working, TerminalSessionStatus.working),
 		(.blocked(.permission), .waitingForInput),
 		(.blocked(nil), .waitingForInput),
 		(.done, .waitingForInput),
@@ -73,7 +73,7 @@ struct ProgramStatusDetectorTests {
 		detector.statusReported(Self.report(.working))
 		detector.statusReported(Self.report(.done))
 
-		#expect(reported.statuses == [.waitingForInput, .active, .waitingForInput, .active, .waitingForInput])
+		#expect(reported.statuses == [.waitingForInput, .working, .waitingForInput, .working, .waitingForInput])
 	}
 
 	@Test func aChangeToWaitingCarriesTheReport() {
@@ -96,6 +96,16 @@ struct ProgramStatusDetectorTests {
 		detector.statusReported(nil)
 
 		#expect(reported.statuses == [.waitingForInput, .active])
+	}
+
+	@Test func workingIsToldApartFromNoReport() {
+		let reported = Reported()
+		let detector = makeDetector(reported: reported)
+
+		detector.statusReported(Self.report(.working))
+		detector.statusReported(nil)
+
+		#expect(reported.statuses == [.working, .active])
 	}
 
 	@Test func outputDoesNotChangeTheStatus() {

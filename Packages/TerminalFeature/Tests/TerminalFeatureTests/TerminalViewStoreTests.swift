@@ -279,7 +279,7 @@ struct TerminalViewStoreTests {
 		#expect(reported.reports.last == TerminalProgramReport(program: "codex", state: .blocked(.permission), message: "Allow write?"))
 
 		view.feed(text: Self.statusReport("state=working:app=codex"))
-		#expect(await eventually { reported.statuses.last == .active })
+		#expect(await eventually { reported.statuses.last == .working })
 	}
 
 	/// The pane's own report of its title and of its shell's exit, which SwiftTerm makes through a

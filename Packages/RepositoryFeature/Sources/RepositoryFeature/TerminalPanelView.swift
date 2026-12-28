@@ -17,6 +17,9 @@ struct TerminalPanelView: View {
 	@Bindable
 	var store: StoreOf<TerminalLayoutReducer>
 
+	@Environment(\.uiFontScale)
+	private var uiFontScale
+
 	@Shared(.terminalColorTheme)
 	private var terminalColorTheme = TerminalThemeSelection.builtIn(.basicDark)
 
@@ -584,6 +587,8 @@ struct TerminalPanelView: View {
 	private func tabPill(session: TerminalSession, totalCount: Int) -> some View {
 		let isActive = session.id == activeSessionId
 		return HStack(spacing: 4) {
+			tabStatusDot(status: session.status)
+
 			if let runTitle = session.runTitle {
 				Label(runTitle, systemImage: "play.fill")
 					.labelStyle(.titleAndIcon)
@@ -628,6 +633,19 @@ struct TerminalPanelView: View {
 				store.send(.moveTab(sessionId: dragged, ontoSessionId: target))
 			}
 		)
+	}
+
+	/// What the program in the tab (Claude) reports: green while it works, amber once it waits for
+	/// the user. A plain shell reports nothing and gets no dot. Still rather than pulsing like the
+	/// repository dots: the tabs sit right above the text being read.
+	@ViewBuilder
+	private func tabStatusDot(status: TerminalSessionStatus) -> some View {
+		if status == .working || status == .waitingForInput {
+			let description = status == .working ? "Working" : "Waiting for input"
+			TerminalStatusDotView(status: status, size: 8 * uiFontScale, pulses: false)
+				.help(description)
+				.accessibilityLabel(description)
+		}
 	}
 
 	// MARK: - Error View
