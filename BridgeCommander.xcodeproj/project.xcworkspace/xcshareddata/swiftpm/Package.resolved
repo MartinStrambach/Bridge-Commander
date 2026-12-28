@@ -1,5 +1,5 @@
 {
-  "originHash" : "49d1b4cc6dba50d5f14b55b39ed83533ce5ddcdcadb9cd142704be53a19174d5",
+  "originHash" : "a12a1a96cd986c72e15980d0ce1f34574aedb4dc2702976e34c32868adaaa81f",
   "pins" : [
     {
       "identity" : "combine-schedulers",
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/MartinStrambach/Homer-console-mac-app",
       "state" : {
-        "revision" : "d64400c25710300dbf0724edefa616d46fbb4356",
-        "version" : "0.5.6"
+        "revision" : "e3d8cb1c91993f48c9b7c239a52cf901e71d0174",
+        "version" : "0.7.1"
       }
     },
     {
@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/sparkle-project/Sparkle",
       "state" : {
-        "revision" : "ab7d71291238df6e0492143b120c9b696a35f603",
-        "version" : "2.10.1"
+        "revision" : "7653e0fd5fedeac1951de8059ca891396f8b808c",
+        "version" : "2.11.1"
       }
     },
     {
@@ -51,8 +51,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/pointfreeco/swift-clocks",
       "state" : {
-        "revision" : "82440fa0a8b1c381a6d1e8e0fc7bbba53ec63204",
-        "version" : "1.1.1"
+        "revision" : "73807e1965e3c35519a993eaeb01cee0c4c5dfa8",
+        "version" : "1.1.2"
       }
     },
     {
@@ -60,8 +60,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-collections",
       "state" : {
-        "revision" : "f96b909e1a9e469620bc5037c1e24e00153f376f",
-        "version" : "1.7.5"
+        "revision" : "c423e344e9d88520855da70b8e51c38624895e8b",
+        "version" : "1.7.8"
       }
     },
     {
