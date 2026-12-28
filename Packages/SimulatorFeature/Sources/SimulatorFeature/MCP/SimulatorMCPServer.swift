@@ -156,13 +156,19 @@ public final class SimulatorMCPServer: @unchecked Sendable {
 	}
 }
 
-/// One client connection: reads requests one after another (HTTP/1.1 keep-alive) and answers each
-/// before reading the next.
+/// One client connection: answers requests one after another (HTTP/1.1 keep-alive). What arrives
+/// while one is being answered waits in the buffer.
 private final class HTTPConnectionSession: @unchecked Sendable {
 	private let connection: NWConnection
 	private let handler: SimulatorMCPHandler
 	private let port: @Sendable () -> UInt16
+
+	// Touched on the connection's queue only.
 	private var buffer = Data()
+	private var isReceiving = false
+	private var isResponding = false
+	/// The request being answered, when the client going away cancels it.
+	private var cancellableWork: Task<Void, Never>?
 
 	init(connection: NWConnection, handler: SimulatorMCPHandler, port: @escaping @Sendable () -> UInt16) {
 		self.connection = connection
@@ -181,13 +187,24 @@ private final class HTTPConnectionSession: @unchecked Sendable {
 	}
 
 	private func receive() {
+		// The receive that watched over a request may still be waiting when it has been answered.
+		guard !isReceiving else {
+			return
+		}
+		isReceiving = true
 		connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [self] data, _, isComplete, error in
+			isReceiving = false
 			if let data {
 				buffer.append(data)
 			}
+			let isClosed = isComplete || error != nil
+			if isResponding {
+				watch(isClosed: isClosed)
+				return
+			}
 			switch HTTPParser.parse(buffer) {
 			case .incomplete:
-				if isComplete || error != nil {
+				if isClosed {
 					connection.cancel()
 				}
 				else {
@@ -202,20 +219,45 @@ private final class HTTPConnectionSession: @unchecked Sendable {
 		}
 	}
 
+	/// Something arrived while a request is being answered: the client's next request, which waits
+	/// in the buffer, or the client going away.
+	private func watch(isClosed: Bool) {
+		if !isClosed {
+			// A client that keeps sending is read again once it has its answer.
+			if buffer.count < HTTPParser.maximumHeaderLength + HTTPParser.maximumBodyLength {
+				receive()
+			}
+		}
+		else if let cancellableWork {
+			cancellableWork.cancel()
+			connection.cancel()
+		}
+	}
+
 	private func respond(to request: HTTPRequest) {
+		isResponding = true
 		if let rejection = HTTPParser.rejection(for: request, port: port()) {
 			send(rejection, keepAlive: false)
 			return
 		}
 		let keepAlive = request.header("connection")?.lowercased() != "close"
-		Task { [self] in
+		let work = Task { [self] in
 			let response = await handler.response(to: request)
-			send(response, keepAlive: keepAlive)
+			if !Task.isCancelled {
+				send(response, keepAlive: keepAlive)
+			}
+		}
+		// Only a pending receive notices the client closing the connection.
+		if SimulatorMCPHandler.isCancelledByDisconnect(request) {
+			cancellableWork = work
+			receive()
 		}
 	}
 
 	private func send(_ response: HTTPResponse, keepAlive: Bool) {
 		connection.send(content: response.serialized(keepAlive: keepAlive), completion: .contentProcessed { [self] error in
+			isResponding = false
+			cancellableWork = nil
 			if keepAlive, error == nil {
 				// A request already buffered behind this one is answered before reading more.
 				if case .request = HTTPParser.parse(buffer) {
@@ -243,6 +285,9 @@ private final class HTTPConnectionSession: @unchecked Sendable {
 
 /// The tool actions against the real simulators, for a call from `repositoryPath`'s terminal (`nil`
 /// for a `claude` outside the app): the device it uses by default is that repository's.
+///
+/// A call can be cancelled (`SimulatorMCPHandler.isCancelledByDisconnect`). Reading and waiting stop
+/// there and then, but whatever changes the device goes through `uninterrupted`.
 private struct LiveSimulatorToolActions: SimulatorToolActions {
 	let repositoryPath: String?
 
@@ -275,23 +320,33 @@ private struct LiveSimulatorToolActions: SimulatorToolActions {
 	}
 
 	func tap(device: SimulatorDevice, x: Double, y: Double, holdFor: Duration) async throws {
-		try await host.tap(device: device, x: x, y: y, holdFor: holdFor)
+		try await uninterrupted {
+			try await host.tap(device: device, x: x, y: y, holdFor: holdFor)
+		}
 	}
 
 	func swipe(device: SimulatorDevice, from: CGPoint, to: CGPoint, duration: Duration, holdFor: Duration) async throws {
-		try await host.swipe(device: device, from: from, to: to, duration: duration, holdFor: holdFor)
+		try await uninterrupted {
+			try await host.swipe(device: device, from: from, to: to, duration: duration, holdFor: holdFor)
+		}
 	}
 
 	func type(device: SimulatorDevice, text: String) async throws {
-		try await host.type(device: device, text: text)
+		try await uninterrupted {
+			try await host.type(device: device, text: text)
+		}
 	}
 
 	func press(device: SimulatorDevice, keys: [SimulatorKeyStroke]) async throws {
-		try await host.press(device: device, keys: keys)
+		try await uninterrupted {
+			try await host.press(device: device, keys: keys)
+		}
 	}
 
 	func press(device: SimulatorDevice, button: SimulatorHardwareButton, holdFor duration: Duration) async throws {
-		try await host.press(device: device, button: button, holdFor: duration)
+		try await uninterrupted {
+			try await host.press(device: device, button: button, holdFor: duration)
+		}
 	}
 
 	func accessibilityTree(device: SimulatorDevice) async throws -> SimulatorAccessibilityNode {
@@ -303,7 +358,9 @@ private struct LiveSimulatorToolActions: SimulatorToolActions {
 	}
 
 	func twoFingerGesture(device: SimulatorDevice, from: FingerPair, to: FingerPair, duration: Duration) async throws {
-		try await host.twoFingerGesture(device: device, from: from, to: to, duration: duration)
+		try await uninterrupted {
+			try await host.twoFingerGesture(device: device, from: from, to: to, duration: duration)
+		}
 	}
 
 	func screenFingerprint(device: SimulatorDevice) async -> ScreenFingerprint? {
@@ -315,15 +372,21 @@ private struct LiveSimulatorToolActions: SimulatorToolActions {
 	}
 
 	func elementAction(_ action: SimulatorElementAction, on query: SimulatorElementQuery, device: SimulatorDevice) async throws -> SimulatorElementOutcome {
-		try await host.performElementAction(action, on: query, device: device)
+		try await uninterrupted {
+			try await host.performElementAction(action, on: query, device: device)
+		}
 	}
 
 	func rotate(device: SimulatorDevice, to orientation: SimulatorDeviceOrientation) async throws -> SimulatorDevice {
-		try await host.rotate(device: device, to: orientation)
+		try await uninterrupted {
+			try await host.rotate(device: device, to: orientation)
+		}
 	}
 
 	func setFold(device: SimulatorDevice, to fold: SimulatorFold) async throws -> SimulatorDevice {
-		try await host.setFold(device: device, to: fold)
+		try await uninterrupted {
+			try await host.setFold(device: device, to: fold)
+		}
 	}
 
 	func simulateMemoryWarning(device: SimulatorDevice) async throws {
@@ -331,31 +394,45 @@ private struct LiveSimulatorToolActions: SimulatorToolActions {
 	}
 
 	func setLocation(device: SimulatorDevice, _ command: SimulatorLocationCommand) async throws {
-		try await host.setLocation(udid: device.id, command)
+		try await uninterrupted {
+			try await host.setLocation(udid: device.id, command)
+		}
 	}
 
 	func setUISettings(device: SimulatorDevice, _ settings: SimulatorUISettings) async throws {
-		try await host.setUISettings(udid: device.id, settings)
+		try await uninterrupted {
+			try await host.setUISettings(udid: device.id, settings)
+		}
 	}
 
 	func setStatusBar(device: SimulatorDevice, _ command: SimulatorStatusBarCommand) async throws {
-		try await host.setStatusBar(udid: device.id, command)
+		try await uninterrupted {
+			try await host.setStatusBar(udid: device.id, command)
+		}
 	}
 
 	func erase(device: SimulatorDevice) async throws -> Bool {
-		try await host.erase(udid: device.id)
+		try await uninterrupted {
+			try await host.erase(udid: device.id)
+		}
 	}
 
 	func launchApp(device: SimulatorDevice, _ request: SimulatorAppLaunchRequest) async throws -> SimulatorAppLaunch {
-		try await SimulatorAppLauncher.shared.launch(udid: device.id, deviceName: device.name, request)
+		try await uninterrupted {
+			try await SimulatorAppLauncher.shared.launch(udid: device.id, deviceName: device.name, request)
+		}
 	}
 
 	func terminateApp(device: SimulatorDevice, bundleId: String) async throws -> URL? {
-		try await SimulatorAppLauncher.shared.terminate(udid: device.id, bundleId: bundleId)
+		try await uninterrupted {
+			try await SimulatorAppLauncher.shared.terminate(udid: device.id, bundleId: bundleId)
+		}
 	}
 
 	func openURL(device: SimulatorDevice, _ url: String) async throws {
-		try await host.openURL(udid: device.id, url)
+		try await uninterrupted {
+			try await host.openURL(udid: device.id, url)
+		}
 	}
 
 	func startRecording(device: SimulatorDevice, path: String?) async throws -> URL {
@@ -367,7 +444,9 @@ private struct LiveSimulatorToolActions: SimulatorToolActions {
 			isDirectory: SimulatorScreenshotFile.isDirectory,
 			exists: { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
 		)
-		return try await SimulatorScreenRecorder.shared.start(udid: device.id, deviceName: device.name, screenID: device.screenID, to: url)
+		return try await uninterrupted {
+			try await SimulatorScreenRecorder.shared.start(udid: device.id, deviceName: device.name, screenID: device.screenID, to: url)
+		}
 	}
 
 	func stopRecording(udid: String?) async throws -> SimulatorRecording {
@@ -379,6 +458,8 @@ private struct LiveSimulatorToolActions: SimulatorToolActions {
 			throw SimulatorError.notRecording("No simulator")
 		}
 		let name = (try? host.devices().first { $0.id.caseInsensitiveCompare(target) == .orderedSame })?.name ?? target
-		return try await recorder.stop(udid: target, deviceName: name)
+		return try await uninterrupted {
+			try await recorder.stop(udid: target, deviceName: name)
+		}
 	}
 }

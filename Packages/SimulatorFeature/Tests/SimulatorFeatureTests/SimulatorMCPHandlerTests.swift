@@ -15,7 +15,7 @@ struct SimulatorMCPHandlerTests {
 		screenScale: 3
 	)
 
-	private final class FakeActions: SimulatorToolActions, @unchecked Sendable {
+	final class FakeActions: SimulatorToolActions, @unchecked Sendable {
 		let calls = OSAllocatedUnfairLock<[String]>(initialState: [])
 		var devicesResult: [SimulatorDevice] = [phone]
 
@@ -247,7 +247,7 @@ struct SimulatorMCPHandlerTests {
 		let response = await handler(FakeActions()).response(to: try post([
 			"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": ["protocolVersion": "1999-01-01"],
 		]))
-		#expect(try decode(response)["result"]?["protocolVersion"] == .string(SimulatorMCPHandler.supportedProtocolVersions[0]))
+		#expect(try decode(response)["result"]?["protocolVersion"] == .string(SimulatorMCPHandler.legacyProtocolVersions[0]))
 	}
 
 	@Test

@@ -56,14 +56,19 @@ public struct SimulatorActivity: Equatable, Sendable {
 
 /// The MCP endpoint: JSON-RPC over HTTP POST ("Streamable HTTP" without the optional SSE stream —
 /// every response is a single JSON body, which the spec allows).
+///
+/// Serves both eras of the protocol: the versions that open with an `initialize` handshake (here),
+/// and those whose requests each stand alone (`SimulatorMCPHandler+Modern`).
 struct SimulatorMCPHandler: Sendable {
 	static let path = "/mcp"
 	static let serverName = "bridge-commander-simulator"
-	/// Newest first. An `initialize` asking for one of these gets it back; anything else gets the
-	/// first.
-	static let supportedProtocolVersions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
+	/// The versions with a handshake, newest first. An `initialize` asking for one of these gets it
+	/// back; anything else gets the first.
+	static let legacyProtocolVersions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 	/// The header the registration fills from `BC_TERMINAL_SESSION_ID`.
 	static let sessionHeader = "x-bridge-commander-session"
+	static let serverInfo: JSONValue = ["name": .string(serverName), "title": "Bridge Commander Simulator", "version": "1.0"]
+	static let capabilities: JSONValue = ["tools": ["listChanged": false]]
 
 	/// The actions for a call from a terminal session (`nil` from outside the app), whose default
 	/// device is that session's repository's.
@@ -89,7 +94,12 @@ struct SimulatorMCPHandler: Sendable {
 		}
 
 		let sessionId = request.header(Self.sessionHeader).flatMap { UUID(uuidString: $0) }
-		let reply = await handle(method: message["method"]?.stringValue ?? "", params: message["params"], id: id, sessionId: sessionId)
+		let method = message["method"]?.stringValue ?? ""
+		let params = message["params"]
+		if Self.isModern(method: method, params: params, request: request) {
+			return await modernResponse(method: method, params: params, id: id, request: request, sessionId: sessionId)
+		}
+		let reply = await handle(method: method, params: params, id: id, sessionId: sessionId)
 		return .json(Self.encode(reply))
 	}
 
@@ -97,12 +107,12 @@ struct SimulatorMCPHandler: Sendable {
 		switch method {
 		case "initialize":
 			let requested = params?["protocolVersion"]?.stringValue
-			let version = requested.flatMap { Self.supportedProtocolVersions.contains($0) ? $0 : nil }
-				?? Self.supportedProtocolVersions[0]
+			let version = requested.flatMap { Self.legacyProtocolVersions.contains($0) ? $0 : nil }
+				?? Self.legacyProtocolVersions[0]
 			return Self.result(id: id, [
 				"protocolVersion": .string(version),
-				"capabilities": ["tools": ["listChanged": false]],
-				"serverInfo": ["name": .string(Self.serverName), "title": "Bridge Commander Simulator", "version": "1.0"],
+				"capabilities": Self.capabilities,
+				"serverInfo": Self.serverInfo,
 				"instructions": .string(Self.instructions),
 			])
 		case "ping":
@@ -110,14 +120,17 @@ struct SimulatorMCPHandler: Sendable {
 		case "tools/list":
 			return Self.result(id: id, ["tools": .array(SimulatorMCPTools.definitions)])
 		case "tools/call":
-			let name = params?["name"]?.stringValue ?? ""
-			let arguments = params?["arguments"] ?? [:]
-			let result = await SimulatorMCPTools.call(name: name, arguments: arguments, actions: actions(sessionId)) { deviceId in
-				onActivity(SimulatorActivity(terminalSessionId: sessionId, deviceId: deviceId))
-			}
-			return Self.result(id: id, result)
+			return await Self.result(id: id, callTool(params: params, sessionId: sessionId))
 		default:
 			return Self.error(id: id, code: -32601, message: "Method not found: \(method)")
+		}
+	}
+
+	func callTool(params: JSONValue?, sessionId: UUID?) async -> JSONValue {
+		let name = params?["name"]?.stringValue ?? ""
+		let arguments = params?["arguments"] ?? [:]
+		return await SimulatorMCPTools.call(name: name, arguments: arguments, actions: actions(sessionId)) { deviceId in
+			onActivity(SimulatorActivity(terminalSessionId: sessionId, deviceId: deviceId))
 		}
 	}
 
@@ -148,15 +161,17 @@ struct SimulatorMCPHandler: Sendable {
 	status bar, open_url tests deep links, and erase_device resets a simulator to new.
 	"""
 
-	private static func result(id: JSONValue, _ result: JSONValue) -> JSONValue {
+	static func result(id: JSONValue, _ result: JSONValue) -> JSONValue {
 		["jsonrpc": "2.0", "id": id, "result": result]
 	}
 
-	private static func error(id: JSONValue, code: Int, message: String) -> JSONValue {
-		["jsonrpc": "2.0", "id": id, "error": ["code": .number(Double(code)), "message": .string(message)]]
+	static func error(id: JSONValue, code: Int, message: String, data: JSONValue? = nil) -> JSONValue {
+		var error: [String: JSONValue] = ["code": .number(Double(code)), "message": .string(message)]
+		error["data"] = data
+		return ["jsonrpc": "2.0", "id": id, "error": .object(error)]
 	}
 
-	private static func encode(_ value: JSONValue) -> Data {
+	static func encode(_ value: JSONValue) -> Data {
 		(try? JSONEncoder().encode(value)) ?? Data("{}".utf8)
 	}
 }
