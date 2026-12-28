@@ -46,7 +46,8 @@ public nonisolated struct SimulatorElementQuery: Equatable, Sendable {
 			throw .notFound(
 				query: summary,
 				onScreen: onScreen.prefix(Self.listedLimit).map(SimulatorAccessibilityFormatter.line(for:)),
-				more: max(onScreen.count - Self.listedLimit, 0)
+				more: max(onScreen.count - Self.listedLimit, 0),
+				isIncomplete: candidates.contains(where: \.isIncomplete)
 			)
 		}
 
@@ -55,7 +56,13 @@ public nonisolated struct SimulatorElementQuery: Equatable, Sendable {
 		}
 		if let index {
 			guard matches.indices.contains(index) else {
-				throw .indexOutOfRange(index: index, query: summary, count: matches.count, matches: lines)
+				throw .indexOutOfRange(
+					index: index,
+					query: summary,
+					count: matches.count,
+					matches: lines,
+					isIncomplete: candidates.contains(where: \.isIncomplete)
+				)
 			}
 			return matches[index]
 		}
@@ -210,9 +217,10 @@ public nonisolated struct SimulatorElementOutcome: Equatable, Sendable {
 public nonisolated enum SimulatorElementError: Error, Equatable, LocalizedError, Sendable {
 	case noCriteria
 	case missingValue
-	case notFound(query: String, onScreen: [String], more: Int)
+	/// `isIncomplete` when the screen was not read to the end, so the element may be there after all.
+	case notFound(query: String, onScreen: [String], more: Int, isIncomplete: Bool)
 	case ambiguous(query: String, count: Int, matches: [String])
-	case indexOutOfRange(index: Int, query: String, count: Int, matches: [String])
+	case indexOutOfRange(index: Int, query: String, count: Int, matches: [String], isIncomplete: Bool)
 	case notSettable(element: String)
 	case notScrollable(element: String)
 	case notAdjustable(element: String)
@@ -230,16 +238,18 @@ public nonisolated enum SimulatorElementError: Error, Equatable, LocalizedError,
 			return "Give an identifier, a label or a role to find the element by (describe_ui lists them)."
 		case .missingValue:
 			return "Missing \"value\"."
-		case let .notFound(query, onScreen, more):
+		case let .notFound(query, onScreen, more, isIncomplete):
+			let note = isIncomplete ? " " + SimulatorAccessibilityFormatter.incompleteNote : ""
 			guard !onScreen.isEmpty else {
-				return "No element matches \(query), and the screen has no labelled elements."
+				return "No element matches \(query), and the screen has no labelled elements." + note
 			}
 			let rest = more > 0 ? "\n…and \(more) more." : ""
-			return "No element matches \(query). Elements on screen:\n" + onScreen.joined(separator: "\n") + rest
+			return "No element matches \(query).\(note) Elements on screen:\n" + onScreen.joined(separator: "\n") + rest
 		case let .ambiguous(query, count, matches):
 			return "\(count) elements match \(query); pass index to pick one:\n" + listing(matches, of: count)
-		case let .indexOutOfRange(index, query, count, matches):
-			return "index \(index) is out of range; \(count) element\(count == 1 ? "" : "s") match\(count == 1 ? "es" : "") \(query):\n"
+		case let .indexOutOfRange(index, query, count, matches, isIncomplete):
+			return (isIncomplete ? SimulatorAccessibilityFormatter.incompleteNote + " " : "")
+				+ "index \(index) is out of range; \(count) element\(count == 1 ? "" : "s") match\(count == 1 ? "es" : "") \(query):\n"
 				+ listing(matches, of: count)
 		case let .notSettable(element):
 			return "\(element) does not take a value through accessibility. Tap it and use type_text instead "

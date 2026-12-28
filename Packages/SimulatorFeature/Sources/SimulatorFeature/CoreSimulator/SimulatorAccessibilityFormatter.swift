@@ -14,13 +14,16 @@ public nonisolated enum SimulatorAccessibilityFormatter {
 		"RadioButton", "SearchField", "Slider", "Switch", "Tab", "TextArea", "TextField", "Toggle",
 	]
 
+	/// Said wherever a missing element may only be one that was not read.
+	static let incompleteNote = "The screen could not be read to the end in time, so elements may be missing."
+
 	public static func describe(tree root: SimulatorAccessibilityNode) -> String {
 		var lines: [String] = []
 		var count = 0
 		append(root, depth: 0, into: &lines, count: &count, isRoot: true)
 		let header = "\(root.label.map { "\"\($0)\"" } ?? root.role), \(count) elements. "
 			+ "frame=(x,y,width,height) in points; tap an element's centre to activate it, or its tap= point when it has one."
-		return ([header] + lines).joined(separator: "\n")
+		return ([header] + (root.isIncomplete ? [incompleteNote] : []) + lines).joined(separator: "\n")
 	}
 
 	public static func describe(element: SimulatorAccessibilityNode) -> String {

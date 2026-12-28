@@ -19,25 +19,41 @@ struct SimulatorAccessibilityDisplay: Equatable, Sendable {
 
 	/// `displayId` of the translator's calls: 0 for the main screen, else the screen's ID.
 	var id: UInt32
-	/// The panel when it is not the main screen; nil leaves frames as they come.
-	var panel: Panel?
+	var panel: Panel
 
-	static let main = SimulatorAccessibilityDisplay(id: 0, panel: nil)
+	private var isMainScreen: Bool {
+		id == 0
+	}
+
+	/// In points, as the interface is laid out.
+	var interfaceSize: CGSize {
+		panel.rotation.displayedSize(native: panel.nativeSize)
+	}
+
+	/// Whether SpringBoard's frames need turning, which means asking who is frontmost first.
+	var turnsSpringBoardFrames: Bool {
+		!isMainScreen
+	}
+
+	/// A point in the interface's space as hit-testing takes it.
+	func hitTestPoint(_ point: CGPoint) -> CGPoint {
+		panel.rotation.nativePoint(fromDisplayed: point, nativeSize: panel.nativeSize)
+	}
 
 	/// A frontmost application's tree with its frames in the interface's space, the application's
 	/// own the whole screen.
 	func interfaceTree(_ tree: SimulatorAccessibilityNode, isSpringBoard: Bool) -> SimulatorAccessibilityNode {
-		guard let panel else {
+		guard !isMainScreen else {
 			return tree
 		}
 		var mapped = interfaceFrames(tree, isSpringBoard: isSpringBoard)
-		mapped.frame = CGRect(origin: .zero, size: panel.rotation.displayedSize(native: panel.nativeSize))
+		mapped.frame = CGRect(origin: .zero, size: interfaceSize)
 		return mapped
 	}
 
 	/// An element and its descendants with their frames in the interface's space.
 	func interfaceFrames(_ node: SimulatorAccessibilityNode, isSpringBoard: Bool) -> SimulatorAccessibilityNode {
-		guard panel != nil, isSpringBoard else {
+		guard !isMainScreen, isSpringBoard else {
 			return node
 		}
 		var mapped = node
@@ -47,7 +63,7 @@ struct SimulatorAccessibilityDisplay: Equatable, Sendable {
 	}
 
 	func interfaceRect(_ rect: CGRect, isSpringBoard: Bool) -> CGRect {
-		guard let panel, isSpringBoard else {
+		guard !isMainScreen, isSpringBoard else {
 			return rect
 		}
 		return panel.rotation.displayedRect(fromNative: rect, nativeSize: panel.nativeSize)

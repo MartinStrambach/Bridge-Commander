@@ -35,10 +35,7 @@ extension SimulatorHost {
 
 	/// The screen `device` shows, for the accessibility calls.
 	func accessibilityDisplay(_ device: SimulatorDevice) -> SimulatorAccessibilityDisplay {
-		guard let screenID = device.screenID else {
-			return .main
-		}
-		return SimulatorAccessibilityDisplay(id: screenID, panel: .init(rotation: device.rotation, nativeSize: device.nativePointSize))
+		SimulatorAccessibilityDisplay(id: device.screenID ?? 0, panel: .init(rotation: device.rotation, nativeSize: device.nativePointSize))
 	}
 
 	// MARK: - Multi-touch

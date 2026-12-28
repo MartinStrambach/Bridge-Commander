@@ -132,7 +132,8 @@ struct SimulatorFoldTests {
 		#expect(app.frame == CGRect(x: 0, y: 0, width: 951, height: 669))
 		#expect(app.children.first?.frame == icon.frame)
 
-		#expect(SimulatorAccessibilityDisplay.main.interfaceTree(root, isSpringBoard: true) == root)
+		let mainScreen = SimulatorAccessibilityDisplay(id: 0, panel: display.panel)
+		#expect(mainScreen.interfaceTree(root, isSpringBoard: true) == root)
 	}
 
 	@Test

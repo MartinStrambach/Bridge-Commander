@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import Foundation
 import os
 
@@ -12,6 +13,8 @@ public struct SimulatorAccessibilityNode: Equatable, Sendable {
 	public var frame: CGRect
 	public var isEnabled: Bool
 	public var children: [SimulatorAccessibilityNode]
+	/// On the root: reading other processes' content ran out of time, so elements may be missing.
+	public var isIncomplete = false
 
 	/// Where a finger activates the element. The centre, except for a switch drawn at the trailing
 	/// end of a wide row: iOS reports a `UISwitch` (and a SwiftUI `Toggle`) with its whole row's
@@ -63,6 +66,9 @@ final class SimulatorAccessibility: @unchecked Sendable {
 	/// Bounds a walk of a pathological tree; each attribute read is an XPC round trip.
 	static let maximumNodes = 1500
 	static let maximumDepth = 40
+	/// Bounds the hit-testing for other processes' content, which takes 1–2 ms a point. A page that fills an
+	/// iPad takes half of it.
+	private static let remoteScanTimeout = Duration.seconds(6)
 
 	private let workQueue = DispatchQueue(label: "com.bridgecommander.simulator.accessibility")
 	private let delegate = AccessibilityBridgeDelegate()
@@ -71,21 +77,37 @@ final class SimulatorAccessibility: @unchecked Sendable {
 
 	private init() {}
 
-	/// The frontmost application's tree (SpringBoard's on the home screen).
-	func frontmostTree(device: ObjectBox, display: SimulatorAccessibilityDisplay = .main) async throws -> SimulatorAccessibilityNode {
-		try await withFrontmostApplication(device: device, display: display) { element in
+	/// The frontmost application's tree (SpringBoard's on the home screen), with what other
+	/// processes draw in it — a web page — added at the end of the application's children.
+	func frontmostTree(device: ObjectBox, display: SimulatorAccessibilityDisplay) async throws -> SimulatorAccessibilityNode {
+		try await withFrontmostApplication(device: device, display: display) { application in
 			var budget = Self.maximumNodes
-			let tree = Self.read(element, depth: 0, budget: &budget)
-			return display.interfaceTree(tree, isSpringBoard: Self.isSpringBoard(element))
+			var outline = Outline()
+			let isSpringBoard = Self.isSpringBoard(application.element)
+			var tree = Self.read(application.element, depth: 0, budget: &budget, outline: &outline)
+			tree = display.interfaceTree(tree, isSpringBoard: isSpringBoard)
+			if !isSpringBoard {
+				let remote = Self.remoteElements(in: application, beyond: outline, display: display, limit: budget)
+				tree.children += remote.elements.map(Self.attributes)
+				tree.isIncomplete = !remote.isComplete
+			}
+			return tree
 		}
+	}
+
+	/// The frontmost application's live element, and hit-testing on the display it is on, taking a
+	/// point on the portrait panel. Only valid inside `withFrontmostApplication`.
+	struct FrontmostApplication {
+		var element: NSAccessibilityElement
+		var hitTest: (CGPoint) -> NSAccessibilityElement?
 	}
 
 	/// Runs `body` on the work queue with the frontmost application's live element, for work that
 	/// reads or acts on elements rather than on a copied tree.
 	func withFrontmostApplication<T: Sendable>(
 		device: ObjectBox,
-		display: SimulatorAccessibilityDisplay = .main,
-		_ body: @escaping @Sendable (NSAccessibilityElement) throws -> T
+		display: SimulatorAccessibilityDisplay,
+		_ body: @escaping @Sendable (FrontmostApplication) throws -> T
 	) async throws -> T {
 		try await perform { [self] translator in
 			try withToken(device: device) { token in
@@ -99,7 +121,9 @@ final class SimulatorAccessibility: @unchecked Sendable {
 				guard let element = platformElement(translation, token: token, translator: translator) else {
 					throw SimulatorError.accessibilityUnavailable("no frontmost application; the simulator may still be starting up")
 				}
-				return try body(element)
+				return try body(FrontmostApplication(element: element) { point in
+					self.hitTest(point, displayID: display.id, token: token, translator: translator)
+				})
 			}
 		}
 	}
@@ -110,29 +134,110 @@ final class SimulatorAccessibility: @unchecked Sendable {
 	}
 
 	/// The element at a point on the portrait panel, in points, with its descendants.
-	func element(at point: CGPoint, device: ObjectBox, display: SimulatorAccessibilityDisplay = .main) async throws -> SimulatorAccessibilityNode? {
+	func element(at point: CGPoint, device: ObjectBox, display: SimulatorAccessibilityDisplay) async throws -> SimulatorAccessibilityNode? {
 		// SpringBoard's frames are turned on the inner panel; asked first, in its own turn of the
 		// queue, since it decides how the element's frames are read.
-		let isSpringBoard = display.panel == nil
-			? false
-			: try await withFrontmostApplication(device: device, display: display) { Self.isSpringBoard($0) }
+		let isSpringBoard = display.turnsSpringBoardFrames
+			? try await withFrontmostApplication(device: device, display: display) { Self.isSpringBoard($0.element) }
+			: false
 		return try await perform { [self] translator in
 			try withToken(device: device) { token in
-				typealias ObjectAtPoint = @convention(c) (AnyObject, Selector, CGPoint, UInt32, NSString) -> Unmanaged<AnyObject>?
-				let translation = unsafeBitCast(ObjCRuntime.messageSendFunction, to: ObjectAtPoint.self)(
-					translator,
-					sel_registerName("objectAtPoint:displayId:bridgeDelegateToken:"),
-					point,
-					display.id,
-					token as NSString
-				)?.takeUnretainedValue()
-				guard let element = platformElement(translation, token: token, translator: translator) else {
+				guard let element = hitTest(point, displayID: display.id, token: token, translator: translator) else {
 					return nil
 				}
 				var budget = 200
-				return display.interfaceFrames(Self.read(element, depth: 0, budget: &budget), isSpringBoard: isSpringBoard)
+				var outline = Outline()
+				let node = Self.read(element, depth: 0, budget: &budget, outline: &outline)
+				return display.interfaceFrames(node, isSpringBoard: isSpringBoard)
 			}
 		}
+	}
+
+	/// On `workQueue` only.
+	private func hitTest(_ point: CGPoint, displayID: UInt32, token: String, translator: AnyObject) -> NSAccessibilityElement? {
+		typealias ObjectAtPoint = @convention(c) (AnyObject, Selector, CGPoint, UInt32, NSString) -> Unmanaged<AnyObject>?
+		let translation = unsafeBitCast(ObjCRuntime.messageSendFunction, to: ObjectAtPoint.self)(
+			translator,
+			sel_registerName("objectAtPoint:displayId:bridgeDelegateToken:"),
+			point,
+			displayID,
+			token as NSString
+		)?.takeUnretainedValue()
+		return platformElement(translation, token: token, translator: translator)
+	}
+
+	// MARK: - Content of other processes
+
+	/// What a walk of the tree learns for `remoteElements`: whose elements it saw, and where.
+	struct Outline {
+		var processes: Set<UInt32> = []
+		/// Frames of the elements that have a name or value and nothing inside them.
+		var leafFrames: [CGRect] = []
+
+		mutating func add(_ element: NSAccessibilityElement, node: SimulatorAccessibilityNode, isLeaf: Bool) {
+			if let process = SimulatorAccessibility.process(of: element) {
+				processes.insert(process)
+			}
+			if isLeaf, node.label != nil || node.value != nil {
+				leafFrames.append(node.frame)
+			}
+		}
+	}
+
+	/// Elements on the application's screen that belong to a process its tree has nothing from,
+	/// except SpringBoard's: the status bar, on every app's screen. Not for SpringBoard itself,
+	/// whose tree has everything on the home screen. On `workQueue` only.
+	static func remoteElements(
+		in application: FrontmostApplication,
+		beyond outline: Outline,
+		display: SimulatorAccessibilityDisplay,
+		limit: Int
+	) -> (elements: [NSAccessibilityElement], isComplete: Bool) {
+		let clock = ContinuousClock()
+		let deadline = clock.now + remoteScanTimeout
+		var isRemote: [UInt32: Bool] = [:]
+		func belongsToRemoteProcess(_ element: NSAccessibilityElement) -> Bool {
+			guard let process = process(of: element) else {
+				return false
+			}
+			if let known = isRemote[process] {
+				return known
+			}
+			let remote = !outline.processes.contains(process) && hostProcessName(process) != "SpringBoard"
+			isRemote[process] = remote
+			return remote
+		}
+		let result = SimulatorRemoteContentScan(size: display.interfaceSize, known: outline.leafFrames)
+			.run(isOutOfTime: { clock.now >= deadline }) { point -> (frame: CGRect, element: NSAccessibilityElement)? in
+				guard
+					let element = application.hitTest(display.hitTestPoint(point)),
+					belongsToRemoteProcess(element)
+				else {
+					return nil
+				}
+				return (element.accessibilityFrame(), element)
+			}
+		return (result.found.prefix(max(limit, 0)).map(\.element), result.isComplete && result.found.count <= limit)
+	}
+
+	/// The guest process an element belongs to, which the translation carries, so no round trip.
+	private static func process(of element: NSAccessibilityElement) -> UInt32? {
+		guard let translation = ObjCRuntime.object(element, "translation"), ObjCRuntime.responds(translation, to: "pid") else {
+			return nil
+		}
+		// A 32-bit `pid_t`; the rest of the register is not ours.
+		let process = UInt32(truncatingIfNeeded: ObjCRuntime.unsignedInteger(translation, "pid"))
+		return process > 0 && process <= UInt32(Int32.max) ? process : nil
+	}
+
+	/// A simulator's processes are the Mac's, under the same IDs.
+	private static func hostProcessName(_ process: UInt32) -> String? {
+		var buffer = [CChar](repeating: 0, count: 256)
+		let length = proc_name(Int32(process), &buffer, UInt32(buffer.count))
+		guard length > 0 else {
+			return nil
+		}
+		return String(decoding: buffer.prefix(Int(length)).map { UInt8(bitPattern: $0) }, as: UTF8.self)
 	}
 
 	// MARK: - Translator
@@ -205,19 +310,23 @@ final class SimulatorAccessibility: @unchecked Sendable {
 		return element
 	}
 
-	private static func read(_ element: NSAccessibilityElement, depth: Int, budget: inout Int) -> SimulatorAccessibilityNode {
+	private static func read(
+		_ element: NSAccessibilityElement,
+		depth: Int,
+		budget: inout Int,
+		outline: inout Outline
+	) -> SimulatorAccessibilityNode {
 		budget -= 1
 		var node = attributes(of: element)
+		let children = depth < maximumDepth ? element.accessibilityChildren() ?? [] : []
+		outline.add(element, node: node, isLeaf: children.isEmpty)
 
-		guard depth < maximumDepth else {
-			return node
-		}
-		for child in element.accessibilityChildren() ?? [] {
+		for child in children {
 			guard budget > 0 else {
 				break
 			}
 			if let child = child as? NSAccessibilityElement {
-				node.children.append(read(child, depth: depth + 1, budget: &budget))
+				node.children.append(read(child, depth: depth + 1, budget: &budget, outline: &outline))
 			}
 		}
 		return node

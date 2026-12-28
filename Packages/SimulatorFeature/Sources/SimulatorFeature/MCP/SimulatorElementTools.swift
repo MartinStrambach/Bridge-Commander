@@ -189,7 +189,9 @@ nonisolated enum SimulatorElementTools {
 			}
 			let waited = seconds(clock.now - start)
 
-			if untilGone, matches.isEmpty {
+			// An unfinished read cannot tell a missing element from one it did not get to.
+			let mayBeMissed = candidates.contains(where: \.isIncomplete)
+			if untilGone, matches.isEmpty, !mayBeMissed {
 				return "No element matches \(query.summary) after \(waited) s."
 			}
 			if !untilGone, let first = matches.first {
@@ -198,6 +200,11 @@ nonisolated enum SimulatorElementTools {
 				return "Found \(element)\(others) after \(waited) s."
 			}
 			guard clock.now - start + pollInterval <= timeout else {
+				if untilGone, matches.isEmpty {
+					throw SimulatorElementError.timedOut(
+						"Cannot tell whether \(query.summary) is gone after \(waited) s. \(SimulatorAccessibilityFormatter.incompleteNote)"
+					)
+				}
 				if untilGone {
 					let element = SimulatorAccessibilityFormatter.line(for: candidates[matches[0]])
 					throw SimulatorElementError.timedOut("\(element) is still on screen after \(waited) s.")
