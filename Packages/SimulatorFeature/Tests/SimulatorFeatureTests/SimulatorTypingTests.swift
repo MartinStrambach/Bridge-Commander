@@ -1,0 +1,170 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import SimulatorFeature
+
+struct SimulatorTypingTests {
+	private static let us = SimulatorHardwareLayout(strokes: [
+		"y": [SimulatorKeyStroke(usage: 0x1C)],
+		"z": [SimulatorKeyStroke(usage: 0x1D)],
+		"a": [SimulatorKeyStroke(usage: 0x04)],
+		"+": [SimulatorKeyStroke(usage: 0x2E, modifiers: [SimulatorKeyboardMap.leftShift])],
+	])
+	private static let czech = SimulatorHardwareLayout(strokes: [
+		"y": [SimulatorKeyStroke(usage: 0x1D)],
+		"z": [SimulatorKeyStroke(usage: 0x1C)],
+		"a": [SimulatorKeyStroke(usage: 0x04)],
+		"+": [SimulatorKeyStroke(usage: 0x1E)],
+		"ž": [SimulatorKeyStroke(usage: 0x23)],
+		"ň": [SimulatorKeyStroke(usage: 0x2E, modifiers: [SimulatorKeyboardMap.leftShift]), SimulatorKeyStroke(usage: 0x11)],
+	])
+
+	// MARK: - Layouts
+
+	@Test
+	func textIsTypedWithTheKeysOfTheAppsLayout() {
+		let strokes = SimulatorKeyboardMap.keyStrokes(for: "zňž\n", on: [Self.czech])
+		#expect(strokes?.map(\.usage) == [0x1C, 0x2E, 0x11, 0x23, 0x28])
+		// Decomposed, as text from a file name is.
+		#expect(SimulatorKeyboardMap.keyStrokes(for: "z\u{30C}", on: [Self.czech])?.map(\.usage) == [0x23])
+		#expect(SimulatorKeyboardMap.keyStrokes(for: "ž", on: [Self.us]) == nil)
+	}
+
+	@Test
+	func aCharacterTheCandidateLayoutsDisagreeOnIsNotTyped() {
+		#expect(SimulatorKeyboardMap.keyStrokes(for: "a", on: [Self.us, Self.czech])?.map(\.usage) == [0x04])
+		#expect(SimulatorKeyboardMap.keyStrokes(for: "az", on: [Self.us, Self.czech]) == nil)
+		#expect(SimulatorKeyboardMap.keyStrokes(for: "ž", on: [Self.czech, Self.us]) == nil)
+	}
+
+	@Test
+	func withNoLayoutKnownTheKeysAreThoseOfAUSKeyboard() {
+		#expect(SimulatorKeyboardMap.keyStrokes(for: "zy", on: [])?.map(\.usage) == [0x1D, 0x1C])
+		#expect(SimulatorKeyboardMap.keyStrokes(for: "ž", on: []) == nil)
+	}
+
+	@Test
+	func aShortcutGoesToTheKeyThatHasItsCharacter() throws {
+		let undo = try #require(SimulatorKeyboardMap.keyStroke(named: "cmd+z"))
+		let command = undo.modifiers
+		#expect(SimulatorKeyboardMap.keyStroke(undo, on: [Self.czech]) == SimulatorKeyStroke(usage: 0x1C, modifiers: command))
+		#expect(SimulatorKeyboardMap.keyStroke(undo, on: [Self.us]) == undo)
+		// Uncertain, so as on a US keyboard.
+		#expect(SimulatorKeyboardMap.keyStroke(undo, on: [Self.us, Self.czech]) == undo)
+
+		// "+" needs shift on a US keyboard only.
+		let zoom = try #require(SimulatorKeyboardMap.keyStroke(named: "cmd++"))
+		#expect(SimulatorKeyboardMap.keyStroke(zoom, on: [Self.czech]) == SimulatorKeyStroke(usage: 0x1E, modifiers: command))
+
+		let enter = try #require(SimulatorKeyboardMap.keyStroke(named: "return"))
+		#expect(SimulatorKeyboardMap.keyStroke(enter, on: [Self.czech]) == enter)
+	}
+
+	@Test
+	func dataThatIsNoLayoutIsRefused() {
+		#expect(SimulatorHardwareLayout(uchr: Data()) == nil)
+		#expect(SimulatorHardwareLayout(uchr: Data(repeating: 0xFF, count: 4096)) == nil)
+	}
+
+	// MARK: - Input modes
+
+	private static let english = "en_US@sw=QWERTY;hw=Automatic"
+	private static let czechMode = "cs_CZ@sw=Czech-Slovak;hw=Automatic"
+
+	@Test
+	func anAppKeepsTheKeyboardInUseWhenItStarted() {
+		let switchedAt = Date(timeIntervalSince1970: 1000)
+		let modes = SimulatorInputModes(preferences: [
+			"KeyboardLastUsed": Self.czechMode,
+			"KeyboardInputModeUpdateDate": switchedAt,
+			"KeyboardsCurrentAndNext": [Self.czechMode, Self.english],
+			"KeyboardLastUsedForLanguage": ["en_US": Self.english, "cs_CZ": Self.czechMode],
+		])
+		#expect(modes.candidates(appStart: switchedAt + 1) == [Self.czechMode])
+		#expect(modes.candidates(appStart: switchedAt - 1) == [Self.czechMode, Self.english])
+		#expect(modes.candidates(appStart: nil) == [Self.czechMode, Self.english])
+	}
+
+	@Test
+	func aDeviceThatShowedNoKeyboardYetFallsBack() {
+		let modes = SimulatorInputModes(preferences: [:], fallback: [Self.english])
+		#expect(modes.candidates(appStart: .now) == [Self.english])
+	}
+
+	@Test
+	func theRuntimeSaysWhichLayoutAModeHas() throws {
+		let root = FileManager.default.temporaryDirectory.appending(path: "layouts-\(UUID().uuidString)")
+		defer { try? FileManager.default.removeItem(at: root) }
+		func write(_ plist: [String: Any], to path: String) throws {
+			let file = root.appending(path: path)
+			try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+			try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0).write(to: file)
+		}
+		try write(
+			[
+				"UIKeyboardSupportedInputModes": ["cs_CZ": ["HWLayouts": ["Czech", "Czech - QWERTY"]]],
+				"UIKeyboardDefaultLanguageInputModes": ["cs": ["cs_CZ@sw=Czech-Slovak;hw=Automatic"]],
+			],
+			to: "System/Library/TextInput/TextInput_mul.bundle/InputMode_cs.plist"
+		)
+		try write(["Paste": "Vložit"], to: "System/Library/PrivateFrameworks/UIKitCore.framework/cs.lproj/Localizable.strings")
+
+		let table = SimulatorLayoutTable(runtimeRoot: root)
+		#expect(table.layoutName(forInputMode: Self.czechMode) == "Czech")
+		#expect(table.layoutName(forInputMode: "cs_CZ@sw=Czech-Slovak;hw=French") == "French")
+		#expect(table.layoutName(forInputMode: "emoji@sw=Emoji") == nil)
+		#expect(table.layoutName(forInputMode: "../x@hw=Automatic") == nil)
+		#expect(table.defaultInputModes(forLanguage: "cs-CZ") == [Self.czechMode])
+		#expect(table.defaultInputModes(forLanguage: "xx") == [])
+		#expect(table.pasteMenuTitles() == ["Paste", "Vložit"])
+	}
+
+	// MARK: - Pasting
+
+	@Test
+	func textIsCutIntoWhatIsPastedAndWhatIsAKey() {
+		#expect(SimulatorHost.pieces(of: "ž\tb\n\nc", cutAt: { $0 == "\t" || $0.isNewline }) == ["ž", "\t", "b", "\n", "\n", "c"])
+		#expect(SimulatorHost.pieces(of: "", cutAt: \.isNewline) == [])
+		let (body, newlines) = SimulatorHost.trailingNewlines(of: "ž\nš\n\n")
+		#expect(body == "ž\nš")
+		#expect(newlines == ["\n", "\n"])
+	}
+
+	@Test
+	func theEndOfAFieldIsTouchedClearOfItsButtons() {
+		let field = CGRect(x: 20, y: 320, width: 361, height: 20)
+		#expect(SimulatorAccessibility.endPoints(of: field, avoiding: []).first == CGPoint(x: 367, y: 330))
+		let clear = CGRect(x: 361, y: 320, width: 20, height: 20)
+		#expect(SimulatorAccessibility.endPoints(of: field, avoiding: [clear]).first == CGPoint(x: 307, y: 330))
+		// A button elsewhere on the screen is no matter.
+		#expect(SimulatorAccessibility.endPoints(of: field, avoiding: [clear.offsetBy(dx: 0, dy: 100)]).first == CGPoint(x: 367, y: 330))
+
+		let area = CGRect(x: 0, y: 100, width: 300, height: 100)
+		let points = SimulatorAccessibility.endPoints(of: area, avoiding: [])
+		#expect(points.first == CGPoint(x: 286, y: 188))
+		#expect(points.contains { $0.y < 120 })
+		#expect(SimulatorAccessibility.endPoints(of: .null, avoiding: []).isEmpty)
+	}
+
+	private static func field(_ value: String, _ location: Int, _ length: Int = 0) -> SimulatorFieldText {
+		SimulatorFieldText(value: value, length: value.utf16.count, selection: NSRange(location: location, length: length))
+	}
+
+	@Test
+	func pastedTextIsExpectedWhereTheCaretWas() {
+		#expect(Self.field("ab ž", 4).matches(Self.field("ab ", 3), plus: "ž"))
+		#expect(Self.field("ažb", 2).matches(Self.field("ab", 1), plus: "ž"))
+		#expect(Self.field("ž", 1).matches(Self.field("ab", 0, 2), plus: "ž"))
+		// The space iOS puts between two words.
+		#expect(!Self.field("ab ž", 4).matches(Self.field("ab", 2), plus: "ž"))
+		#expect(!Self.field("a", 1).matches(Self.field("", 0), plus: "ž"))
+		// A web page's text area.
+		#expect(Self.field("ž\nš\n", 3).matches(Self.field("", 0), plus: "ž\nš"))
+	}
+
+	@Test
+	func aPasswordIsTakenByItsLength() {
+		#expect(Self.field("•••", 3).matches(Self.field("•", 1), plus: "žš"))
+		#expect(!Self.field("••", 2).matches(Self.field("•", 1), plus: "žš"))
+	}
+}

@@ -43,7 +43,7 @@ extension SimulatorAccessibility {
 	}
 
 	/// The tree in depth-first order, element by element, under the same caps as `frontmostTree`.
-	private static func collect(
+	static func collect(
 		_ element: NSAccessibilityElement,
 		depth: Int,
 		nodes: inout [SimulatorAccessibilityNode],

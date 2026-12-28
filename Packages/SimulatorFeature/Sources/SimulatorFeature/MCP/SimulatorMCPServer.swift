@@ -296,7 +296,7 @@ private struct LiveSimulatorToolActions: SimulatorToolActions {
 	}
 
 	func devices() async throws -> [SimulatorDevice] {
-		try host.devices()
+		try await host.devicesWithFolds()
 	}
 
 	var selectedDeviceId: String? {
@@ -304,7 +304,12 @@ private struct LiveSimulatorToolActions: SimulatorToolActions {
 	}
 
 	func resolveDevice(udid: String?) async throws -> SimulatorDevice {
-		try host.resolveDevice(udid: udid, repositoryPath: repositoryPath)
+		let device = try host.resolveDevice(udid: udid, repositoryPath: repositoryPath)
+		guard device.fold != nil else {
+			return device
+		}
+		// The panel shown decides the coordinates, so a device that folds is read once it has said.
+		return try await host.devicesWithFolds().first { $0.id == device.id } ?? device
 	}
 
 	var crashReports: any SimulatorCrashReportSource {
@@ -331,7 +336,7 @@ private struct LiveSimulatorToolActions: SimulatorToolActions {
 		}
 	}
 
-	func type(device: SimulatorDevice, text: String) async throws {
+	func type(device: SimulatorDevice, text: String) async throws -> SimulatorTypingOutcome {
 		try await uninterrupted {
 			try await host.type(device: device, text: text)
 		}
@@ -432,6 +437,18 @@ private struct LiveSimulatorToolActions: SimulatorToolActions {
 	func openURL(device: SimulatorDevice, _ url: String) async throws {
 		try await uninterrupted {
 			try await host.openURL(udid: device.id, url)
+		}
+	}
+
+	func setPermissions(device: SimulatorDevice, _ change: SimulatorPermissionChange) async throws {
+		try await uninterrupted {
+			try await host.setPermissions(device: device, change)
+		}
+	}
+
+	func sendPush(device: SimulatorDevice, _ notification: SimulatorPushNotification) async throws {
+		try await uninterrupted {
+			try await host.sendPush(device: device, notification)
 		}
 	}
 

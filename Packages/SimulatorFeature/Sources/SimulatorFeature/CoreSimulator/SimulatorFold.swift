@@ -10,8 +10,9 @@ public enum SimulatorFold: String, CaseIterable, Equatable, Sendable {
 	case open
 
 	/// The hinge angle that sets it, in degrees. SpringBoard moves the interface to the inner panel
-	/// when the hinge opens past the cover — a single report of 130 from 0 does it, as 180 does —
-	/// and back to the cover at 0; from open, 130 keeps the inner panel (checked live, 2026-10-08).
+	/// when the hinge opens past about 120 — a single report of 130 from 0 does it, as 180 does —
+	/// and back to the cover on the way to 0; from open, 130 keeps the inner panel (checked live,
+	/// 2026-10-08). Which it is at any other angle is `SimulatorFoldReading`'s to say.
 	/// 130 is where Xcode 27.1's DeviceHub leaves the hinge for its partial unfold; the guest's
 	/// `locationd` reports it as partly open (`propertyB` 2) rather than flat (3).
 	var hingeAngle: Double {

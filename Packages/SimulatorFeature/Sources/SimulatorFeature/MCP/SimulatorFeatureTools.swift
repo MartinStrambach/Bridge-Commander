@@ -19,7 +19,7 @@ nonisolated enum SimulatorFeatureTools {
 		return [
 			SimulatorMCPTools.tool(
 				"set_location",
-				"Simulate the device's location, as Simulator.app's Features ▸ Location does. Give exactly one of: latitude and longitude to stay at a point; waypoints to move along a route; a scenario; or clear to stop any route or scenario and drop the simulated location. Apps see the change through Core Location (they need location permission — grant it with `xcrun simctl privacy <udid> grant location <bundle id>`).",
+				"Simulate the device's location, as Simulator.app's Features ▸ Location does. Give exactly one of: latitude and longitude to stay at a point; waypoints to move along a route; a scenario; or clear to stop any route or scenario and drop the simulated location. Apps see the change through Core Location (they need location permission: set_permission).",
 				properties: [
 					"latitude": SimulatorMCPTools.number("Latitude in degrees, with longitude."),
 					"longitude": SimulatorMCPTools.number("Longitude in degrees, with latitude."),

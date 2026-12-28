@@ -12,7 +12,7 @@ protocol SimulatorToolActions: Sendable {
 	/// A one-finger drag; with `holdFor` above zero the finger first rests where it starts (a long
 	/// press before moving).
 	func swipe(device: SimulatorDevice, from: CGPoint, to: CGPoint, duration: Duration, holdFor: Duration) async throws
-	func type(device: SimulatorDevice, text: String) async throws
+	func type(device: SimulatorDevice, text: String) async throws -> SimulatorTypingOutcome
 	/// Presses the keys one after another.
 	func press(device: SimulatorDevice, keys: [SimulatorKeyStroke]) async throws
 	func press(device: SimulatorDevice, button: SimulatorHardwareButton, holdFor: Duration) async throws
@@ -45,6 +45,8 @@ protocol SimulatorToolActions: Sendable {
 	/// Terminates the app and returns the file its output was being captured to, if it was.
 	func terminateApp(device: SimulatorDevice, bundleId: String) async throws -> URL?
 	func openURL(device: SimulatorDevice, _ url: String) async throws
+	func setPermissions(device: SimulatorDevice, _ change: SimulatorPermissionChange) async throws
+	func sendPush(device: SimulatorDevice, _ notification: SimulatorPushNotification) async throws
 }
 
 /// A tool call touched a device: the pane should show it, beside the terminal the call came from.
@@ -155,7 +157,8 @@ struct SimulatorMCPHandler: Sendable {
 	screenshots to catch up. Only when it is still changing (loading, a long animation) may a \
 	later look differ. When the app crashes or vanishes, list_crashes and crash_report give the \
 	crash's reason and backtrace. set_location and simulate_memory_warning exercise location and \
-	low-memory handling; start_recording and stop_recording capture a video of the screen, to \
+	low-memory handling; set_permission grants or revokes an app's permissions so its prompts do \
+	not have to be tapped through, and send_push delivers a test push notification. start_recording and stop_recording capture a video of the screen, to \
 	show a flow or a bug to the user. set_fold opens, half-opens and closes an iPhone Duo. \
 	set_appearance switches dark mode and the text size, set_status_bar gives screenshots a clean \
 	status bar, open_url tests deep links, and erase_device resets a simulator to new.

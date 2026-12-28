@@ -52,6 +52,40 @@ struct ProcessRunnerTests {
 		#expect(result.trimmedError == "err")
 	}
 
+	/// More than a pipe holds (64 KB), so the write waits for the process to read, and the process
+	/// for the write end to close.
+	@Test
+	func standardInputReachesTheProcess() async {
+		let input = Data(String(repeating: "žluťoučký ", count: 20000).utf8)
+		let result = await ProcessRunner.run(
+			executableURL: URL(filePath: "/bin/cat"),
+			arguments: [],
+			standardInput: input
+		)
+
+		#expect(result.success)
+		#expect(result.output == input)
+	}
+
+	@Test
+	func standardInputAProcessDoesNotReadIsDropped() async {
+		let before = openDescriptorCount()
+		for _ in 0..<10 {
+			let result = await ProcessRunner.run(
+				executableURL: URL(filePath: "/usr/bin/true"),
+				arguments: [],
+				standardInput: Data(count: 200_000)
+			)
+			#expect(result.success)
+		}
+
+		let deadline = ContinuousClock.now + .seconds(2)
+		while openDescriptorCount() > before, ContinuousClock.now < deadline {
+			try? await Task.sleep(for: .milliseconds(10))
+		}
+		#expect(openDescriptorCount() <= before)
+	}
+
 	/// The result waits for the pipes' end of file, not just the exit: a child still holding the
 	/// pipe writes after the process is gone.
 	@Test

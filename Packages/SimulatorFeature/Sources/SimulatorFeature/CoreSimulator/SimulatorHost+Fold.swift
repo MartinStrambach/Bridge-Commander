@@ -5,9 +5,11 @@ import os
 /// panels it shows.
 ///
 /// CoreSimulator does not say whether such a device is open: both panels stay powered and lit
-/// either way, and the one not in use just shows black. So the state is the one last set from
-/// here during the device's current boot (a fresh boot starts closed), recorded per boot so a
-/// restart of the app keeps it. A fold made elsewhere — in Xcode's DeviceHub — is not seen.
+/// either way, and the one not in use just shows black. The guest does, so its hinge is followed
+/// (`SimulatorFoldMonitor`), which also sees a fold made elsewhere, as in Xcode's DeviceHub. Until
+/// it has answered, or on a runtime that does not, the state is the one last set from here during
+/// the device's current boot (a fresh boot starts closed), recorded per boot so a restart of the
+/// app keeps it.
 extension SimulatorHost {
 	/// Each open device's UDID, mapped to the `lastBootedAt` of the boot it was opened in (as
 	/// `timeIntervalSinceReferenceDate`, under `boot`) and how far it is open (`fold`, a
@@ -28,17 +30,43 @@ extension SimulatorHost {
 		return SimulatorFoldDisplays(capabilities: capabilities)
 	}
 
-	/// How far `device` is open now, refreshing what touches and the screen lookup go by.
-	static func fold(of device: AnyObject, udid: String, displays: SimulatorFoldDisplays, isBooted: Bool) -> SimulatorFold {
+	/// How far `device` is open now and its hinge's angle, if the guest says, refreshing what
+	/// touches and the screen lookup go by.
+	static func fold(
+		of device: AnyObject,
+		udid: String,
+		displays: SimulatorFoldDisplays,
+		isBooted: Bool
+	) -> (fold: SimulatorFold, hingeAngle: Double?) {
 		let boot = bootKey(of: device)
+		let reading = isBooted ? SimulatorFoldMonitor.shared.reading(udid: udid, boot: boot, device: device) : nil
+		if !isBooted {
+			SimulatorFoldMonitor.shared.stop(udid: udid)
+		}
 		return openPanels.withLock { panels in
 			let record = UserDefaults.standard.dictionary(forKey: openDevicesKey)?[udid] as? [String: Any]
-			let fold = isBooted && record?["boot"] as? Double == boot
+			let recorded = isBooted && record?["boot"] as? Double == boot
 				? (record?["fold"] as? String).flatMap(SimulatorFold.init(rawValue:)) ?? .closed
 				: .closed
+			let fold = reading?.fold ?? recorded
 			panels[udid] = fold.showsInnerPanel ? displays.inner : nil
-			return fold
+			return (fold, reading?.hingeAngle)
 		}
+	}
+
+	/// The devices, once those that fold have said how far they are open: the guest's first answer
+	/// takes a moment after the app starts or a device boots.
+	public func devicesWithFolds() async throws -> [SimulatorDevice] {
+		let all = try devices()
+		let pending = all.filter { $0.isBooted && $0.fold != nil && $0.hingeAngle == nil }
+		guard !pending.isEmpty else {
+			return all
+		}
+		var hasAnswer = false
+		for device in pending where try await SimulatorFoldMonitor.shared.waitForReading(udid: device.id, timeout: .seconds(1)) {
+			hasAnswer = true
+		}
+		return hasAnswer ? try devices() : all
 	}
 
 	private static func record(_ fold: SimulatorFold, udid: String, device: AnyObject, displays: SimulatorFoldDisplays) {
@@ -70,6 +98,10 @@ extension SimulatorHost {
 		}
 		try await sendDeviceState(SimulatorDeviceStateReport.hinge(angle: fold.hingeAngle), udid: device.id)
 		Self.record(fold, udid: device.id, device: simDevice, displays: displays)
+		// The guest swings the hinge there over about a second, and moves the interface on the way.
+		try await SimulatorFoldMonitor.shared.waitForReading(udid: device.id, timeout: .seconds(4)) { reading in
+			reading.showsInnerPanel == fold.showsInnerPanel && reading.hingeAngle.map { abs($0 - fold.hingeAngle) < 1 } == true
+		}
 
 		guard let folded = try devices().first(where: { $0.id == device.id }) else {
 			throw SimulatorError.deviceNotFound(device.id)

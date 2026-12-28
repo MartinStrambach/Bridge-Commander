@@ -50,7 +50,7 @@ public struct SimulatorClient: Sendable {
 
 extension SimulatorClient: DependencyKey {
 	public static let liveValue = SimulatorClient(
-		devices: { try SimulatorHost.shared.devices() },
+		devices: { try await SimulatorHost.shared.devicesWithFolds() },
 		selectedDeviceId: { SimulatorHost.shared.selectedDeviceId(repositoryPath: $0) },
 		selectDevice: { SimulatorHost.shared.select(deviceId: $0, repositoryPath: $1) },
 		boot: { try await SimulatorHost.shared.boot(udid: $0) },

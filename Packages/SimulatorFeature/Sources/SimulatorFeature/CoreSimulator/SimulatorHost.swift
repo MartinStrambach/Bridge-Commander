@@ -30,9 +30,23 @@ public final class SimulatorHost: @unchecked Sendable {
 		var vendorDefinedConnections: [String: SimulatorHIDConnection] = [:]
 		/// The last report sent to each device, which the next one waits for.
 		var deviceStateSends: [String: Task<Void, Error>] = [:]
+		/// The keyboard layouts of each runtime typed on, by its root folder.
+		var layoutTables: [String: SimulatorLayoutTable] = [:]
 	}
 
 	private let state = OSAllocatedUnfairLock<State>(uncheckedState: State())
+
+	func layoutTable(runtimeRoot: String) -> SimulatorLayoutTable {
+		state.withLock { state in
+			if let known = state.layoutTables[runtimeRoot] {
+				return known
+			}
+			let table = SimulatorLayoutTable(runtimeRoot: URL(filePath: runtimeRoot, directoryHint: .isDirectory))
+			state.layoutTables[runtimeRoot] = table
+			return table
+		}
+	}
+
 	private let ciContext = CIContext(options: [.cacheIntermediates: false])
 
 	private init() {}
@@ -160,11 +174,13 @@ public final class SimulatorHost: @unchecked Sendable {
 
 		let state = SimulatorDevice.State(rawValue: ObjCRuntime.unsignedInteger(device, "state"))
 		var fold: SimulatorFold?
+		var hingeAngle: Double?
 		var panel: SimulatorFoldDisplays.Panel?
 		if let displays = foldDisplays(of: device) {
 			let current = Self.fold(of: device, udid: udid.uuidString, displays: displays, isBooted: state == .booted)
-			fold = current
-			panel = current.showsInnerPanel ? displays.inner : nil
+			fold = current.fold
+			hingeAngle = current.hingeAngle?.rounded()
+			panel = current.fold.showsInnerPanel ? displays.inner : nil
 		}
 		return SimulatorDevice(
 			id: udid.uuidString,
@@ -177,6 +193,7 @@ public final class SimulatorHost: @unchecked Sendable {
 				? (try? screen(of: device, pixelSize: panel?.pixelSize)).map(screenRotation(of:)) ?? .upright
 				: .upright,
 			fold: fold,
+			hingeAngle: hingeAngle,
 			screenID: panel?.screenID,
 			portraitRotation: panel?.portraitRotation ?? .upright
 		)
@@ -556,18 +573,9 @@ public final class SimulatorHost: @unchecked Sendable {
 		try await drain()
 	}
 
-	public func type(device: SimulatorDevice, text: String) async throws {
-		let strokes = try SimulatorKeyboardMap.keyStrokes(for: text).get()
-		let connection = try await hidConnection(udid: device.id)
-		for stroke in strokes {
-			try await press(stroke, on: connection)
-		}
-		try await drain()
-	}
-
 	/// Presses `keys` one after another, each released before the next, and drains once at the end.
-	public func press(device: SimulatorDevice, keys: [SimulatorKeyStroke]) async throws {
-		let connection = try await hidConnection(udid: device.id)
+	func pressKeys(_ keys: [SimulatorKeyStroke], udid: String) async throws {
+		let connection = try await hidConnection(udid: udid)
 		for key in keys {
 			try await press(key, on: connection)
 		}

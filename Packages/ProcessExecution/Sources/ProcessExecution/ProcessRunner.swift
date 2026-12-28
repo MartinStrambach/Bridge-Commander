@@ -42,12 +42,14 @@ public nonisolated enum ProcessRunner {
 	///   - arguments: Command line arguments
 	///   - currentDirectory: Working directory (optional)
 	///   - environment: Environment variables (optional)
+	///   - standardInput: What the process reads on its standard input (optional; the app's own otherwise)
 	/// - Returns: ProcessResult containing exit code and captured streams
 	public static func run(
 		executableURL: URL,
 		arguments: [String],
 		currentDirectory: URL? = nil,
-		environment: [String: String]? = nil
+		environment: [String: String]? = nil,
+		standardInput: Data? = nil
 	) async -> ProcessResult {
 		let process = Process()
 		process.executableURL = executableURL
@@ -65,6 +67,10 @@ public nonisolated enum ProcessRunner {
 		let errorPipe = Pipe()
 		process.standardOutput = outputPipe
 		process.standardError = errorPipe
+		let inputPipe = standardInput.map { _ in Pipe() }
+		if let inputPipe {
+			process.standardInput = inputPipe
+		}
 
 		let outputCollector = PipeDataCollector()
 		let errorCollector = PipeDataCollector()
@@ -118,6 +124,9 @@ public nonisolated enum ProcessRunner {
 
 				do {
 					try process.run()
+					if let inputPipe, let standardInput {
+						write(standardInput, to: inputPipe.fileHandleForWriting)
+					}
 				}
 				catch {
 					// A launch that fails (e.g. the working directory of a just-deleted worktree is gone)
@@ -126,7 +135,7 @@ public nonisolated enum ProcessRunner {
 					// launchd's limit of 256; from then on `Pipe()` silently hands out fd 0 and every
 					// launch fails with "Bad file descriptor".
 					process.terminationHandler = nil
-					for pipe in [outputPipe, errorPipe] {
+					for pipe in [outputPipe, errorPipe, inputPipe].compactMap(\.self) {
 						pipe.fileHandleForReading.readabilityHandler = nil
 						try? pipe.fileHandleForReading.close()
 						try? pipe.fileHandleForWriting.close()
@@ -148,6 +157,17 @@ public nonisolated enum ProcessRunner {
 			}
 
 			process.terminate()
+		}
+	}
+
+	/// Writes `data` and closes the pipe, which is what tells the process it has read everything.
+	/// Off the caller's thread, since a pipe holds 64 KB and the rest waits for the process to read.
+	/// A process that exits without reading must not take the app with it by `SIGPIPE`.
+	private static func write(_ data: Data, to handle: FileHandle) {
+		_ = fcntl(handle.fileDescriptor, F_SETNOSIGPIPE, 1)
+		DispatchQueue.global().async {
+			try? handle.write(contentsOf: data)
+			try? handle.close()
 		}
 	}
 

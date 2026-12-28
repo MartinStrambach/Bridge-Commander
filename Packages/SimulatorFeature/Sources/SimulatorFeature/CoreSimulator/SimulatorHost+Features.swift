@@ -40,4 +40,31 @@ extension SimulatorHost {
 		}
 		try await simctl(["openurl", udid, url])
 	}
+
+	/// `simctl privacy`, which says nothing of an app that is not there, so that is checked first.
+	public func setPermissions(device: SimulatorDevice, _ change: SimulatorPermissionChange) async throws {
+		_ = try await appContainer(bundleId: change.bundleId, udid: device.id, deviceName: device.name)
+		for arguments in change.simctlCommands(udid: device.id) {
+			try await simctl(arguments)
+		}
+	}
+
+	/// `simctl push`, with the payload in a file only for as long as simctl reads it.
+	public func sendPush(device: SimulatorDevice, _ notification: SimulatorPushNotification) async throws {
+		_ = try await appContainer(bundleId: notification.bundleId, udid: device.id, deviceName: device.name)
+		let file = FileManager.default.temporaryDirectory.appending(path: "bridge-commander-push-\(UUID().uuidString).json")
+		try notification.payloadData().write(to: file, options: .atomic)
+		defer { try? FileManager.default.removeItem(at: file) }
+		try await simctl(["push", device.id, notification.bundleId, file.path(percentEncoded: false)])
+	}
+
+	/// The path of an installed app's bundle.
+	func appContainer(bundleId: String, udid: String, deviceName: String) async throws -> String {
+		do {
+			return try await simctl(["get_app_container", udid, bundleId, "app"]).trimmingCharacters(in: .whitespacesAndNewlines)
+		}
+		catch {
+			throw SimulatorError.appNotInstalled(bundleId: bundleId, device: deviceName)
+		}
+	}
 }

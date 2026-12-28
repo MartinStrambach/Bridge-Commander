@@ -18,6 +18,10 @@ struct SimulatorMCPHandlerTests {
 	final class FakeActions: SimulatorToolActions, @unchecked Sendable {
 		let calls = OSAllocatedUnfairLock<[String]>(initialState: [])
 		var devicesResult: [SimulatorDevice] = [phone]
+		var typingOutcome = SimulatorTypingOutcome()
+		/// The state a fold ends in, whatever was asked.
+		var foldOverride: SimulatorFold?
+		var hingeAngle: Double?
 
 		/// A slider whose row is wider than its track, as Settings' Dynamic Type slider is: the thumb
 		/// runs from x 70 to 332 of a row from 20 to 382, and follows a drag only when the finger
@@ -63,7 +67,10 @@ struct SimulatorMCPHandlerTests {
 				slider.set(slider.value + (to.x - from.x) / Slider.trackWidth)
 			}
 		}
-		func type(device: SimulatorDevice, text: String) async throws { record("type \(text)") }
+		func type(device: SimulatorDevice, text: String) async throws -> SimulatorTypingOutcome {
+			record("type \(text)")
+			return typingOutcome
+		}
 		func press(device: SimulatorDevice, keys: [SimulatorKeyStroke]) async throws {
 			record("keys \(keys.map { String($0.usage) }.joined(separator: ","))")
 		}
@@ -153,6 +160,7 @@ struct SimulatorMCPHandlerTests {
 		/// iPhone Duo's.
 		func setFold(device: SimulatorDevice, to fold: SimulatorFold) async throws -> SimulatorDevice {
 			record("fold \(fold.rawValue)")
+			let fold = foldOverride ?? fold
 			return fold.showsInnerPanel
 				? SimulatorDevice(
 					id: device.id,
@@ -163,6 +171,7 @@ struct SimulatorMCPHandlerTests {
 					screenScale: 3,
 					rotation: .clockwise,
 					fold: fold,
+					hingeAngle: hingeAngle,
 					screenID: 3,
 					portraitRotation: .clockwise
 				)
@@ -210,6 +219,12 @@ struct SimulatorMCPHandlerTests {
 		}
 		func openURL(device: SimulatorDevice, _ url: String) async throws {
 			record("open \(url)")
+		}
+		func setPermissions(device: SimulatorDevice, _ change: SimulatorPermissionChange) async throws {
+			record("\(change.action.rawValue) \(change.services.map(\.rawValue)) \(change.bundleId)")
+		}
+		func sendPush(device: SimulatorDevice, _ notification: SimulatorPushNotification) async throws {
+			record("push \(notification.bundleId) \(String(decoding: try notification.payloadData(), as: UTF8.self))")
 		}
 
 		private func record(_ call: String) {
@@ -284,6 +299,7 @@ struct SimulatorMCPHandlerTests {
 			"type_text", "press_key", "press_button", "press_element", "set_value", "scroll_to_element", "list_crashes", "crash_report", "rotate",
 			"set_fold", "wait_for_element", "set_slider", "gesture", "batch", "set_location", "simulate_memory_warning", "start_recording",
 			"stop_recording", "set_appearance", "set_status_bar", "erase_device", "launch_app", "stop_app", "open_url",
+			"set_permission", "send_push",
 		])
 		#expect(try decode(response)["id"] == "x")
 	}
@@ -607,6 +623,17 @@ struct SimulatorMCPHandlerTests {
 		let partlyListed = try await callForLastText(actions, "list_devices", [:])
 		#expect(partlyListed.text == "iPhone Duo (iOS 27.1) AAAA — Booted, 951×669 pt landscape, partially unfolded [shown]")
 
+		actions.hingeAngle = 97
+		actions.devicesResult = [try await actions.setFold(device: duo, to: .partiallyOpen)]
+		#expect(try await callForLastText(actions, "list_devices", [:]).text?.contains("partially unfolded (hinge at 97°) [shown]") == true)
+
+		actions.foldOverride = .partiallyOpen
+		let moved = try await callForLastText(actions, "set_fold", ["state": "closed"])
+		#expect(moved.isError == true)
+		#expect(moved.text?.hasPrefix("Asked iPhone Duo to be folded, but it is partially unfolded, its hinge at 97°.") == true)
+		actions.foldOverride = nil
+		actions.hingeAngle = nil
+
 		let unknown = try await callForLastText(actions, "set_fold", ["state": "ajar"])
 		#expect(unknown.isError == true)
 		#expect(unknown.text == "Unknown state \"ajar\"; use open, partially_open or closed.")
@@ -629,6 +656,22 @@ struct SimulatorMCPHandlerTests {
 		let shot = try await callForLastText(actions, "screenshot", [:])
 		#expect(shot.text == "iPhone, 874×402 points (landscape).")
 	}
+
+	@Test
+	func typeTextSaysWhatWasPastedAndWhatTheFieldMadeOfIt() async throws {
+		let actions = FakeActions()
+		let arguments: JSONValue = ["text": "žš", "wait_for_settle": false]
+		#expect(try await callText(actions, "type_text", arguments).text == "Typed 2 characters.")
+
+		actions.typingOutcome = SimulatorTypingOutcome(pasted: true)
+		#expect(try await callText(actions, "type_text", arguments).text == "Typed 2 characters, pasting what the app's keyboard has no keys for.")
+
+		actions.typingOutcome.unexpectedValues = ["a žš"]
+		let changed = try await callText(actions, "type_text", arguments)
+		#expect(!changed.isError)
+		#expect(changed.text?.hasSuffix("now reads \"a žš\".") == true)
+	}
+
 	@Test
 	func pressKeyTakesASequenceAndChecksItWhole() async throws {
 		let actions = FakeActions()
@@ -784,6 +827,46 @@ struct SimulatorMCPHandlerTests {
 		])
 		#expect(try await callText(actions, "launch_app", [:]).isError)
 		#expect(try await callText(actions, "launch_app", ["bundle_id": "com.example.App", "arguments": "-flag"]).isError)
+	}
+
+	@Test
+	func setPermissionNamesTheServicesAndSaysWhenTheAppEnds() async throws {
+		let actions = FakeActions()
+		let granted = try await callText(actions, "set_permission", [
+			"bundle_id": "com.example.App", "action": "grant", "services": ["camera", "photos"],
+		])
+		#expect(granted.text == "Granted camera, photos for com.example.App on iPhone. If it was running, iOS has ended it: launch it again.")
+		let location = try await callText(actions, "set_permission", [
+			"bundle_id": "com.example.App", "action": "revoke", "services": "location",
+		])
+		#expect(location.text == "Revoked location for com.example.App on iPhone.")
+		let all = try await callText(actions, "set_permission", [
+			"bundle_id": "com.example.App", "action": "reset", "services": ["all"],
+		])
+		#expect(all.text?.hasPrefix("Reset all permissions for com.example.App on iPhone.") == true)
+		#expect(actions.calls.withLock { $0 } == [
+			"grant [\"camera\", \"photos\"] com.example.App", "revoke [\"location\"] com.example.App", "reset [] com.example.App",
+		])
+
+		for arguments: JSONValue in [
+			["bundle_id": "com.example.App", "action": "allow", "services": ["camera"]],
+			["bundle_id": "com.example.App", "action": "grant", "services": ["notifications"]],
+			["bundle_id": "com.example.App", "action": "grant", "services": []],
+			["action": "grant", "services": ["camera"]],
+		] {
+			#expect(try await callText(actions, "set_permission", arguments).isError)
+		}
+	}
+
+	@Test
+	func sendPushBuildsThePayload() async throws {
+		let actions = FakeActions()
+		let sent = try await callText(actions, "send_push", ["bundle_id": "com.example.App", "title": "Hi", "body": "There", "badge": 3])
+		#expect(!sent.isError)
+		#expect(actions.calls.withLock { $0 } == [
+			#"push com.example.App {"aps":{"alert":{"body":"There","title":"Hi"},"badge":3}}"#,
+		])
+		#expect(try await callText(actions, "send_push", ["bundle_id": "com.example.App"]).isError)
 	}
 
 	@Test

@@ -32,13 +32,14 @@ extension SimulatorHost {
 
 	/// Runs `xcrun simctl` with `arguments` and returns what it printed; a failure throws what it
 	/// printed to stderr. `extraEnvironment` goes on top of the usual environment (`SIMCTL_CHILD_`
-	/// variables for an app being launched).
+	/// variables for an app being launched), and `input` is what simctl reads on its standard input.
 	@discardableResult
-	func simctl(_ arguments: [String], extraEnvironment: [String: String] = [:]) async throws -> String {
+	func simctl(_ arguments: [String], extraEnvironment: [String: String] = [:], input: Data? = nil) async throws -> String {
 		let result = await ProcessRunner.run(
 			executableURL: URL(fileURLWithPath: "/usr/bin/xcrun"),
 			arguments: ["simctl"] + arguments,
-			environment: EnvironmentHelper.setupEnvironment().merging(extraEnvironment) { $1 }
+			environment: EnvironmentHelper.setupEnvironment().merging(extraEnvironment) { $1 },
+			standardInput: input
 		)
 		guard result.success else {
 			let message = result.errorString.trimmingCharacters(in: .whitespacesAndNewlines)
