@@ -29,10 +29,10 @@ public struct RepositoriesView: View {
 /// long as the window is open.
 @MainActor
 public struct RepositoriesWindow {
-	/// Every pane's shell is told where the simulator MCP server listens and which session it is,
-	/// so a `claude` started in it reaches the pane beside it (`ClaudeCodeRegistration`) and acts on
-	/// its repository's device. It is also given the settings an automatic fix's Claude starts with
-	/// (`ClaudeWakeUpClient`).
+	/// Every pane's shell is told where the simulator MCP server listens and given a token of its
+	/// own, so a `claude` started in it is let in, reaches the pane beside it
+	/// (`ClaudeCodeRegistration`) and acts on its repository's device. It is also given the settings
+	/// an automatic fix's Claude starts with (`ClaudeWakeUpClient`).
 	let terminalViewStore: TerminalViewStore
 	let store: StoreOf<RepositoryListReducer>
 

@@ -45,7 +45,7 @@ extension SimulatorMCPHandler {
 		request.header(protocolVersionHeader).map(modernProtocolVersions.contains) ?? false
 	}
 
-	func modernResponse(method: String, params: JSONValue?, id: JSONValue, request: HTTPRequest, sessionId: UUID?) async -> HTTPResponse {
+	func modernResponse(method: String, params: JSONValue?, id: JSONValue, request: HTTPRequest, caller: SimulatorMCPCaller) async -> HTTPResponse {
 		if let error = Self.validationError(method: method, params: params, id: id, request: request) {
 			return .json(Self.encode(error), status: 400)
 		}
@@ -65,7 +65,7 @@ extension SimulatorMCPHandler {
 			guard SimulatorMCPTools.definitions.contains(where: { $0["name"] == .string(name) }) else {
 				return .json(Self.encode(Self.error(id: id, code: ErrorCode.invalidParams, message: "Unknown tool: \(name)")))
 			}
-			guard case let .object(result) = await callTool(params: params, sessionId: sessionId) else {
+			guard case let .object(result) = await callTool(params: params, caller: caller) else {
 				return Self.modernResult(id: id, [:])
 			}
 			return Self.modernResult(id: id, result)

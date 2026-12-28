@@ -51,9 +51,15 @@ protocol SimulatorToolActions: Sendable {
 
 /// A tool call touched a device: the pane should show it, beside the terminal the call came from.
 public struct SimulatorActivity: Equatable, Sendable {
-	/// The terminal session whose Claude made the call, when it ran in one of the app's panes.
-	public let terminalSessionId: UUID?
+	/// The terminal session whose Claude made the call.
+	public let terminalSessionId: UUID
 	public let deviceId: String
+}
+
+/// The terminal a call comes from, known by the token its shell was started with.
+struct SimulatorMCPCaller: Equatable, Sendable {
+	let sessionId: UUID
+	let repositoryPath: String
 }
 
 /// The MCP endpoint: JSON-RPC over HTTP POST ("Streamable HTTP" without the optional SSE stream —
@@ -67,20 +73,24 @@ struct SimulatorMCPHandler: Sendable {
 	/// The versions with a handshake, newest first. An `initialize` asking for one of these gets it
 	/// back; anything else gets the first.
 	static let legacyProtocolVersions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
-	/// The header the registration fills from `BC_TERMINAL_SESSION_ID`.
+	/// The header the registration fills from `BC_TERMINAL_SESSION_ID`: the terminal's token.
 	static let sessionHeader = "x-bridge-commander-session"
 	static let serverInfo: JSONValue = ["name": .string(serverName), "title": "Bridge Commander Simulator", "version": "1.0"]
 	static let capabilities: JSONValue = ["tools": ["listChanged": false]]
 
-	/// The actions for a call from a terminal session (`nil` from outside the app), whose default
-	/// device is that session's repository's.
-	let actions: @Sendable (_ sessionId: UUID?) -> any SimulatorToolActions
+	/// The terminal a token was given to, `nil` for one the app did not hand out.
+	let caller: @Sendable (_ token: String) -> SimulatorMCPCaller?
+	/// The actions for a call from a terminal, whose default device is its repository's.
+	let actions: @Sendable (_ caller: SimulatorMCPCaller) -> any SimulatorToolActions
 	let onActivity: @Sendable (SimulatorActivity) -> Void
 
 	func response(to request: HTTPRequest) async -> HTTPResponse {
 		let path = request.path.split(separator: "?", maxSplits: 1).first.map(String.init) ?? request.path
 		guard path == Self.path else {
 			return .text(404, "Not found")
+		}
+		guard let caller = request.header(Self.sessionHeader).flatMap(caller) else {
+			return Self.unknownCaller
 		}
 		guard request.method == "POST" else {
 			// No server-initiated stream (GET) and no session to end (DELETE).
@@ -95,17 +105,24 @@ struct SimulatorMCPHandler: Sendable {
 			return HTTPResponse(status: 202)
 		}
 
-		let sessionId = request.header(Self.sessionHeader).flatMap { UUID(uuidString: $0) }
 		let method = message["method"]?.stringValue ?? ""
 		let params = message["params"]
 		if Self.isModern(method: method, params: params, request: request) {
-			return await modernResponse(method: method, params: params, id: id, request: request, sessionId: sessionId)
+			return await modernResponse(method: method, params: params, id: id, request: request, caller: caller)
 		}
-		let reply = await handle(method: method, params: params, id: id, sessionId: sessionId)
+		let reply = await handle(method: method, params: params, id: id, caller: caller)
 		return .json(Self.encode(reply))
 	}
 
-	private func handle(method: String, params: JSONValue?, id: JSONValue, sessionId: UUID?) async -> JSONValue {
+	/// The answer to a request without a terminal's token. A 400, because Claude Code (2.1.358) takes
+	/// a 401 or a 403 for a server to sign in to: it lists it as needing authentication, or tries to
+	/// register with it. This way it says the server failed, and carries on without it.
+	private static let unknownCaller = HTTPResponse.json(
+		encode(error(id: .null, code: -32000, message: "Only terminals inside Bridge Commander can use this server")),
+		status: 400
+	)
+
+	private func handle(method: String, params: JSONValue?, id: JSONValue, caller: SimulatorMCPCaller) async -> JSONValue {
 		switch method {
 		case "initialize":
 			let requested = params?["protocolVersion"]?.stringValue
@@ -122,17 +139,17 @@ struct SimulatorMCPHandler: Sendable {
 		case "tools/list":
 			return Self.result(id: id, ["tools": .array(SimulatorMCPTools.definitions)])
 		case "tools/call":
-			return await Self.result(id: id, callTool(params: params, sessionId: sessionId))
+			return await Self.result(id: id, callTool(params: params, caller: caller))
 		default:
 			return Self.error(id: id, code: -32601, message: "Method not found: \(method)")
 		}
 	}
 
-	func callTool(params: JSONValue?, sessionId: UUID?) async -> JSONValue {
+	func callTool(params: JSONValue?, caller: SimulatorMCPCaller) async -> JSONValue {
 		let name = params?["name"]?.stringValue ?? ""
 		let arguments = params?["arguments"] ?? [:]
-		return await SimulatorMCPTools.call(name: name, arguments: arguments, actions: actions(sessionId)) { deviceId in
-			onActivity(SimulatorActivity(terminalSessionId: sessionId, deviceId: deviceId))
+		return await SimulatorMCPTools.call(name: name, arguments: arguments, actions: actions(caller)) { deviceId in
+			onActivity(SimulatorActivity(terminalSessionId: caller.sessionId, deviceId: deviceId))
 		}
 	}
 

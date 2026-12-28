@@ -7,21 +7,22 @@ import ProcessExecution
 /// The entry is static, and works in every pane because Claude Code expands environment variables
 /// in an MCP server's `url` and `headers` when it loads them:
 ///
-/// - `url` is `${BC_SIMULATOR_MCP_URL:-<release URL>}`. Panes get the running app's own URL (the
-///   debug build's port differs); a `claude` started elsewhere falls back to the release app's.
-/// - The session header carries `${BC_TERMINAL_SESSION_ID}`, so the server knows which tab a call
-///   came from and opens the pane beside it.
+/// - `url` is `${BC_SIMULATOR_MCP_URL:-<an address nothing listens on>}`. Panes get the running
+///   app's own URL (the debug build's port differs).
+/// - The session header carries `${BC_TERMINAL_SESSION_ID}`, the pane's token, without which the
+///   server refuses the call. It also tells the server which tab a call came from, so that it opens
+///   the pane beside it.
 ///
-/// A `claude` started outside the app while it is not running lists the server as failed to
-/// connect, and carries on without it.
+/// A `claude` started outside the app has neither: it lists the server as failed to connect, and
+/// carries on without it. Registrations made before the token (2026-12-29) fall back to the release
+/// app's address instead, where the server refuses them.
 public nonisolated enum ClaudeCodeRegistration {
 	public static let serverName = SimulatorMCPHandler.serverName
 
 	static var configuration: String {
-		let fallback = "http://127.0.0.1:\(SimulatorMCPServer.releasePort)\(SimulatorMCPHandler.path)"
 		let json: JSONValue = [
 			"type": "http",
-			"url": .string("${\(SimulatorMCPServer.urlEnvironmentVariable):-\(fallback)}"),
+			"url": .string("${\(SimulatorMCPServer.urlEnvironmentVariable):-\(SimulatorMCPServer.unavailableURL)}"),
 			"headers": [
 				"X-Bridge-Commander-Session": .string("${\(SimulatorMCPServer.sessionEnvironmentVariable):-none}"),
 			],

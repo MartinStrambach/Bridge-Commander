@@ -232,7 +232,14 @@ struct SimulatorMCPHandlerTests {
 		}
 	}
 
-	private func post(_ body: JSONValue, headers: [String: String] = [:]) throws -> HTTPRequest {
+	/// The one terminal the handlers under test know, and the token it was given.
+	static let token = "a-terminal's-token"
+	static let caller = SimulatorMCPCaller(sessionId: UUID(), repositoryPath: "/repos/app")
+
+	private func post(
+		_ body: JSONValue,
+		headers: [String: String] = [SimulatorMCPHandler.sessionHeader: Self.token]
+	) throws -> HTTPRequest {
 		HTTPRequest(method: "POST", path: "/mcp", headers: headers, body: try JSONEncoder().encode(body))
 	}
 
@@ -244,9 +251,11 @@ struct SimulatorMCPHandlerTests {
 		_ actions: FakeActions,
 		activity: OSAllocatedUnfairLock<[SimulatorActivity]> = .init(initialState: [])
 	) -> SimulatorMCPHandler {
-		SimulatorMCPHandler(actions: { _ in actions }) { reported in
-			activity.withLock { $0.append(reported) }
-		}
+		SimulatorMCPHandler(
+			caller: { $0 == Self.token ? Self.caller : nil },
+			actions: { _ in actions },
+			onActivity: { reported in activity.withLock { $0.append(reported) } }
+		)
 	}
 
 	@Test
@@ -280,7 +289,7 @@ struct SimulatorMCPHandlerTests {
 
 	@Test
 	func onlyPostToTheEndpointIsServed() async {
-		let get = HTTPRequest(method: "GET", path: "/mcp", headers: [:], body: Data())
+		let get = HTTPRequest(method: "GET", path: "/mcp", headers: [SimulatorMCPHandler.sessionHeader: Self.token], body: Data())
 		#expect(await handler(FakeActions()).response(to: get).status == 405)
 		let elsewhere = HTTPRequest(method: "POST", path: "/other", headers: [:], body: Data())
 		#expect(await handler(FakeActions()).response(to: elsewhere).status == 404)
@@ -308,42 +317,63 @@ struct SimulatorMCPHandlerTests {
 	func tapActsOnTheDeviceAndReportsTheCallingSession() async throws {
 		let actions = FakeActions()
 		let activity = OSAllocatedUnfairLock<[SimulatorActivity]>(initialState: [])
-		let session = UUID()
 		let response = await handler(actions, activity: activity).response(to: try post(
 			[
 				"jsonrpc": "2.0", "id": 2, "method": "tools/call",
 				"params": ["name": "tap", "arguments": ["x": 100, "y": "200.5"]],
-			],
-			headers: ["x-bridge-commander-session": session.uuidString]
+			]
 		))
 
 		let result = try decode(response)["result"]
 		#expect(result?["isError"] == false)
 		#expect(result?["content"] == [["type": "text", "text": "Tapped (100, 200.5). Screen settled after 640 ms."]])
 		#expect(actions.calls.withLock { $0 } == ["fingerprint", "tap 100.0 200.5 0.06 seconds", "settle from baseline"])
-		#expect(activity.withLock { $0 } == [SimulatorActivity(terminalSessionId: session, deviceId: "AAAA")])
+		#expect(activity.withLock { $0 } == [SimulatorActivity(terminalSessionId: Self.caller.sessionId, deviceId: "AAAA")])
 	}
 
 	@Test
-	func actionsAreTakenForTheCallingSession() async throws {
+	func actionsAreTakenForTheCallingTerminal() async throws {
 		let actions = FakeActions()
-		let sessions = OSAllocatedUnfairLock<[UUID?]>(initialState: [])
+		let callers = OSAllocatedUnfairLock<[SimulatorMCPCaller]>(initialState: [])
 		let handler = SimulatorMCPHandler(
-			actions: { sessionId in
-				sessions.withLock { $0.append(sessionId) }
+			caller: { $0 == Self.token ? Self.caller : nil },
+			actions: { caller in
+				callers.withLock { $0.append(caller) }
 				return actions
 			},
 			onActivity: { _ in }
 		)
-		let session = UUID()
-		let call: JSONValue = [
+		_ = await handler.response(to: try post([
 			"jsonrpc": "2.0", "id": 3, "method": "tools/call",
 			"params": ["name": "list_devices", "arguments": [:]],
-		]
-		_ = await handler.response(to: try post(call, headers: ["x-bridge-commander-session": session.uuidString]))
-		_ = await handler.response(to: try post(call))
+		]))
 
-		#expect(sessions.withLock { $0 } == [session, nil])
+		#expect(callers.withLock { $0 } == [Self.caller])
+	}
+
+	/// No header, what the registration sends outside the app's terminals, a token of another
+	/// launch, and a session's id, which is not a secret.
+	@Test(arguments: [nil, "", "none", "another-token", caller.sessionId.uuidString])
+	func onlyATerminalsTokenGetsThrough(token: String?) async throws {
+		let actions = FakeActions()
+		let activity = OSAllocatedUnfairLock<[SimulatorActivity]>(initialState: [])
+		var headers: [String: String] = [:]
+		headers[SimulatorMCPHandler.sessionHeader] = token
+		for method in ["initialize", "tools/list", "tools/call", "notifications/initialized"] {
+			let response = await handler(actions, activity: activity).response(to: try post(
+				[
+					"jsonrpc": "2.0", "id": 1, "method": .string(method),
+					"params": ["name": "tap", "arguments": ["x": 1, "y": 1]],
+				],
+				headers: headers
+			))
+			// Not a 401 or 403, which Claude Code takes for a server to sign in to.
+			#expect(response.status == 400)
+			#expect(try decode(response)["error"]?["code"] == -32000)
+			#expect(try decode(response)["result"] == nil)
+		}
+		#expect(actions.calls.withLock { $0 }.isEmpty)
+		#expect(activity.withLock { $0 }.isEmpty)
 	}
 
 	@Test

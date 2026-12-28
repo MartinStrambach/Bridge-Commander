@@ -22,7 +22,11 @@ struct SimulatorMCPModernTests {
 		meta: [String: JSONValue] = Self.meta,
 		headers: [String: String] = [:]
 	) throws -> HTTPRequest {
-		var allHeaders = ["mcp-protocol-version": Self.version, "mcp-method": method]
+		var allHeaders = [
+			"mcp-protocol-version": Self.version,
+			"mcp-method": method,
+			SimulatorMCPHandler.sessionHeader: SimulatorMCPHandlerTests.token,
+		]
 		allHeaders["mcp-name"] = params["name"]?.stringValue
 		allHeaders.merge(headers) { _, new in new }
 		var params = params
@@ -37,7 +41,11 @@ struct SimulatorMCPModernTests {
 	}
 
 	private func send(_ request: HTTPRequest, actions: FakeActions = FakeActions()) async throws -> (status: Int, body: JSONValue) {
-		let handler = SimulatorMCPHandler(actions: { _ in actions }, onActivity: { _ in })
+		let handler = SimulatorMCPHandler(
+			caller: { $0 == SimulatorMCPHandlerTests.token ? SimulatorMCPHandlerTests.caller : nil },
+			actions: { _ in actions },
+			onActivity: { _ in }
+		)
 		let response = await handler.response(to: request)
 		return (response.status, try JSONDecoder().decode(JSONValue.self, from: response.body))
 	}
@@ -131,6 +139,13 @@ struct SimulatorMCPModernTests {
 		let (status, body) = try await send(request("tools/list", meta: meta))
 		#expect(status == 400)
 		#expect(body["error"]?["code"] == -32602)
+	}
+
+	@Test
+	func aModernRequestNeedsATerminalsTokenToo() async throws {
+		let (status, body) = try await send(request("tools/list", headers: [SimulatorMCPHandler.sessionHeader: "none"]))
+		#expect(status == 400)
+		#expect(body["error"]?["code"] == -32000)
 	}
 
 	/// `ping` went away with the handshake.

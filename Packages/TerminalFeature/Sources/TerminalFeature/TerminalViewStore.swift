@@ -22,9 +22,9 @@ public final class TerminalViewStore {
 	///     something cheaper.
 	///   - shellArguments: Arguments for `shellExecutable`.
 	///   - additionalEnvironment: Extra `NAME=value` variables for a session's shell, beyond
-	///     `TerminalEnvironment`'s — the simulator MCP server's address and the session's id, which
-	///     come from a package this one does not depend on. Given the whole session, so the server
-	///     can also note which repository the session belongs to.
+	///     `TerminalEnvironment`'s — the simulator MCP server's address and a token for the
+	///     session, which come from a package this one does not depend on. Given the whole session,
+	///     so the server can note which session and repository the token stands for.
 	public init(
 		shellExecutable: String = "/bin/zsh",
 		shellArguments: [String] = ["-l"],

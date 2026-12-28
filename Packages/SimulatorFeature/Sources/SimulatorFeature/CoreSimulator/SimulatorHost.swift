@@ -15,8 +15,7 @@ import UniformTypeIdentifiers
 public final class SimulatorHost: @unchecked Sendable {
 	public static let shared = SimulatorHost()
 
-	/// The device chosen last, anywhere: what a repository with no choice of its own starts on,
-	/// and what a `claude` outside the app acts on when not told otherwise.
+	/// The device chosen last, anywhere: what a repository with no choice of its own starts on.
 	private static let selectedDeviceKey = "simulatorSelectedDeviceUDID"
 	/// Each repository's (worktree's) own device, so one terminal can work on an iPhone while
 	/// another works on an iPad.
@@ -271,7 +270,7 @@ public final class SimulatorHost: @unchecked Sendable {
 	}
 
 	/// The device `repositoryPath`'s pane shows and its terminal's tools act on: its own choice,
-	/// else the last one made anywhere. `nil` (a `claude` outside the app) gets the last one.
+	/// else the last one made anywhere. `nil` (no repository) gets the last one.
 	public func selectedDeviceId(repositoryPath: String?) -> String? {
 		state.withLock { _ in
 			repositoryPath.flatMap { repositorySelections[$0] } ?? lastSelectedDeviceId

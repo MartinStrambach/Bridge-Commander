@@ -481,21 +481,14 @@ struct RepositoryListReducer {
 				)
 
 			case let .simulatorActivityReported(activity):
-				// The pane comes up beside the terminal Claude is working in — the repository of the
-				// calling session, or the one on screen for a `claude` outside the app. A call from a
-				// repository the user is not looking at opens that repository's pane without pulling
-				// the panel over to it; it is there when the user switches.
-				guard let layout = state.terminalLayout else {
-					return .none
-				}
-				let repositoryPath: String?
-				if let sessionId = activity.terminalSessionId {
-					repositoryPath = state.terminalSessions[id: sessionId]?.repositoryPath
-				}
+				// The pane comes up beside the terminal Claude is working in: the repository of the
+				// calling session. A call from a repository the user is not looking at opens that
+				// repository's pane without pulling the panel over to it; it is there when the user
+				// switches.
+				guard
+					state.terminalLayout != nil,
+					let repositoryPath = state.terminalSessions[id: activity.terminalSessionId]?.repositoryPath
 				else {
-					repositoryPath = layout.activeRepositoryPath
-				}
-				guard let repositoryPath else {
 					return .none
 				}
 				return .send(.terminalLayout(.simulatorPane(.activityReported(
