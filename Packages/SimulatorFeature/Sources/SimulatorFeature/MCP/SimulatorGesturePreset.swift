@@ -72,7 +72,8 @@ nonisolated enum SimulatorGesturePreset: String, CaseIterable, Sendable {
 	static let toolDescription = """
 	A common swipe sized from the screen, with no coordinates to work out. scroll_down shows what \
 	is further down (the finger moves up), scroll_up what is above, scroll_right and scroll_left \
-	what is to either side — half a screen by default. swipe_from_left_edge goes back in a \
+	what is to either side — half a screen by default. If a \
+	vertical pager snaps back after a scroll, flick it with swipe and duration_ms 150. swipe_from_left_edge goes back in a \
 	navigation stack; swipe_from_top_edge opens Notification Center from the top centre, or Control \
 	Center with x near the right edge; swipe_from_bottom_edge goes home from an app (the home \
 	indicator's swipe).

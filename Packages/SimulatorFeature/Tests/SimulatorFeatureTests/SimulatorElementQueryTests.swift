@@ -112,7 +112,7 @@ struct SimulatorElementQueryTests {
 		#expect(throws: SimulatorElementError.indexOutOfRange(index: 2, query: "label \"general\"", count: 2, matches: [
 			"[0] Heading \"General\" frame=(20,240,100,40)",
 			"[1] Button \"General\" id=settings.general frame=(20,380,100,40)",
-		])) {
+		], isIncomplete: false)) {
 			try matched(picked)
 		}
 	}
@@ -124,12 +124,13 @@ struct SimulatorElementQueryTests {
 			Issue.record("expected a miss")
 		}
 		catch {
-			guard case let .notFound(query, onScreen, more) = error else {
+			guard case let .notFound(query, onScreen, more, isIncomplete) = error else {
 				Issue.record("unexpected \(error)")
 				return
 			}
 			#expect(query == "identifier \"nope\"")
 			#expect(more == 0)
+			#expect(!isIncomplete)
 			// Everything informative but the application and the empty group.
 			#expect(onScreen.count == 8)
 			#expect(onScreen.first == "Button \"Settings\" id=BackButton frame=(20,60,100,40)")

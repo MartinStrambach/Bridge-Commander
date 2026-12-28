@@ -37,6 +37,8 @@ struct SimulatorMCPHandlerTests {
 		let slider = OSAllocatedUnfairLock(initialState: Slider())
 		/// How many tree reads the "Loaded" button waits before it appears; `nil` never shows it.
 		let loadedAfterReads = OSAllocatedUnfairLock<Int?>(initialState: nil)
+		/// Whether tree reads run out of time.
+		let readsAreIncomplete = OSAllocatedUnfairLock(initialState: false)
 
 		func devices() async throws -> [SimulatorDevice] { devicesResult }
 		var selectedDeviceId: String? { "AAAA" }
@@ -87,7 +89,9 @@ struct SimulatorMCPHandlerTests {
 			if loaded {
 				children.append(SimulatorAccessibilityNode(role: "Button", label: "Loaded", frame: CGRect(x: 10, y: 400, width: 100, height: 40)))
 			}
-			return SimulatorAccessibilityNode(role: "Application", label: "Demo", frame: CGRect(x: 0, y: 0, width: 402, height: 874), children: children)
+			var tree = SimulatorAccessibilityNode(role: "Application", label: "Demo", frame: CGRect(x: 0, y: 0, width: 402, height: 874), children: children)
+			tree.isIncomplete = readsAreIncomplete.withLock(\.self)
+			return tree
 		}
 		func accessibilityElement(device: SimulatorDevice, at point: CGPoint) async throws -> SimulatorAccessibilityNode? {
 			point.x < 50 ? SimulatorAccessibilityNode(role: "Button", label: "Go", frame: CGRect(x: 10, y: 20, width: 30, height: 40)) : nil
@@ -825,6 +829,26 @@ struct SimulatorMCPHandlerTests {
 		let late = FakeActions()
 		late.loadedAfterReads.withLock { $0 = 100 }
 		#expect(try await callText(late, "press_element", ["label": "Loaded", "wait_for_settle": false]).isError)
+	}
+
+	@Test
+	func anUnfinishedReadIsReportedAndDoesNotCountAsGone() async throws {
+		let actions = FakeActions()
+		actions.readsAreIncomplete.withLock { $0 = true }
+		let note = SimulatorAccessibilityFormatter.incompleteNote
+
+		#expect(try await callText(actions, "describe_ui", [:]).text?.contains(note) == true)
+		#expect(try await callText(FakeActions(), "describe_ui", [:]).text?.contains(note) == false)
+
+		let gone = try await callText(actions, "wait_for_element", ["label": "Nowhere", "gone": true, "timeout_ms": 0])
+		#expect(gone.isError)
+		#expect(gone.text?.contains("Cannot tell whether label \"Nowhere\" is gone") == true, "\(gone.text ?? "nil")")
+
+		let missing = try await callText(actions, "wait_for_element", ["label": "Nowhere", "timeout_ms": 0])
+		#expect(missing.text?.contains(note) == true)
+
+		let beyond = try await callText(actions, "press_element", ["label": "Go", "index": 5, "wait_for_settle": false])
+		#expect(beyond.text?.contains(note) == true, "\(beyond.text ?? "nil")")
 	}
 
 	@Test

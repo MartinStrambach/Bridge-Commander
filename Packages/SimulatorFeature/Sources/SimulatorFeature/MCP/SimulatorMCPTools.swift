@@ -28,7 +28,7 @@ enum SimulatorMCPTools {
 		),
 		tool(
 			"describe_ui",
-			"List the frontmost app's accessibility elements — role, label, value, identifier and frame in points — as an indented tree. Faster and more exact than reading a screenshot for finding what to tap: tap the centre of an element's frame, or its tap= point when it has one (a switch at the end of a wide row). With x and y, describes just the element at that point.",
+			"List the frontmost app's accessibility elements — role, label, value, identifier and frame in points — as an indented tree, with the visible part of a web page. Faster and more exact than reading a screenshot for finding what to tap: tap the centre of an element's frame, or its tap= point when it has one (a switch at the end of a wide row). With x and y, describes just the element at that point.",
 			properties: [
 				"x": number("Optional: describe only the element at this x, in points."),
 				"y": number("Optional: describe only the element at this y, in points."),
@@ -56,7 +56,7 @@ enum SimulatorMCPTools {
 				"from_y": number("Start y in points."),
 				"to_x": number("End x in points."),
 				"to_y": number("End y in points."),
-				"duration_ms": number("How long the drag takes, in milliseconds. Default 300; shorter flings further."),
+				"duration_ms": number("How long the drag takes, in milliseconds. Default 300. Up or down, the finger slows to a stop, so content scrolls about as far as the finger moves; 150 or less keeps it at full speed to the end, for a flick that flings the content on. Sideways swipes are always flicks, which turn pages and go back."),
 				"hold_ms": number("Optional: hold the finger still where it starts for this long before moving — a long press that picks the item up — and as long on the end before lifting. About 600 for drag and drop and reordering; 1000 or more to drag an icon out of an open folder, which closes only once the finger has stayed outside it. Default 0."),
 				"udid": optionalUdid,
 				"wait_for_settle": waitForSettleProperty,

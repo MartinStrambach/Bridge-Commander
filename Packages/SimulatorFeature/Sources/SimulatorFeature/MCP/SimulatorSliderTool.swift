@@ -95,7 +95,7 @@ nonisolated enum SimulatorSliderTool {
 			do {
 				slider = try await find(query, device: device, actions: actions)
 			}
-			catch SimulatorElementError.notFound {
+			catch SimulatorElementError.notFound(_, _, _, isIncomplete: false) {
 				throw SimulatorElementError.sliderVanished(element: found)
 			}
 			guard let value = SimulatorSliderValue.fraction(from: slider.value) else {

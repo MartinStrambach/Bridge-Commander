@@ -133,8 +133,8 @@ extension SimulatorHost {
 			try await sendDeviceState(SimulatorDeviceStateReport.orientation(orientation), udid: udid)
 		}
 
-		// The interface property turns as the rotation animation starts; the animation takes about
-		// 0.4 s more. An app that stays put never changes it, which the deadline covers.
+		// The interface property turns as the rotation animation starts, so the screen is then given
+		// time to stop moving. An app that stays put never changes it, which the deadline covers.
 		let target = orientation.screenRotation.adding(Self.openPanel(udid: udid)?.portraitRotation ?? .upright)
 		let clock = ContinuousClock()
 		let deadline = clock.now + .milliseconds(1500)
@@ -143,7 +143,9 @@ extension SimulatorHost {
 			try await Task.sleep(for: .milliseconds(100))
 			rotation = try screenRotation(udid: udid)
 		}
-		try await Task.sleep(for: .milliseconds(rotation == target ? 500 : 0))
+		if rotation == target {
+			_ = await waitForScreenToSettle(udid: udid)
+		}
 		return SimulatorRotation(
 			orientation: orientation,
 			interfaceRotation: try screenRotation(udid: udid),

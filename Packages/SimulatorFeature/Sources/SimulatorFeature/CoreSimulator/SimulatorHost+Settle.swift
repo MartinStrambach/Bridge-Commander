@@ -30,6 +30,23 @@ extension SimulatorHost {
 		guard let screen = try? displayedScreen(device: device) else {
 			return .unavailable
 		}
+		return await waitToSettle(screen: screen, timeout: timeout, quietPeriod: quietPeriod, baseline: baseline)
+	}
+
+	/// The same for a device known by its UDID, on the screen it shows now.
+	func waitForScreenToSettle(udid: String) async -> ScreenSettleResult {
+		guard let screen = try? displayedScreen(udid: udid) else {
+			return .unavailable
+		}
+		return await waitToSettle(screen: screen)
+	}
+
+	private func waitToSettle(
+		screen: AnyObject,
+		timeout: Duration = .seconds(3),
+		quietPeriod: Duration = .milliseconds(300),
+		baseline: ScreenFingerprint? = nil
+	) async -> ScreenSettleResult {
 		var configuration = ScreenSettleDetector.Configuration()
 		configuration.timeout = timeout
 		configuration.quietPeriod = quietPeriod

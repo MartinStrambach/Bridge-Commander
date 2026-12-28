@@ -18,14 +18,22 @@ extension SimulatorAccessibility {
 		_ action: SimulatorElementAction,
 		on query: SimulatorElementQuery,
 		device: ObjectBox,
-		display: SimulatorAccessibilityDisplay = .main
+		display: SimulatorAccessibilityDisplay
 	) async throws -> SimulatorElementActionResult {
 		try await withFrontmostApplication(device: device, display: display) { application in
 			var nodes: [SimulatorAccessibilityNode] = []
 			var elements: [NSAccessibilityElement] = []
-			Self.collect(application, depth: 0, nodes: &nodes, elements: &elements)
-			let isSpringBoard = Self.isSpringBoard(application)
+			var outline = Outline()
+			Self.collect(application.element, depth: 0, nodes: &nodes, elements: &elements, outline: &outline)
+			let isSpringBoard = Self.isSpringBoard(application.element)
 			nodes = nodes.map { display.interfaceFrames($0, isSpringBoard: isSpringBoard) }
+			if !isSpringBoard {
+				let limit = Self.maximumNodes - nodes.count
+				let remote = Self.remoteElements(in: application, beyond: outline, display: display, limit: limit)
+				nodes += remote.elements.map(Self.attributes)
+				elements += remote.elements
+				nodes[0].isIncomplete = !remote.isComplete
+			}
 
 			let position = try query.match(in: nodes, preferring: action.preferredRoles)
 			return try Self.act(action, on: elements[position], found: nodes[position]) {
@@ -39,19 +47,20 @@ extension SimulatorAccessibility {
 		_ element: NSAccessibilityElement,
 		depth: Int,
 		nodes: inout [SimulatorAccessibilityNode],
-		elements: inout [NSAccessibilityElement]
+		elements: inout [NSAccessibilityElement],
+		outline: inout Outline
 	) {
-		nodes.append(attributes(of: element))
+		let node = attributes(of: element)
+		nodes.append(node)
 		elements.append(element)
-		guard depth < maximumDepth else {
-			return
-		}
-		for child in element.accessibilityChildren() ?? [] {
+		let children = depth < maximumDepth ? element.accessibilityChildren() ?? [] : []
+		outline.add(element, node: node, isLeaf: children.isEmpty)
+		for child in children {
 			guard nodes.count < maximumNodes else {
 				return
 			}
 			if let child = child as? NSAccessibilityElement {
-				collect(child, depth: depth + 1, nodes: &nodes, elements: &elements)
+				collect(child, depth: depth + 1, nodes: &nodes, elements: &elements, outline: &outline)
 			}
 		}
 	}
