@@ -30,6 +30,10 @@ public final class SimulatorHost: @unchecked Sendable {
 		var vendorDefinedConnections: [String: SimulatorHIDConnection] = [:]
 		/// The last report sent to each device, which the next one waits for.
 		var deviceStateSends: [String: Task<Void, Error>] = [:]
+		/// The last typing on each device, which the next waits for (`inTypingOrder`).
+		var typing: [String: Task<Void, Never>] = [:]
+		/// The app last typed into on each device, and the layout it reads keys with.
+		var appKeyboards: [String: (app: FrontmostApp, layout: SimulatorHardwareLayout)] = [:]
 		/// The keyboard layouts of each runtime typed on, by its root folder.
 		var layoutTables: [String: SimulatorLayoutTable] = [:]
 	}
@@ -44,6 +48,41 @@ public final class SimulatorHost: @unchecked Sendable {
 			let table = SimulatorLayoutTable(runtimeRoot: URL(filePath: runtimeRoot, directoryHint: .isDirectory))
 			state.layoutTables[runtimeRoot] = table
 			return table
+		}
+	}
+
+	/// The layout `app` was found to read keys with, if it was certain.
+	func keyboard(ofApp app: FrontmostApp, udid: String) -> SimulatorHardwareLayout? {
+		state.withLock { $0.appKeyboards[udid].flatMap { $0.app == app ? $0.layout : nil } }
+	}
+
+	func remember(keyboard layout: SimulatorHardwareLayout, ofApp app: FrontmostApp, udid: String) {
+		state.withLock { $0.appKeyboards[udid] = (app, layout) }
+	}
+
+	/// Runs `work` once the typing begun before it on the device is done. Two at a time would mix
+	/// their keys, and with the pasteboard paste each other's text.
+	func inTypingOrder<T: Sendable>(udid: String, _ work: @escaping @Sendable () async throws -> T) async throws -> T {
+		let task: Task<T, Error> = state.withLock { state in
+			let previous = state.typing[udid]
+			let task = Task {
+				await previous?.value
+				return try await work()
+			}
+			state.typing[udid] = Task { _ = await task.result }
+			return task
+		}
+		return try await task.value
+	}
+
+	private static let diskQueue = DispatchQueue(label: "com.bridgecommander.simulator.disk", qos: .userInitiated)
+
+	/// Runs `work`, which reads or writes files, off the cooperative pool.
+	static func onDisk<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+		try await withCheckedThrowingContinuation { continuation in
+			diskQueue.async {
+				continuation.resume(with: Result { try work() })
+			}
 		}
 	}
 

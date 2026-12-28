@@ -47,6 +47,9 @@ final class SimulatorFoldMonitor: Sendable {
 		let startedAt = Date()
 		var reading = SimulatorFoldReading()
 		var hasEnded = false
+		/// Set when a wait ran out with one of the streams not heard from, so the next does not wait again: a
+		/// runtime may keep a stream open and never say anything on it.
+		var isSilent = false
 		var connections: [xpc_connection_t] = []
 	}
 
@@ -84,7 +87,7 @@ final class SimulatorFoldMonitor: Sendable {
 	}
 
 	/// Waits until what `udid` reports meets `condition`, for `timeout` at most and no longer than
-	/// its streams last. Returns whether it did.
+	/// its streams last or say anything. Returns whether it did.
 	@discardableResult
 	func waitForReading(
 		udid: String,
@@ -94,13 +97,21 @@ final class SimulatorFoldMonitor: Sendable {
 		let clock = ContinuousClock()
 		let deadline = clock.now + timeout
 		while true {
-			guard let reading = entries.withLockUnchecked({ $0[udid].flatMap { $0.hasEnded ? nil : $0.reading } }) else {
+			guard let entry = entries.withLockUnchecked({ $0[udid] }), !entry.hasEnded else {
 				return false
 			}
-			if condition(reading) {
+			if condition(entry.reading) {
 				return true
 			}
+			guard !entry.isSilent else {
+				return false
+			}
 			guard clock.now < deadline else {
+				entries.withLockUnchecked { entries in
+					if entries[udid]?.id == entry.id, let reading = entries[udid]?.reading, reading.fold == nil || reading.hingeAngle == nil {
+						entries[udid]!.isSilent = true
+					}
+				}
 				return false
 			}
 			try await Task.sleep(for: .milliseconds(50))
@@ -163,6 +174,7 @@ final class SimulatorFoldMonitor: Sendable {
 			self?.entries.withLockUnchecked { entries in
 				if entries[udid]?.id == id {
 					update(event, &entries[udid]!.reading)
+					entries[udid]!.isSilent = false
 				}
 			}
 			SimulatorCoreDeviceStream.acknowledge(event)

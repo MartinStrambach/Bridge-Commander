@@ -11,10 +11,13 @@ public struct SimulatorTypingOutcome: Equatable, Sendable {
 	/// the text at its end: an app may format or refuse text, and iOS adds a space to text pasted
 	/// after a word.
 	public var unexpectedValues: [String]
+	/// Whether text was pasted where the field could not be read to see that it took it.
+	public var isUnverified: Bool
 
-	public init(pasted: Bool = false, unexpectedValues: [String] = []) {
+	public init(pasted: Bool = false, unexpectedValues: [String] = [], isUnverified: Bool = false) {
 		self.pasted = pasted
 		self.unexpectedValues = unexpectedValues
+		self.isUnverified = isUnverified
 	}
 }
 
@@ -26,14 +29,21 @@ extension SimulatorHost {
 	/// pasted whole if not. Tabs, which leave the field, and line breaks, which may submit it, are
 	/// keys; but a text view takes its lines in one paste, since each takes seconds.
 	public func type(device: SimulatorDevice, text: String) async throws -> SimulatorTypingOutcome {
+		try await inTypingOrder(udid: device.id) { [self] in
+			try await typeNow(device: device, text: text)
+		}
+	}
+
+	private func typeNow(device: SimulatorDevice, text: String) async throws -> SimulatorTypingOutcome {
 		let app = await frontmostApp(device: device)
-		let layouts = keyboardLayouts(device: device, app: app)
+		let layouts = await keyboardLayouts(device: device, app: app)
 		if let strokes = SimulatorKeyboardMap.keyStrokes(for: text, on: layouts) {
 			try await pressKeys(strokes, udid: device.id)
 			return SimulatorTypingOutcome()
 		}
 
 		var outcome = SimulatorTypingOutcome()
+		var entered = ""
 		for cell in Self.pieces(of: text, cutAt: { $0 == "\t" }) {
 			let isSeveralLines = cell.trimmingCharacters(in: .newlines).contains(where: \.isNewline)
 			let isTextView = isSeveralLines
@@ -48,10 +58,18 @@ extension SimulatorHost {
 					unexpectedValue? += piece
 				}
 				else {
-					let value = try await paste(piece, device: device, app: app)
-					unexpectedValue = value ?? unexpectedValue.map { $0 + piece }
+					let result: PasteResult
+					do {
+						result = try await paste(piece, device: device, app: app, layouts: layouts)
+					}
+					catch where !entered.isEmpty {
+						throw SimulatorError.typedPartly(entered: entered, reason: error.localizedDescription)
+					}
+					unexpectedValue = result.unexpectedValue ?? unexpectedValue.map { $0 + piece }
 					outcome.pasted = true
+					outcome.isUnverified = outcome.isUnverified || result.isUnverified
 				}
+				entered += piece
 			}
 			outcome.unexpectedValues += unexpectedValue.map { [$0] } ?? []
 		}
@@ -61,12 +79,14 @@ extension SimulatorHost {
 	/// Presses `keys`, named as on a US keyboard, where the app's keyboard has them: cmd+z is
 	/// another key on a Czech one.
 	public func press(device: SimulatorDevice, keys: [SimulatorKeyStroke]) async throws {
-		var keys = keys
-		if keys.contains(where: { SimulatorKeyboardMap.isCharacterKey($0.usage) }) {
-			let layouts = await keyboardLayouts(device: device, app: frontmostApp(device: device))
-			keys = keys.map { SimulatorKeyboardMap.keyStroke($0, on: layouts) }
+		try await inTypingOrder(udid: device.id) { [self] in
+			var keys = keys
+			if keys.contains(where: { SimulatorKeyboardMap.isCharacterKey($0.usage) }) {
+				let layouts = await keyboardLayouts(device: device, app: frontmostApp(device: device))
+				keys = keys.map { SimulatorKeyboardMap.keyStroke($0, on: layouts) }
+			}
+			try await pressKeys(keys, udid: device.id)
 		}
-		try await pressKeys(keys, udid: device.id)
 	}
 
 	/// `text` cut at the characters `isSeparator` picks, which are pieces of their own.
@@ -110,7 +130,9 @@ extension SimulatorHost {
 		else {
 			return nil
 		}
-		return FrontmostApp(bundleId: Self.bundleId(ofProcess: process), startedAt: Self.startDate(ofProcess: process))
+		return try? await Self.onDisk {
+			FrontmostApp(bundleId: Self.bundleId(ofProcess: process), startedAt: Self.startDate(ofProcess: process))
+		}
 	}
 
 	private static func startDate(ofProcess process: pid_t) -> Date? {
@@ -133,18 +155,48 @@ extension SimulatorHost {
 		return NSDictionary(contentsOf: info)?["CFBundleIdentifier"] as? String
 	}
 
-	/// The layouts the app may read keys with (`SimulatorInputModes.candidates`): one when that is
+	/// The layouts the app may read keys with (`SimulatorInputModes.certainMode`): one when that is
 	/// certain. None when nothing is known, which counts as a US keyboard.
-	private func keyboardLayouts(device: SimulatorDevice, app: FrontmostApp?) -> [SimulatorHardwareLayout] {
+	private func keyboardLayouts(device: SimulatorDevice, app: FrontmostApp?) async -> [SimulatorHardwareLayout] {
 		guard let (table, dataPath) = keyboardData(device: device) else {
 			return []
 		}
+		// It does not change while the app runs.
+		if let app, let known = keyboard(ofApp: app, udid: device.id) {
+			return [known]
+		}
+		// From the guest's preferences daemon: the file is written up to 10 s after a switch
+		// (measured live, 2026-12-28).
+		let exported = try? await simctl(["spawn", device.id, "defaults", "export", Self.keyboardDomain, "-"])
+		let layouts = try? await Self.onDisk {
+			Self.keyboardLayouts(table: table, dataPath: dataPath, exported: exported, app: app)
+		}
+		guard let layouts else {
+			return []
+		}
+		if let app, layouts.isCertain, let layout = layouts.all.first {
+			remember(keyboard: layout, ofApp: app, udid: device.id)
+		}
+		return layouts.all
+	}
+
+	private static let keyboardDomain = "com.apple.keyboard.preferences"
+
+	private static func keyboardLayouts(
+		table: SimulatorLayoutTable,
+		dataPath: String,
+		exported: String?,
+		app: FrontmostApp?
+	) -> (all: [SimulatorHardwareLayout], isCertain: Bool) {
 		let preferences = URL(filePath: dataPath).appending(path: "Library/Preferences")
 		func read(_ domain: String) -> [String: Any] {
 			NSDictionary(contentsOf: preferences.appending(path: "\(domain).plist")) as? [String: Any] ?? [:]
 		}
+		let current = exported.flatMap {
+			try? PropertyListSerialization.propertyList(from: Data($0.utf8), format: nil) as? [String: Any]
+		}
 		let modes = SimulatorInputModes(
-			preferences: read("com.apple.keyboard.preferences"),
+			preferences: current ?? read(keyboardDomain),
 			fallback: {
 				let global = read(".GlobalPreferences")
 				return global["AppleKeyboards"] as? [String]
@@ -152,7 +204,11 @@ extension SimulatorHost {
 					?? []
 			}()
 		)
-		return modes.candidates(appStart: app?.startedAt).compactMap(table.layout(forInputMode:))
+		if let mode = modes.certainMode(appStart: app?.startedAt), let layout = table.layout(forInputMode: mode) {
+			return ([layout], true)
+		}
+		// A keyboard with no layout of its own, such as emoji, leaves another's in use.
+		return (modes.all.compactMap(table.layout(forInputMode:)), false)
 	}
 
 	private func keyboardData(device: SimulatorDevice) -> (table: SimulatorLayoutTable, dataPath: String)? {
@@ -176,21 +232,32 @@ extension SimulatorHost {
 	text can be pasted anywhere.
 	"""
 
-	/// Pastes `text` where the caret is and returns what the field reads if that is unexpected.
-	/// What was on the simulator's pasteboard as text is put back.
-	private func paste(_ text: String, device: SimulatorDevice, app: FrontmostApp?) async throws -> String? {
+	private struct PasteResult {
+		/// What the field reads, if that is not what was expected.
+		var unexpectedValue: String?
+		/// Whether the field could not be read.
+		var isUnverified = false
+	}
+
+	/// Pastes `text` where the caret is. What was on the simulator's pasteboard as text is put
+	/// back; anything else, such as an image, is lost.
+	private func paste(
+		_ text: String,
+		device: SimulatorDevice,
+		app: FrontmostApp?,
+		layouts: [SimulatorHardwareLayout]
+	) async throws -> PasteResult {
 		let previous = try? await simctl(["pbpaste", device.id])
 		try await copyToPasteboard(text, udid: device.id)
-		let result: Result<String?, Error>
+		let result: Result<PasteResult, Error>
 		do {
-			result = try await .success(pasteCopied(text, device: device, app: app))
+			result = try await .success(pasteCopied(text, device: device, app: app, layouts: layouts))
 		}
 		catch {
 			result = .failure(error)
 		}
-		if let previous {
-			try? await copyToPasteboard(previous, udid: device.id)
-		}
+		// What was not text is lost; the text typed, which may be a password, is not left there.
+		try? await copyToPasteboard(previous ?? "", udid: device.id)
 		return try result.get()
 	}
 
@@ -201,17 +268,23 @@ extension SimulatorHost {
 
 	/// ⌘V in an app allowed to read the pasteboard. iOS refuses it silently in any other, as the
 	/// text comes from outside the app, but takes a tap on the edit menu's Paste as consent.
-	private func pasteCopied(_ text: String, device: SimulatorDevice, app: FrontmostApp?) async throws -> String? {
+	private func pasteCopied(
+		_ text: String,
+		device: SimulatorDevice,
+		app: FrontmostApp?,
+		layouts: [SimulatorHardwareLayout]
+	) async throws -> PasteResult {
 		let field = try await focusedField(device: device)
-		if let bundleId = app?.bundleId, mayReadPasteboard(bundleId: bundleId, device: device) {
-			try await pressKeys([SimulatorKeyboardMap.commandV], udid: device.id)
+		if let bundleId = app?.bundleId, await mayReadPasteboard(bundleId: bundleId, device: device) {
+			try await pressKeys([SimulatorKeyboardMap.keyStroke(SimulatorKeyboardMap.commandV, on: layouts)], udid: device.id)
 			guard let field, let point = field.endPoint else {
-				try await Task.sleep(for: .milliseconds(700))
-				return nil
+				// Until the app has surely read the pasteboard, and takes keys again.
+				try await Task.sleep(for: .seconds(3))
+				return PasteResult(isUnverified: true)
 			}
-			let unexpected = try await unexpectedValue(afterPasting: text, over: field.text, at: point, device: device)
-			try await waitForKeysToWork(at: point, device: device)
-			return unexpected
+			let result = try await result(ofPasting: text, over: field.text, at: point, device: device)
+			await waitForKeysToWork(at: point, device: device)
+			return result
 		}
 
 		guard var field else {
@@ -220,50 +293,109 @@ extension SimulatorHost {
 		guard let point = field.endPoint else {
 			throw SimulatorError.cannotPaste("the end of the field is covered. Scroll it into view first. \(Self.permissionHint)")
 		}
-		if let selection = field.text.selection, selection.length > 0, field.text.isCaretAtEnd {
-			// Typing replaces the selection; the tap that brings up the menu would only undo it.
-			try await pressKeys([SimulatorKeyboardMap.deleteBackward], udid: device.id)
-			field.text = try await fieldText(at: point, device: device) ?? field.text
+		let original = field.text
+		if let selection = original.selection, selection.length > 0, original.isCaretAtEnd {
+			// Typing replaces the selection; the touch that brings up the menu would only undo it.
+			field.text = try await deleteSelection(of: original, at: point, device: device)
 		}
 		guard field.text.isCaretAtEnd else {
 			throw SimulatorError.cannotPaste("only at the end of a field's text, and the caret is elsewhere. Press cmd+down to move it there. \(Self.permissionHint)")
 		}
-		let menu = try await openEditMenu(at: point, device: device)
+		let menu: (paste: CGRect, text: SimulatorFieldText)
+		do {
+			menu = try await openEditMenu(at: point, device: device)
+		}
+		catch where field.text != original {
+			guard await undoDeletion(of: original, at: point, device: device, layouts: layouts) else {
+				throw SimulatorError.cannotPaste("the field's edit menu did not offer Paste. The selected text was deleted for it, and could not be brought back.")
+			}
+			throw error
+		}
 		try await tap(device: device, x: menu.paste.midX, y: menu.paste.midY)
-		let unexpected = try await unexpectedValue(afterPasting: text, over: menu.text, at: point, device: device)
-		try await waitForKeysToWork(at: point, device: device)
-		// Touching the field accepts a pending autocorrection, which the caller should hear of.
-		return unexpected ?? (menu.text.value == field.text.value ? nil : menu.text.value + text)
+		var result = try await result(ofPasting: text, over: menu.text, at: point, device: device)
+		await waitForKeysToWork(at: point, device: device)
+		if result.unexpectedValue == nil, menu.text.value != field.text.value {
+			// Touching the field accepts a pending autocorrection, which the caller should hear of.
+			result.unexpectedValue = menu.text.value + text
+		}
+		return result
+	}
+
+	/// Deletes the selection of the field at `point`, which holds `text`, and returns what is left.
+	private func deleteSelection(
+		of text: SimulatorFieldText,
+		at point: CGPoint,
+		device: SimulatorDevice
+	) async throws -> SimulatorFieldText {
+		try await pressKeys([SimulatorKeyboardMap.deleteBackward], udid: device.id)
+		for _ in 1...15 {
+			try await Task.sleep(for: .milliseconds(100))
+			if let current = try await fieldText(at: point, device: device), current.length < text.length {
+				return current
+			}
+		}
+		throw SimulatorError.cannotPaste("the text selected in the field, which it would replace, could not be deleted.")
+	}
+
+	/// Undoes `deleteSelection` in the field that held `text`, and returns whether it does again.
+	private func undoDeletion(
+		of text: SimulatorFieldText,
+		at point: CGPoint,
+		device: SimulatorDevice,
+		layouts: [SimulatorHardwareLayout]
+	) async -> Bool {
+		try? await pressKeys([SimulatorKeyboardMap.keyStroke(SimulatorKeyboardMap.commandZ, on: layouts)], udid: device.id)
+		for _ in 1...10 {
+			try? await Task.sleep(for: .milliseconds(150))
+			let current = try? await fieldText(at: point, device: device)
+			if current?.value == text.value, current?.length == text.length {
+				return true
+			}
+		}
+		return false
 	}
 
 	/// After a paste an app drops the keys pressed for a while: from not at all to almost 3 s in
-	/// the same field (measured live, 2026-12-28). The caret is moved a step left and back until
-	/// it follows, which neither changes the text nor submits it.
-	private func waitForKeysToWork(at point: CGPoint, device: SimulatorDevice) async throws {
+	/// the same field (measured live, 2026-12-28). The caret is moved a step away and back, which
+	/// neither changes the text nor submits it, until it follows. At the end of right-to-left text
+	/// only the right arrow moves it, so both are tried.
+	private func waitForKeysToWork(at point: CGPoint, device: SimulatorDevice) async {
+		func caret() async -> Int? {
+			let text = try? await fieldText(at: point, device: device)
+			return text?.selection?.location
+		}
+		func press(_ key: SimulatorKeyStroke) async {
+			try? await pressKeys([key], udid: device.id)
+			try? await Task.sleep(for: .milliseconds(150))
+		}
+		guard let start = await caret() else {
+			// Nothing to go by but time.
+			try? await Task.sleep(for: .seconds(3))
+			return
+		}
+		guard start > 0 else {
+			return
+		}
+		let arrows = [SimulatorKeyboardMap.leftArrow, SimulatorKeyboardMap.rightArrow]
 		let clock = ContinuousClock()
 		let deadline = clock.now + .seconds(6)
-		guard let pasted = try await fieldText(at: point, device: device), pasted.length > 0 else {
-			return
-		}
-		guard let caret = pasted.selection?.location, caret > 0 else {
-			// Nothing to go by but time.
-			try await Task.sleep(for: .seconds(3))
-			return
-		}
-		for (key, hasMoved) in [
-			(SimulatorKeyboardMap.leftArrow, { (location: Int) in location < caret }),
-			(SimulatorKeyboardMap.rightArrow, { (location: Int) in location >= caret }),
-		] {
-			while clock.now < deadline {
-				try await pressKeys([key], udid: device.id)
-				try await Task.sleep(for: .milliseconds(150))
-				guard let location = try await fieldText(at: point, device: device)?.selection?.location else {
+		var attempt = 0
+		while clock.now < deadline {
+			let away = arrows[attempt % 2]
+			let back = arrows[(attempt + 1) % 2]
+			attempt += 1
+			await press(away)
+			guard let moved = await caret(), moved != start else {
+				continue
+			}
+			// Keys work now; the caret must not be left where it is.
+			for _ in 1...10 {
+				guard let location = await caret(), location != start else {
 					return
 				}
-				if hasMoved(location) {
-					break
-				}
+				await press((location < start) == (moved < start) ? back : away)
 			}
+			return
 		}
 	}
 
@@ -277,7 +409,8 @@ extension SimulatorHost {
 		at point: CGPoint,
 		device: SimulatorDevice
 	) async throws -> (paste: CGRect, text: SimulatorFieldText) {
-		let titles = keyboardData(device: device)?.table.pasteMenuTitles() ?? ["Paste"]
+		let table = keyboardData(device: device)?.table
+		let titles = try await Self.onDisk { table?.pasteMenuTitles() ?? ["Paste"] }
 		func items() async throws -> [CGRect] {
 			try await readField(device: device) {
 				try await SimulatorAccessibility.shared.frames(labelled: titles, device: $0, display: $1)
@@ -307,38 +440,39 @@ extension SimulatorHost {
 
 	/// Waits for the field to take the pasted text. An app may take it in steps, so a wrong value
 	/// counts only once it has stayed.
-	private func unexpectedValue(
-		afterPasting text: String,
+	private func result(
+		ofPasting text: String,
 		over before: SimulatorFieldText,
 		at point: CGPoint,
 		device: SimulatorDevice
-	) async throws -> String? {
+	) async throws -> PasteResult {
 		let clock = ContinuousClock()
 		let deadline = clock.now + .seconds(3)
 		var current: SimulatorFieldText?
 		var wrongSince: ContinuousClock.Instant?
 		repeat {
 			try await Task.sleep(for: .milliseconds(150))
-			guard let read = try await fieldText(at: point, device: device) else {
+			// Failing to read it is not failing to paste.
+			guard let read = try? await fieldText(at: point, device: device) else {
 				continue
 			}
 			current = read
 			if read.matches(before, plus: text) {
-				return nil
+				return PasteResult()
 			}
 			if read != before {
 				wrongSince = wrongSince ?? clock.now
 				if let wrongSince, clock.now - wrongSince > .seconds(1) {
-					return read.value
+					return PasteResult(unexpectedValue: read.value)
 				}
 			}
 		}
 		while clock.now < deadline
 		guard current != nil else {
 			// The field went, as when the text completed a form.
-			return nil
+			return PasteResult(isUnverified: true)
 		}
-		throw SimulatorError.cannotPaste("the field did not take it.")
+		throw SimulatorError.cannotPaste("the field did not show it within 3 s. Look at it before trying again.")
 	}
 
 	private func focusedField(device: SimulatorDevice) async throws -> SimulatorFocusedField? {
@@ -367,10 +501,14 @@ extension SimulatorHost {
 	}
 
 	/// Whether the app was granted `pasteboard`, from the device's own permission database.
-	private func mayReadPasteboard(bundleId: String, device: SimulatorDevice) -> Bool {
+	private func mayReadPasteboard(bundleId: String, device: SimulatorDevice) async -> Bool {
 		guard let dataPath = keyboardData(device: device)?.dataPath else {
 			return false
 		}
+		return await (try? Self.onDisk { Self.mayReadPasteboard(bundleId: bundleId, dataPath: dataPath) }) ?? false
+	}
+
+	private static func mayReadPasteboard(bundleId: String, dataPath: String) -> Bool {
 		var database: OpaquePointer?
 		defer { sqlite3_close(database) }
 		var statement: OpaquePointer?

@@ -94,13 +94,13 @@ enum SimulatorMCPTools {
 		),
 		tool(
 			"type_text",
-			"Type text, in any language, into the focused field, web pages' included. Tap the field first. \"\\n\" presses return. It is typed with the hardware keyboard, on whatever layout the app uses; a line with characters that layout has no keys for (\"ž\", an emoji) is pasted at the end of the field's text instead, and the reply says so.",
+			"Type text, in any language, into the focused field, web pages' included. Tap the field first. \"\\n\" presses return. It is typed with the hardware keyboard, on whatever layout the app uses; a line with characters that layout has no keys for (\"ž\", an emoji) is pasted at the end of the field's text instead, and the reply says so. That goes through the simulator's pasteboard: text on it is put back, an image is lost.",
 			properties: ["text": ["type": "string", "description": "The text to type."], "udid": optionalUdid, "wait_for_settle": waitForSettleProperty],
 			required: ["text"]
 		),
 		tool(
 			"press_key",
-			"Press a key, or several one after another, each optionally with modifiers joined by \"+\": e.g. \"return\", \"delete\", \"escape\", \"tab\", \"up\", \"cmd+a\", \"cmd+v\", \"shift+tab\". Named keys: \(SimulatorKeyboardMap.namedKeyList.joined(separator: ", ")); any single character also works, wherever the app's keyboard layout has it. Give key for one, keys for a sequence (e.g. [\"cmd+a\", \"delete\"]).",
+			"Press a key, or several one after another, each optionally with modifiers joined by \"+\": e.g. \"return\", \"delete\", \"escape\", \"tab\", \"up\", \"cmd+a\", \"cmd+v\", \"shift+tab\". Named keys: \(SimulatorKeyboardMap.namedKeyList.joined(separator: ", ")); any single character of a US keyboard also works, wherever the app's keyboard layout has it. Give key for one, keys for a sequence (e.g. [\"cmd+a\", \"delete\"]).",
 			properties: [
 				"key": ["type": "string", "description": "The key to press."],
 				"keys": ["type": "array", "items": ["type": "string"], "description": "Keys to press in order, instead of key."],
@@ -452,13 +452,7 @@ enum SimulatorMCPTools {
 				}
 				let folded = try await actions.setFold(device: device, to: fold)
 				let size = folded.screenPointSize
-				if let actual = folded.fold, actual != fold {
-					let hinge = folded.hingeAngle.map { ", its hinge at \(Int($0))°" } ?? ""
-					return text(
-						"Asked \(folded.name) to be \(fold.label), but it is \(actual.label)\(hinge). Something else may be moving the hinge: DeviceHub can while it shows the device.",
-						isError: true
-					)
-				}
+				try folded.checkFold(is: fold)
 				let panel = fold.showsInnerPanel ? "the inner panel" : "the cover screen"
 				let done = switch fold {
 				case .closed:
@@ -482,6 +476,9 @@ enum SimulatorMCPTools {
 	private static func typingReport(_ outcome: SimulatorTypingOutcome, characters: Int) -> String {
 		var report = "Typed \(characters) characters"
 		report += outcome.pasted ? ", pasting what the app's keyboard has no keys for." : "."
+		if outcome.isUnverified {
+			report += " What the field made of it could not be read; look at the screen."
+		}
 		for value in outcome.unexpectedValues {
 			let shown = value.count > 300 ? "…\(value.suffix(300))" : value
 			report += " That is not quite what the field has: iOS or the app changed something, such as adding a space or correcting a word. It now reads \"\(shown)\"."

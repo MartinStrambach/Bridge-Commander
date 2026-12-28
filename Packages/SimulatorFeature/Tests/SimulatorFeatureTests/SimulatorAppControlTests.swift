@@ -26,6 +26,12 @@ struct SimulatorPermissionTests {
 	}
 
 	@Test
+	func alwaysIsNotTakenBackByLocationWhileUsing() {
+		let change = SimulatorPermissionChange(action: .grant, services: [.locationAlways, .location, .camera], bundleId: "a")
+		#expect(change.simctlCommands(udid: "U").map { $0[3] } == ["location-always", "camera"])
+	}
+
+	@Test
 	func onlyLocationLeavesTheAppRunning() {
 		#expect(!SimulatorPermissionChange(action: .grant, services: [.location, .locationAlways], bundleId: "a").endsApp)
 		#expect(SimulatorPermissionChange(action: .grant, services: [.location, .camera], bundleId: "a").endsApp)

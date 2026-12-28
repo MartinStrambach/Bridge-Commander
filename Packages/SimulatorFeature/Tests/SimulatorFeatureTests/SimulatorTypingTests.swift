@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import os
 import Testing
 @testable import SimulatorFeature
 
@@ -80,15 +81,17 @@ struct SimulatorTypingTests {
 			"KeyboardsCurrentAndNext": [Self.czechMode, Self.english],
 			"KeyboardLastUsedForLanguage": ["en_US": Self.english, "cs_CZ": Self.czechMode],
 		])
-		#expect(modes.candidates(appStart: switchedAt + 1) == [Self.czechMode])
-		#expect(modes.candidates(appStart: switchedAt - 1) == [Self.czechMode, Self.english])
-		#expect(modes.candidates(appStart: nil) == [Self.czechMode, Self.english])
+		#expect(modes.certainMode(appStart: switchedAt + 1) == Self.czechMode)
+		#expect(modes.certainMode(appStart: switchedAt - 1) == nil)
+		#expect(modes.certainMode(appStart: nil) == nil)
+		#expect(modes.all == [Self.czechMode, Self.english])
 	}
 
 	@Test
 	func aDeviceThatShowedNoKeyboardYetFallsBack() {
 		let modes = SimulatorInputModes(preferences: [:], fallback: [Self.english])
-		#expect(modes.candidates(appStart: .now) == [Self.english])
+		#expect(modes.certainMode(appStart: .now) == nil)
+		#expect(modes.all == [Self.english])
 	}
 
 	@Test
@@ -166,5 +169,34 @@ struct SimulatorTypingTests {
 	func aPasswordIsTakenByItsLength() {
 		#expect(Self.field("•••", 3).matches(Self.field("•", 1), plus: "žš"))
 		#expect(!Self.field("••", 2).matches(Self.field("•", 1), plus: "žš"))
+	}
+
+	@Test
+	func aFailurePartwaySaysWhatWasEntered() {
+		let error = SimulatorError.typedPartly(entered: "Hello\n", reason: "It stopped.")
+		#expect(error.localizedDescription == "Only \"Hello\n\" was entered, so do not type that again. It stopped.")
+	}
+
+	// MARK: - Order
+
+	@Test
+	func typingOnADeviceWaitsForTheTypingBeforeIt() async throws {
+		let log = OSAllocatedUnfairLock<[String]>(initialState: [])
+		@Sendable func work(_ name: String) async throws {
+			log.withLock { $0.append("\(name) began") }
+			try await Task.sleep(for: .milliseconds(20))
+			log.withLock { $0.append("\(name) ended") }
+		}
+		let udid = UUID().uuidString
+		await #expect(throws: SimulatorError.noBootedDevice) {
+			// One that fails does not hold up the next.
+			try await SimulatorHost.shared.inTypingOrder(udid: udid) { throw SimulatorError.noBootedDevice }
+		}
+		async let first: Void = SimulatorHost.shared.inTypingOrder(udid: udid) { try await work("one") }
+		async let second: Void = SimulatorHost.shared.inTypingOrder(udid: udid) { try await work("two") }
+		_ = try await (first, second)
+		let entries = log.withLock { $0 }
+		#expect(entries.count == 4)
+		#expect(entries[0].hasSuffix("began") && entries[1] == entries[0].replacing("began", with: "ended"))
 	}
 }

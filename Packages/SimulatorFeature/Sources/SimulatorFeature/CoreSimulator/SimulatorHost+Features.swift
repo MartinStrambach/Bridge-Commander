@@ -53,9 +53,18 @@ extension SimulatorHost {
 	public func sendPush(device: SimulatorDevice, _ notification: SimulatorPushNotification) async throws {
 		_ = try await appContainer(bundleId: notification.bundleId, udid: device.id, deviceName: device.name)
 		let file = FileManager.default.temporaryDirectory.appending(path: "bridge-commander-push-\(UUID().uuidString).json")
-		try notification.payloadData().write(to: file, options: .atomic)
-		defer { try? FileManager.default.removeItem(at: file) }
-		try await simctl(["push", device.id, notification.bundleId, file.path(percentEncoded: false)])
+		let payload = try notification.payloadData()
+		try await Self.onDisk { try payload.write(to: file, options: .atomic) }
+		let result: Result<Void, Error>
+		do {
+			try await simctl(["push", device.id, notification.bundleId, file.path(percentEncoded: false)])
+			result = .success(())
+		}
+		catch {
+			result = .failure(error)
+		}
+		try? await Self.onDisk { try FileManager.default.removeItem(at: file) }
+		try result.get()
 	}
 
 	/// The path of an installed app's bundle.

@@ -670,6 +670,9 @@ struct SimulatorMCPHandlerTests {
 		let changed = try await callText(actions, "type_text", arguments)
 		#expect(!changed.isError)
 		#expect(changed.text?.hasSuffix("now reads \"a žš\".") == true)
+
+		actions.typingOutcome = SimulatorTypingOutcome(pasted: true, isUnverified: true)
+		#expect(try await callText(actions, "type_text", arguments).text?.hasSuffix("could not be read; look at the screen.") == true)
 	}
 
 	@Test

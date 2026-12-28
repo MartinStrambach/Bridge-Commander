@@ -57,7 +57,7 @@ extension SimulatorClient: DependencyKey {
 		shutdown: { try await SimulatorHost.shared.shutdown(udid: $0) },
 		pressButton: { try await SimulatorHost.shared.press(udid: $0, button: $1) },
 		rotate: { try await SimulatorHost.shared.rotate(udid: $0, clockwise: $1) },
-		setFold: { _ = try await SimulatorHost.shared.setFold(device: $0, to: $1) },
+		setFold: { try await SimulatorHost.shared.setFold(device: $0, to: $1).checkFold(is: $1) },
 		saveScreenshot: { try SimulatorScreenshotFile.save(device: $0) },
 		revealInFinder: { url in
 			await MainActor.run { NSWorkspace.shared.activateFileViewerSelecting([url]) }

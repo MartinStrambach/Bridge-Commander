@@ -115,3 +115,12 @@ extension SimulatorHost {
 		return try devices().first(where: { $0.id == device.id }) ?? folded
 	}
 }
+
+extension SimulatorDevice {
+	/// Throws when a fold just made has not left the device as asked.
+	func checkFold(is asked: SimulatorFold) throws(SimulatorError) {
+		if let fold, fold != asked {
+			throw .foldedOtherwise(device: name, asked: asked, actual: fold, hingeAngle: hingeAngle)
+		}
+	}
+}
