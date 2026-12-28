@@ -55,6 +55,8 @@ nonisolated enum SimulatorBatchTool {
 		var images: [JSONValue] = []
 		var failures = 0
 		for (offset, step) in steps.enumerated() {
+			// The client is gone: with `continue_on_error` the later steps would run regardless.
+			try Task.checkCancellation()
 			let number = offset + 1
 			if step.tool == "sleep" {
 				let requested = step.arguments["duration_ms"]?.doubleValue ?? 500
