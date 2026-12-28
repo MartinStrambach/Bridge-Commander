@@ -3,14 +3,16 @@
 SHELL := /bin/bash
 SCRIPTS := scripts
 
-.PHONY: help build test check bump build-release notarize-app dmg notarize-dmg release publish clean check-tools
+.PHONY: help build test check secrets hooks bump build-release notarize-app dmg notarize-dmg release publish clean check-tools
 
 help:
 	@echo "Development:"
 	@echo "  make build          Build the app (Debug); prints only errors, warnings and the result"
 	@echo "  make test           Test packages changed since origin/main and their dependents"
 	@echo "                      (PKG=all for every package, PKG=\"GitCore AppUI\" for some)"
-	@echo "  make check          Package setup and docs checks, then build and test"
+	@echo "  make check          Package setup, docs and secrets checks, then build and test"
+	@echo "  make secrets        Scan the branch's history for secrets (needs betterleaks)"
+	@echo "  make hooks          Turn on the pre-push secrets scan for this clone"
 	@echo ""
 	@echo "Release (RELEASE.md):"
 	@echo "  make bump           Bump the patch version and commit (VERSION=x.y.z to choose)"
@@ -34,9 +36,20 @@ check:
 	@status=0; \
 	bash $(SCRIPTS)/check-packages.sh || status=1; \
 	python3 $(SCRIPTS)/check-docs.py || status=1; \
+	bash $(SCRIPTS)/check-secrets.sh || status=1; \
 	bash $(SCRIPTS)/build.sh || status=1; \
 	bash $(SCRIPTS)/test.sh $(PKG) || status=1; \
 	exit $$status
+
+secrets:
+	@bash $(SCRIPTS)/check-secrets.sh
+
+# Relative, so each linked worktree runs the hook of the branch it has checked out. git says
+# nothing when a branch from before the hook existed has none.
+hooks:
+	@command -v betterleaks >/dev/null || { echo "Install Betterleaks first: brew install betterleaks"; exit 1; }
+	@git config core.hooksPath .githooks
+	@echo "Pushes are now scanned for secrets, from every worktree whose branch contains .githooks/pre-push."
 
 bump:
 	@bash $(SCRIPTS)/bump-version.sh $(VERSION)

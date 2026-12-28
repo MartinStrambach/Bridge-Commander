@@ -1,0 +1,6 @@
+# Values scripts/check-secrets.sh does not report, wherever they appear: one SHA-256 of the
+# exact value per line. Print one with `betterleaks fingerprint` (it prompts for the value).
+# Only for values that are not secrets: anyone can guess a weak one from its hash.
+
+# "secret", the sample password in the old HomerFeature tests
+2bb80d537b1da3e38bd30361aa855686bde0eacd7162fef6a25fe97bf527a25b
