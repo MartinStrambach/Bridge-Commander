@@ -219,7 +219,7 @@ struct SimulatorTypingTests {
 	/// Enters `text` on a US keyboard, noting what is pressed and pasted, in order.
 	private static func enter(
 		_ text: String,
-		isTextView: Bool = false,
+		isTextView: () throws -> Bool = { false },
 		press: () throws -> Void = {},
 		paste: (String) throws -> SimulatorHost.PasteResult = { _ in .init() }
 	) async -> (steps: [String], result: Result<SimulatorTypingOutcome, Error>) {
@@ -228,7 +228,7 @@ struct SimulatorTypingTests {
 			let outcome = try await SimulatorHost.enter(
 				text,
 				layouts: [],
-				isTextViewFocused: { isTextView },
+				isTextViewFocused: { try isTextView() },
 				press: { strokes in
 					try press()
 					steps.append("press \(strokes.count)")
@@ -259,14 +259,14 @@ struct SimulatorTypingTests {
 
 	@Test
 	func aTextViewTakesItsLinesInOnePaste() async {
-		#expect(await Self.enter("a\nž\n", isTextView: true).steps == ["paste a\nž", "press 1"])
-		#expect(await Self.enter("a\nž\n", isTextView: false).steps == ["press 1", "press 1", "paste ž", "press 1"])
+		#expect(await Self.enter("a\nž\n", isTextView: { true }).steps == ["paste a\nž", "press 1"])
+		#expect(await Self.enter("a\nž\n", isTextView: { false }).steps == ["press 1", "press 1", "paste ž", "press 1"])
 	}
 
 	@Test
 	func whatAFieldReadsInsteadIncludesWhatWasTypedAfter() async throws {
 		let entered = await Self.enter("ž\nb\tš", paste: { piece in
-			SimulatorHost.PasteResult(unexpectedValue: piece == "ž" ? "x ž" : nil, isUnverified: piece == "š")
+			SimulatorHost.PasteResult(unexpectedValue: piece == "ž" ? "x ž" : nil, isUnverified: piece == "ž")
 		})
 		#expect(try entered.result.get() == SimulatorTypingOutcome(pasted: true, unexpectedValues: ["x ž\nb"], isUnverified: true))
 	}
@@ -287,6 +287,9 @@ struct SimulatorTypingTests {
 		#expect(Self.entered(before: paste.result.failure) == "ab\n")
 		let press = await Self.enter("ž\nb", press: { throw Refusal() })
 		#expect(Self.entered(before: press.result.failure) == "ž")
+		// Reading, after a tab, whether the next field is a text view.
+		let read = await Self.enter("ž\ta\nš", isTextView: { throw Refusal() })
+		#expect(Self.entered(before: read.result.failure) == "ž\t")
 	}
 
 	@Test
