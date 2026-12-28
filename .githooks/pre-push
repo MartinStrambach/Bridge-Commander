@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Refuse to push commits that contain secrets. Enable once per clone with `make hooks`;
+# linked worktrees share the setting.
+#
+# git writes "<local ref> <local sha> <remote ref> <remote sha>" per pushed ref to stdin.
+
+set -uo pipefail
+
+# Git clients started from the Dock do not have Homebrew on their PATH.
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+
+revisions=()
+while read -r _ local_sha _ _; do
+  # An all-zero sha deletes the remote ref: nothing is sent.
+  [[ $local_sha =~ ^0+$ ]] || revisions+=("$local_sha")
+done
+
+[[ ${#revisions[@]} -gt 0 ]] || exit 0
+exec "$(git rev-parse --show-toplevel)/scripts/check-secrets.sh" "${revisions[@]}"

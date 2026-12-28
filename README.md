@@ -71,6 +71,17 @@ xcodebuild -project BridgeCommander.xcodeproj \
 
 The archive will be created at `./build/BridgeCommander.xcarchive`
 
+### Secrets scan
+
+Pushes and pull requests are scanned with [Betterleaks](https://github.com/betterleaks/betterleaks). Turn on the pre-push hook once per clone:
+
+```bash
+brew install betterleaks
+make hooks
+```
+
+`make secrets` runs the same scan by hand.
+
 ## Architecture
 
 Bridge Commander uses the **Composable Architecture (TCA)** for state management, providing:
