@@ -57,6 +57,7 @@ if [[ $found -eq 1 ]]; then
 Secrets: found (listed above, redacted).
   A real secret: revoke it if it was ever pushed, then take it out of the commit that
   added it (amend or rebase). Deleting it in a new commit leaves it in the history.
+  For a tag's message, delete the tag and create it again.
   A false positive: add `betterleaks:allow` in a comment on that line before committing,
   or add the value's fingerprint to .betterleaksignore (see the comment there).
 MESSAGE
