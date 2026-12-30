@@ -83,6 +83,19 @@ struct PushButtonTests {
 		await store.skipReceivedActions()
 	}
 
+	@Test("The explanation names both branches when they differ, and one when they don't")
+	func explanationNamesBranches() {
+		let same = PushButtonReducer.forcePushExplanation(for: Self.feature)
+		#expect(same.hasPrefix("The remote feature has commits your branch doesn't"))
+		#expect(same.contains("Force Push replaces it with your feature."))
+
+		let renamed = PushButtonReducer.forcePushExplanation(
+			for: GitRejectedPush(localBranch: "local-name", remoteBranch: "remote-name")
+		)
+		#expect(renamed.hasPrefix("The remote remote-name (pushed from local-name) has commits your branch doesn't"))
+		#expect(renamed.contains("Force Push replaces it with your local-name."))
+	}
+
 	@Test("Other push failures offer no Force Push", arguments: [
 		GitError.pushFailed(" ! [rejected]        feature -> feature (fetch first)"),
 		GitError.pushFailed("fatal: could not read from remote repository."),

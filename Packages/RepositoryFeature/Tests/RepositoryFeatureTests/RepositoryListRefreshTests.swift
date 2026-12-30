@@ -435,6 +435,37 @@ struct RepositoryListRefreshTests {
 		await store.finish()
 	}
 
+	@Test("a toolbar push that ends after the panel switched repositories belongs to the one pushed")
+	func toolbarPushOutlivesRepositorySwitch() async {
+		let store = makeStore(terminalActiveRepositoryPath: "/repos/beta")
+		store.exhaustivity = .off
+		for name in ["alpha", "beta"] {
+			await store.send(.didScanGroup(rootPath: "/repos/\(name)", rows: [mainRepo("/repos/\(name)", name: name)]))
+		}
+		store.exhaustivity = .on
+
+		let error = GitError.pushFailed(" ! [rejected]        feature -> feature (non-fast-forward)")
+		await store.send(.terminalLayout(.pushCompleted(repositoryPath: "/repos/alpha", result: nil, error: error))) {
+			$0.alert = RepositoryListReducer.pushFailedAlert(error: error, repositoryPath: "/repos/alpha")
+		}
+		await store.send(.alert(.dismiss)) {
+			$0.alert = nil
+		}
+
+		// Exhaustive: a refresh of beta, the repository on screen, fails here.
+		await store.send(.terminalLayout(.pushCompleted(
+			repositoryPath: "/repos/alpha",
+			result: GitPushHelper.PushResult(isUpToDate: false, message: "pushed"),
+			error: nil
+		)))
+		await store.receive { isHeaderRefresh($0, groupId: "/repos/alpha") } assert: {
+			$0.repositoryGroupsForTesting[id: "/repos/alpha"]?.header.isRefreshingStatus = true
+		}
+
+		store.exhaustivity = .off
+		await store.finish()
+	}
+
 	@Test("closing the staging sheet in terminal mode refreshes the opened repo's row")
 	func stagingSheetDismissalRefreshesActiveRow() async {
 		let store = makeStore(terminalActiveRepositoryPath: "/repos/alpha")

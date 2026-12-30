@@ -34,6 +34,17 @@ struct GitErrorPushRejectionTests {
 		#expect(error.nonFastForwardRejection == GitRejectedPush(localBranch: "local-name", remoteBranch: "remote-name"))
 	}
 
+	@Test("a HEAD refspec names the branch HEAD was on when the push ran")
+	func headRefspec() {
+		let message = " ! [rejected]        HEAD -> feature (non-fast-forward)"
+		#expect(
+			GitError.pushFailed(message, headBranch: "local-name").nonFastForwardRejection
+				== GitRejectedPush(localBranch: "local-name", remoteBranch: "feature")
+		)
+		// Detached: no local branch to force-push.
+		#expect(GitError.pushFailed(message).nonFastForwardRejection == nil)
+	}
+
 	@Test("other push failures name nothing", arguments: [
 		GitError.pushFailed(" ! [rejected]        feature -> feature (fetch first)"),
 		GitError.pushFailed(" ! [rejected]        feature -> feature (remote ref updated since checkout)"),
