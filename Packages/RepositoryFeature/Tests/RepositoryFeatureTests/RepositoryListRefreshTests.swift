@@ -428,7 +428,7 @@ struct RepositoryListRefreshTests {
 			$0.terminalLayout?.isPushing = false
 		}
 		await store.receive { isHeaderRefresh($0, groupId: "/repos/alpha") } assert: {
-			$0.repositoryGroupsForTesting[id: "/repos/alpha"]?.header.isRefreshingStatus = true
+			$0.repositoryGroups[id: "/repos/alpha"]?.header.isRefreshingStatus = true
 		}
 
 		store.exhaustivity = .off
@@ -459,7 +459,7 @@ struct RepositoryListRefreshTests {
 			error: nil
 		)))
 		await store.receive { isHeaderRefresh($0, groupId: "/repos/alpha") } assert: {
-			$0.repositoryGroupsForTesting[id: "/repos/alpha"]?.header.isRefreshingStatus = true
+			$0.repositoryGroups[id: "/repos/alpha"]?.header.isRefreshingStatus = true
 		}
 
 		store.exhaustivity = .off
