@@ -29,8 +29,8 @@ struct DeleteWorktreeConfirmationView: View {
 				.fixedSize(horizontal: false, vertical: true)
 				.padding(.horizontal)
 				.padding(.vertical, 8)
-				.background(Color.secondary.opacity(0.1))
-				.cornerRadius(6)
+				.background(Color.secondary.softFill)
+				.cornerRadius(CornerRadius.control)
 				.frame(maxWidth: .infinity)
 
 			// Nothing is left that could hold uncommitted changes.
@@ -79,7 +79,7 @@ struct DeleteWorktreeConfirmationView: View {
 				}
 				.keyboardShortcut(.defaultAction)
 				.buttonStyle(.scaledBorderedProminent)
-				.tint(.red)
+				.tint(.statusError)
 			}
 		}
 		.padding(24)

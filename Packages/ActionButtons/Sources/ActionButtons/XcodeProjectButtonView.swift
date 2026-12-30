@@ -94,7 +94,7 @@ public struct XcodeProjectButtonView: View {
 					icon: .systemImage(buttonIcon),
 					tooltip: buttonTooltip,
 					isProcessing: store.projectState.isProcessing,
-					tint: store.projectPath == nil ? .orange : nil,
+					tint: store.projectPath == nil ? .statusWarning : nil,
 					action: { store.send(.openProject) }
 				)
 				
@@ -114,7 +114,7 @@ public struct XcodeProjectButtonView: View {
 					ActionButton(
 						icon: .systemImage(buttonIcon),
 						tooltip: buttonTooltip,
-						color: store.projectPath == nil ? .orange : nil,
+						color: store.projectPath == nil ? .statusWarning : nil,
 						action: { store.send(.openProject) }
 					)
 				}

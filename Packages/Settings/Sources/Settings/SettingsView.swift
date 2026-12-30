@@ -41,7 +41,7 @@ private struct SettingsSection<Content: View>: View {
 		.padding()
 		.frame(maxWidth: .infinity, alignment: .leading)
 		.background(Color(NSColor.controlBackgroundColor))
-		.cornerRadius(8)
+		.cornerRadius(CornerRadius.panel)
 	}
 }
 
@@ -118,6 +118,7 @@ public struct SettingsView<Updates: View>: View {
 			// A fresh scroll view per page, so switching pages starts at the top.
 			.id(selectedCategory)
 		}
+		.respectsReduceMotion()
 		.navigationTitle(selectedCategory.title)
 		// The minimum fits the widest control on any page (the seven refresh intervals).
 		.frame(minWidth: 940, idealWidth: 1020, minHeight: 560, idealHeight: 720)
@@ -428,7 +429,7 @@ public struct SettingsView<Updates: View>: View {
 					Label("Clear Token", systemImage: "xmark.circle")
 				}
 				.buttonStyle(.scaledBordered)
-				.foregroundColor(.red)
+				.foregroundColor(.statusError)
 
 				Button(action: { store.send(.testYouTrackTokenButtonTapped) }) {
 					Label("Test Connection", systemImage: "checkmark.shield")
@@ -460,7 +461,7 @@ public struct SettingsView<Updates: View>: View {
 					Label("Clear Token", systemImage: "xmark.circle")
 				}
 				.buttonStyle(.scaledBordered)
-				.foregroundColor(.red)
+				.foregroundColor(.statusError)
 
 				Button(action: { store.send(.testGitHubTokenButtonTapped) }) {
 					Label("Test Connection", systemImage: "checkmark.shield")
@@ -571,7 +572,7 @@ public struct SettingsView<Updates: View>: View {
 					Label("Clear Token", systemImage: "xmark.circle")
 				}
 				.buttonStyle(.scaledBordered)
-				.foregroundColor(.red)
+				.foregroundColor(.statusError)
 
 				Button(action: { store.send(.testGitLabTokenButtonTapped) }) {
 					Label("Test Connection", systemImage: "checkmark.shield")
@@ -591,7 +592,7 @@ public struct SettingsView<Updates: View>: View {
 		if let problem {
 			HStack(alignment: .firstTextBaseline, spacing: 6) {
 				Image(systemName: "lock.trianglebadge.exclamationmark.fill")
-					.foregroundColor(.orange)
+					.foregroundColor(.statusWarning)
 				Text(problem)
 					.scaledFont(.caption)
 					.foregroundColor(.secondary)
@@ -623,7 +624,7 @@ public struct SettingsView<Updates: View>: View {
 		case let .success(username):
 			HStack(spacing: 6) {
 				Image(systemName: "checkmark.circle.fill")
-					.foregroundColor(.green)
+					.foregroundColor(.statusSuccess)
 				Text("Authenticated as \(username)")
 					.scaledFont(.caption)
 					.foregroundColor(.secondary)
@@ -632,7 +633,7 @@ public struct SettingsView<Updates: View>: View {
 		case let .verified(message):
 			HStack(alignment: .firstTextBaseline, spacing: 6) {
 				Image(systemName: "checkmark.circle.fill")
-					.foregroundColor(.green)
+					.foregroundColor(.statusSuccess)
 				Text(message)
 					.scaledFont(.caption)
 					.foregroundColor(.secondary)
@@ -642,7 +643,7 @@ public struct SettingsView<Updates: View>: View {
 		case let .failure(message):
 			HStack(alignment: .firstTextBaseline, spacing: 6) {
 				Image(systemName: "exclamationmark.triangle.fill")
-					.foregroundColor(.orange)
+					.foregroundColor(.statusWarning)
 				Text(message)
 					.scaledFont(.caption)
 					.foregroundColor(.secondary)
@@ -946,10 +947,10 @@ public struct SettingsView<Updates: View>: View {
 		.padding(2)
 		.background(Color(profile.background.nsColor))
 		.overlay(
-			RoundedRectangle(cornerRadius: 3)
+			RoundedRectangle(cornerRadius: CornerRadius.small)
 				.stroke(Color(profile.foreground.nsColor).opacity(0.5), lineWidth: 1)
 		)
-		.clipShape(RoundedRectangle(cornerRadius: 3))
+		.clipShape(RoundedRectangle(cornerRadius: CornerRadius.small))
 		.frame(width: 100, alignment: .leading)
 	}
 
@@ -1368,7 +1369,7 @@ public struct SettingsView<Updates: View>: View {
 		}
 		.padding(10)
 		.background(Color(NSColor.windowBackgroundColor))
-		.cornerRadius(6)
+		.cornerRadius(CornerRadius.control)
 	}
 
 	private func repoGroupHeader(groupId: String, settings: RepoGroupSettings, isExpanded: Bool) -> some View {

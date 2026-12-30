@@ -126,8 +126,8 @@ public struct PopUpMenuButton<Label: View>: View {
 				.padding(.horizontal, 4)
 				.padding(.vertical, 2)
 				.background(
-					Color.primary.opacity(isHovered || isMenuOpen ? 0.08 : 0),
-					in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+					isHovered || isMenuOpen ? Color.hoverFill : .clear,
+					in: RoundedRectangle(cornerRadius: CornerRadius.control, style: .continuous)
 				)
 				.contentShape(Rectangle())
 		}

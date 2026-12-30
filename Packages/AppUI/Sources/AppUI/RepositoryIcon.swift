@@ -25,7 +25,7 @@ public struct RepositoryIcon: View {
 				.symbolRenderingMode(.hierarchical)
 				.foregroundStyle(tint)
 				.frame(width: 32 * uiFontScale, height: 32 * uiFontScale)
-				.background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 8 * uiFontScale, style: .continuous))
+				.background(tint.badgeFill, in: RoundedRectangle(cornerRadius: CornerRadius.panel * uiFontScale, style: .continuous))
 
 			// Merge indicator badge
 			if isMergeInProgress {
@@ -33,7 +33,7 @@ public struct RepositoryIcon: View {
 					.font(.system(size: 10, weight: .semibold))
 					.foregroundColor(.white)
 					.frame(width: 16, height: 16)
-					.background(Circle().fill(Color.red))
+					.background(Circle().fill(Color.statusWarning))
 					.offset(x: 5, y: -5)
 			}
 		}

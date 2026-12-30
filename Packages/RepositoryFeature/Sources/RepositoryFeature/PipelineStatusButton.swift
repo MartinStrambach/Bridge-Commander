@@ -45,17 +45,17 @@ struct PipelineStatusButton: View {
 		}
 		return switch state {
 		case .success:
-			.green
+			.statusSuccess
 		case .failed:
-			.red
+			.statusError
 		case .running:
-			.blue
+			.statusInfo
 		case .pending,
 		     .created,
 		     .preparing,
 		     .waitingForResource,
 		     .scheduled:
-			.orange
+			.statusWarning
 		case .canceled,
 		     .skipped,
 		     .manual:

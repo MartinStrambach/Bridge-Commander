@@ -10,7 +10,7 @@ struct DeleteWorktreeButtonView: View {
 		ActionButton(
 			icon: .systemImage("trash"),
 			tooltip: "Remove worktree",
-			color: .red,
+			color: .statusError,
 			action: { store.send(.showConfirmation) }
 		)
 		.opacity(store.isRemoving ? 0 : 1)

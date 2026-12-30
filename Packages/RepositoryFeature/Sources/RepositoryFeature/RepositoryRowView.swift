@@ -21,6 +21,8 @@ struct RepositoryRowView: View {
 
 	@Environment(\.uiFontScale)
 	private var uiFontScale
+	@Environment(\.accessibilityReduceMotion)
+	private var reduceMotion
 
 	@SharedReader(.repositoryRowLayout)
 	private var rowLayout = RepositoryRowLayout.default
@@ -57,7 +59,7 @@ struct RepositoryRowView: View {
 							.fontWeight(.semibold)
 							.foregroundStyle(.secondary)
 							.rotationEffect(.degrees(collapsed ? 0 : 90))
-							.animation(.easeInOut(duration: 0.2), value: collapsed)
+							.animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: collapsed)
 							.frame(maxHeight: .infinity)
 							.padding(.horizontal, 4)
 							.contentShape(Rectangle())
@@ -194,7 +196,7 @@ struct RepositoryRowView: View {
 							RowChip(
 								systemImage: "questionmark.folder.fill",
 								text: "Missing folder",
-								color: .orange,
+								color: .statusWarning,
 								help: "Git finds no worktree at \(store.path) any more. Remove the worktree to clear this row."
 							)
 						}
@@ -215,14 +217,14 @@ struct RepositoryRowView: View {
 							.foregroundStyle(.secondary)
 
 							if store.gitActionsMenu.isMergeInProgress {
-								RowChip(systemImage: "arrow.triangle.merge", text: "Merge", color: .red)
+								RowChip(systemImage: "arrow.triangle.merge", text: "Merge", color: .statusWarning)
 							}
 
 							if !store.hasRemoteBranch {
 								RowChip(
 									systemImage: "icloud.slash.fill",
 									text: "No remote",
-									color: .orange,
+									color: .statusWarning,
 									help: "The branch has no remote counterpart"
 								)
 							}
@@ -296,7 +298,7 @@ struct RepositoryRowView: View {
 			.foregroundStyle(.blue)
 			.padding(.horizontal, 8)
 			.padding(.vertical, 2)
-			.background(Color.blue.opacity(0.14), in: Capsule())
+			.background(Color.blue.badgeFill, in: Capsule())
 			.lineLimit(1)
 			// Never truncated: a bare "…" badge says nothing, and the code review states beside
 			// it can give up their width instead.
@@ -312,7 +314,7 @@ struct RepositoryRowView: View {
 				RowChip(
 					systemImage: "checkmark",
 					text: "\(store.stagedChangesCount)",
-					color: .green,
+					color: .statusSuccess,
 					help: "Staged changes"
 				)
 			}
@@ -321,7 +323,7 @@ struct RepositoryRowView: View {
 				RowChip(
 					systemImage: "pencil",
 					text: "\(store.unstagedChangesCount)",
-					color: .orange,
+					color: .statusWarning,
 					help: "Unstaged changes"
 				)
 			}
@@ -330,7 +332,7 @@ struct RepositoryRowView: View {
 				RowChip(
 					systemImage: "arrow.up",
 					text: "\(store.unpushedCommitCount)",
-					color: .red,
+					color: .statusInfo,
 					help: "Commits to push"
 				)
 			}
@@ -339,7 +341,7 @@ struct RepositoryRowView: View {
 				RowChip(
 					systemImage: "arrow.down",
 					text: "\(store.commitsBehindCount)",
-					color: .blue,
+					color: .statusInfo,
 					help: "Commits to pull"
 				)
 			}
@@ -376,7 +378,7 @@ struct RepositoryRowView: View {
 				}
 				.padding(.horizontal, 8)
 				.padding(.vertical, 2)
-				.background(color.opacity(0.1), in: Capsule())
+				.background(color.softFill, in: Capsule())
 			}
 
 			if let iosCR = store.iosCR {
@@ -398,7 +400,7 @@ struct RepositoryRowView: View {
 				}
 				.padding(.horizontal, 8)
 				.padding(.vertical, 2)
-				.background(color.opacity(0.1), in: Capsule())
+				.background(color.softFill, in: Capsule())
 			}
 		}
 	}
@@ -481,7 +483,7 @@ struct RepositoryRowView: View {
 				ActionButton(
 					icon: .systemImage("xmark.circle"),
 					tooltip: "Remove from list",
-					color: .red,
+					color: .statusError,
 					action: remove
 				)
 			}
@@ -538,7 +540,7 @@ struct RepositoryRowView: View {
 					.scaledToFit()
 					.padding(4)
 					.frame(width: 25, height: 25)
-					.foregroundColor(.orange)
+					.foregroundColor(.statusWarning)
 					.help(prFetchError)
 			}
 
@@ -593,7 +595,7 @@ struct RepositoryRowView: View {
 					icon: .systemImage("exclamationmark.triangle.fill"),
 					tooltip: "Ticket \(store.ticketId ?? "") detected, but this repository has no YouTrack URL. "
 						+ "Set it in Settings to enable ticket integration.",
-					color: .orange,
+					color: .statusWarning,
 					action: { openSettings() }
 				)
 			}

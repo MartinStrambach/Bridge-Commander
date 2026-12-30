@@ -46,7 +46,7 @@ public struct AppSectionSwitcher: View {
 		.padding(2)
 		// Opaque, like the "Active terminals" chip beside it, so the control reads as one piece
 		// against the window background.
-		.background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
+		.background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: CornerRadius.panel))
 	}
 
 	private func segment(_ section: AppSection) -> some View {
@@ -67,7 +67,7 @@ public struct AppSectionSwitcher: View {
 						.foregroundStyle(.white)
 						.padding(.horizontal, 4)
 						.padding(.vertical, 1)
-						.background(.orange, in: Capsule())
+						.background(Color.statusWarning, in: Capsule())
 				}
 			}
 			.scaledFont(.headline)
@@ -76,8 +76,8 @@ public struct AppSectionSwitcher: View {
 			.padding(.vertical, 4)
 			.background {
 				if isSelected {
-					RoundedRectangle(cornerRadius: 5)
-						.fill(Color.accentColor.opacity(0.18))
+					RoundedRectangle(cornerRadius: CornerRadius.control)
+						.fill(Color.selectionFill)
 				}
 			}
 			.contentShape(Rectangle())

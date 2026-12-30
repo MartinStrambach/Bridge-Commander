@@ -159,6 +159,7 @@ struct RepositoryListReorderTests {
 		// takes: drop the groups, then let the scan rebuild them.
 		store.exhaustivity = .off
 		await store.send(.view(.clearButtonTapped))
+		await store.send(.alert(.presented(.removeAllRepositoriesConfirmed)))
 		store.state.$trackedRepoPaths.withLock {
 			$0 = ["/repos/gamma", "/repos/alpha", "/repos/beta"]
 		}

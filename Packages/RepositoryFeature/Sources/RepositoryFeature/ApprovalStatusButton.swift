@@ -33,15 +33,15 @@ struct ApprovalStatusButton: View {
 	private var color: Color {
 		switch status.decision {
 		case .approved:
-			.green
+			.statusSuccess
 		case .changesRequested:
-			.red
+			.statusError
 		// Missing approvals are treated as needing attention rather than as a quiet
 		// resting state: a ready MR short of its approvals is blocked, and orange is
 		// what the rest of the row uses for "this wants action" (no remote, draft,
 		// failed PR fetch).
 		case .reviewRequired:
-			.orange
+			.statusWarning
 		}
 	}
 
@@ -91,7 +91,7 @@ struct DraftStatusButton: View {
 		ActionButton(
 			icon: .systemImage("pencil.and.outline"),
 			tooltip: "Draft \(provider == .gitlab ? "merge request" : "pull request") — not ready for review",
-			color: .orange
+			color: .statusWarning
 		) {
 			NSWorkspace.shared.open(url)
 		}

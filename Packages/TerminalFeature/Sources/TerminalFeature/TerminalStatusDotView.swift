@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// An indicator dot showing terminal session state, 6pt by default.
-/// Green for a running terminal, amber for waitingForInput (pulsing unless told not to), clear
-/// otherwise.
+/// Green for a running terminal, amber for waitingForInput (pulsing unless told not to or Reduce
+/// Motion is on), clear otherwise.
 public struct TerminalStatusDotView: View {
 	public let status: TerminalSessionStatus?
 	public let size: CGFloat
@@ -11,6 +11,8 @@ public struct TerminalStatusDotView: View {
 	public let showsActive: Bool
 	/// `false` keeps the amber dot still, for a place close to what the user is reading.
 	public let pulses: Bool
+
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 
 	public init(
 		status: TerminalSessionStatus?,
@@ -25,7 +27,7 @@ public struct TerminalStatusDotView: View {
 	}
 
 	public var body: some View {
-		if status == .waitingForInput, pulses {
+		if status == .waitingForInput, pulses, !reduceMotion {
 			PulsingAmberDot(size: size)
 		}
 		else {

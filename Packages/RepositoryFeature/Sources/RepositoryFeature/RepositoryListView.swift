@@ -66,6 +66,7 @@ public struct RootRepositoryView: View {
 				.homerUIFontScale(uiFontScale)
 			}
 		}
+		.respectsReduceMotion()
 		// Not tied to the Homer section being shown: the open-question badge on the switcher
 		// needs the session from launch.
 		.task { homerStore.send(.start) }
@@ -361,7 +362,7 @@ struct RepositoryListView: View {
 
 					HeaderButton(
 						icon: "xmark.circle.fill",
-						tooltip: "Clear results",
+						tooltip: "Remove all repositories from the list",
 						action: { send(.clearButtonTapped) }
 					)
 				}
@@ -488,11 +489,11 @@ struct RepositoryListView: View {
 		}
 		.padding(.horizontal, 10)
 		.padding(.vertical, 6)
-		.background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+		.background(Color.insetFill, in: RoundedRectangle(cornerRadius: CornerRadius.panel, style: .continuous))
 		.overlay {
-			RoundedRectangle(cornerRadius: 8, style: .continuous)
+			RoundedRectangle(cornerRadius: CornerRadius.panel, style: .continuous)
 				.strokeBorder(
-					isSearchFocused ? Color.accentColor.opacity(0.7) : Color.primary.opacity(0.08),
+					isSearchFocused ? Color.accentColor.opacity(0.7) : Color.hairline,
 					lineWidth: isSearchFocused ? 1.5 : 1
 				)
 		}

@@ -49,7 +49,7 @@ public struct RepositoryDetailView: View {
 								}
 							}
 					}
-					.tint(.orange)
+					.tint(.statusInfo)
 					.help(store.isPushing
 						? "Pushing commits to remote…"
 						: "Push \(store.unpushedCommitsCount) unpushed commit(s) to remote")

@@ -23,14 +23,14 @@ struct UnresolvedDiscussionsBadge: View {
 					.scaledFont(.caption)
 					.lineLimit(1)
 			}
-			.foregroundColor(.orange)
+			.foregroundColor(.statusWarning)
 			.padding(.horizontal, 6)
 			.padding(.vertical, 2)
 			// Stretch the pill to whatever width the enclosing VStack settles on,
 			// so the badge always matches the PR button's width above it.
 			.frame(maxWidth: .infinity)
-			.background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
-			.contentShape(RoundedRectangle(cornerRadius: 4))
+			.background(Color.statusWarning.badgeFill, in: RoundedRectangle(cornerRadius: CornerRadius.small))
+			.contentShape(RoundedRectangle(cornerRadius: CornerRadius.small))
 		}
 		.buttonStyle(.plain)
 		.help(tooltip)

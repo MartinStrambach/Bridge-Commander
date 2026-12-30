@@ -195,15 +195,15 @@ extension GitActionsMenuReducer.State {
 			return GitRunningOperation(text: "Fetching...", color: .cyan, helpText: "Fetching updates from remote...")
 		}
 		if pullButton.isPulling {
-			return GitRunningOperation(text: "Pulling...", color: .blue, helpText: "Pulling changes from remote...")
+			return GitRunningOperation(text: "Pulling...", color: .statusInfo, helpText: "Pulling changes from remote...")
 		}
 		if pushButton.isPushing {
-			return GitRunningOperation(text: "Pushing...", color: .green, helpText: "Pushing commits to remote...")
+			return GitRunningOperation(text: "Pushing...", color: .statusInfo, helpText: "Pushing commits to remote...")
 		}
 		if mergeMasterButton.isMergingMaster {
 			return GitRunningOperation(
 				text: "Merging...",
-				color: .orange,
+				color: .statusInfo,
 				helpText: "Merging \(defaultBranchName) branch..."
 			)
 		}
@@ -222,7 +222,7 @@ extension GitActionsMenuReducer.State {
 			)
 		}
 		if abortMergeButton.isAbortingMerge {
-			return GitRunningOperation(text: "Aborting...", color: .red, helpText: "Aborting merge...")
+			return GitRunningOperation(text: "Aborting...", color: .statusError, helpText: "Aborting merge...")
 		}
 		if let operation = stashButton.operation {
 			return GitRunningOperation(
@@ -232,7 +232,7 @@ extension GitActionsMenuReducer.State {
 			)
 		}
 		if discardButton.isProcessing {
-			return GitRunningOperation(text: "Discarding...", color: .red, helpText: "Discarding local changes...")
+			return GitRunningOperation(text: "Discarding...", color: .statusError, helpText: "Discarding local changes...")
 		}
 		return nil
 	}

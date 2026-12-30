@@ -9,7 +9,7 @@ import SwiftUI
 /// row bounds the work to the visible rows, so the card is assembled from a top cap (header), a
 /// side border on each row and a bottom cap (footer).
 enum HunkCard {
-	static let cornerRadius: CGFloat = 6
+	static let cornerRadius = CornerRadius.control
 	static let borderWidth: CGFloat = 1
 	/// Space between the card and the diff pane's edge.
 	static let horizontalInset: CGFloat = 12

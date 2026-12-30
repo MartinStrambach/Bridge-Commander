@@ -70,6 +70,10 @@ judgement those cannot make.
 - **Text scales**: `.scaledFont(...)` instead of `.font(...)`, `.scaledBordered` /
   `.scaledBorderedProminent` / `.scaledAutomatic` on text buttons. A literal font size is
   only for a glyph in a fixed frame. [`Packages/AppUI/README.md`](Packages/AppUI/README.md).
+- **Radii, fills and status colours come from AppUI's `DesignTokens.swift`**, not literals, and
+  red means a failure or a destructive action, never a routine state. An `.animation(_:value:)`
+  that moves something checks `accessibilityReduceMotion`; a new sheet that animates calls
+  `respectsReduceMotion()`. [`Packages/AppUI/README.md`](Packages/AppUI/README.md).
 - **Menu items show their icons on macOS 27**: `.labelStyle(.titleAndIcon)` on a SwiftUI
   `Menu`'s content and again on every nested `Menu`; `preferredImageVisibility = .visible`
   on an `NSMenuItem`. CLAUDE.md, "Patterns".

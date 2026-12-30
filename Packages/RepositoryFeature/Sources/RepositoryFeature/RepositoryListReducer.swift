@@ -197,6 +197,7 @@ struct RepositoryListReducer {
 
 		enum Alert: Equatable {
 			case dismiss
+			case removeAllRepositoriesConfirmed
 			case closeLastTabConfirmed(sessionId: UUID)
 			case quitAppConfirmed
 			case forcePushConfirmed(repositoryPath: String, rejected: GitRejectedPush)
@@ -226,6 +227,28 @@ struct RepositoryListReducer {
 			}
 		} message: {
 			TextState(error.localizedDescription + "\n\n" + PushButtonReducer.forcePushExplanation(for: rejected))
+		}
+	}
+
+	/// Asked before the list is emptied: its order is the user's own, and only an
+	/// exported settings file could bring it back.
+	static func removeAllRepositoriesAlert(count: Int) -> AlertState<Action.Alert> {
+		AlertState {
+			TextState("Remove All Repositories?")
+		} actions: {
+			ButtonState(role: .destructive, action: .removeAllRepositoriesConfirmed) {
+				TextState("Remove All")
+			}
+			ButtonState(role: .cancel, action: .dismiss) {
+				TextState("Cancel")
+			}
+		} message: {
+			TextState(
+				"""
+				This takes \(count == 1 ? "1 repository" : "\(count) repositories") off the list, and its order \
+				is lost. Nothing is deleted from disk.
+				"""
+			)
 		}
 	}
 
@@ -533,15 +556,10 @@ struct RepositoryListReducer {
 				return .none
 
 			case .view(.clearButtonTapped):
-				state.repositoryGroups.removeAll()
-				state.$trackedRepoPaths.withLock { $0.removeAll() }
-				state.$collapsedRepoPaths.withLock { $0.removeAll() }
-				state.isScanning = false
-				state.watchedRepositoryPaths = []
-				return .merge(
-					.cancel(id: CancellableId.periodicRefresh),
-					.cancel(id: CancellableId.repositoryWatch)
-				)
+				// The tracked paths rather than the groups: a repository whose folder is gone has no
+				// group, and goes with the rest.
+				state.alert = Self.removeAllRepositoriesAlert(count: state.trackedRepoPaths.count)
+				return .none
 
 			case let .view(.addRepository(path)):
 				return .send(.addRepository(path))
@@ -1325,6 +1343,20 @@ struct RepositoryListReducer {
 				return .none
 
 			// MARK: - Alert
+
+			case .alert(.presented(.removeAllRepositoriesConfirmed)):
+				state.repositoryGroups.removeAll()
+				state.$trackedRepoPaths.withLock { $0.removeAll() }
+				state.$collapsedRepoPaths.withLock { $0.removeAll() }
+				state.isScanning = false
+				state.watchedRepositoryPaths = []
+				return .merge(
+					// A scan started before the answer, also one while the alert was up, would put its
+					// repositories back on screen without tracking them.
+					.cancel(id: CancellableId.scan),
+					.cancel(id: CancellableId.periodicRefresh),
+					.cancel(id: CancellableId.repositoryWatch)
+				)
 
 			case let .alert(.presented(.closeLastTabConfirmed(sessionId))):
 				return .send(.terminalLayout(.killTab(sessionId: sessionId)))
