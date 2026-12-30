@@ -37,6 +37,7 @@
 		93B1A0012FF0000100AE9EB8 /* SimulatorFeature */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = SimulatorFeature; path = Packages/SimulatorFeature; sourceTree = "<group>"; };
 		93E7A1D42FB0000100AE9EB8 /* YouTrackMenu */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = YouTrackMenu; path = Packages/YouTrackMenu; sourceTree = "<group>"; };
 		93D1FF012FF1000100AE9EB8 /* DiffModelMapping */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = DiffModelMapping; path = Packages/DiffModelMapping; sourceTree = "<group>"; };
+		93AC72012FF2000100AE9EB8 /* KeychainStorage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = KeychainStorage; path = Packages/KeychainStorage; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -91,6 +92,7 @@
 				932CED7B2F793C71004ED67F /* GitCore */,
 				93761C4F2FA4111100AE9EB8 /* GitGraphFeature */,
 				93A44E5A2F92DBBC000EC92E /* GitHosting */,
+				93AC72012FF2000100AE9EB8 /* KeychainStorage */,
 				93761C4E2F7A6D5D0049F6F0 /* ProcessExecution */,
 				932CED7C2F793C71004ED67F /* RepositoryFeature */,
 				932CED7D2F793C71004ED67F /* Settings */,
