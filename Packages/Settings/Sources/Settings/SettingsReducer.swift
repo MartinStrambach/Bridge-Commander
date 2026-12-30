@@ -353,23 +353,37 @@ public struct SettingsReducer {
 		}
 	}
 
-	static var exportTokensAlert: AlertState<Action.Alert> {
-		AlertState {
-			TextState("Include Access Tokens?")
+	/// Asks whether tokens go in the file, and names those that cannot. With none that can, there is
+	/// nothing to include, but going straight to the save panel would hide that they are missing.
+	static func exportTokensAlert(for state: State) -> AlertState<Action.Alert> {
+		var paragraphs: [String] = []
+		if state.hasTokens {
+			paragraphs.append(
+				"The settings file is plain text. With tokens included, anyone who can read it can use your YouTrack, GitHub and GitLab accounts."
+			)
+		}
+		let unreadable = state.unreadableTokenNames
+		if !unreadable.isEmpty {
+			paragraphs.append(
+				"Left out, because the Keychain could not be read: \(unreadable.joined(separator: ", ")). Settings ▸ Accounts says why and can try again."
+			)
+		}
+		return AlertState {
+			TextState(state.hasTokens ? "Include Access Tokens?" : "Access Tokens Cannot Be Exported")
 		} actions: {
 			ButtonState(action: .exportSettings(includingTokens: false)) {
 				TextState("Export Without Tokens")
 			}
-			ButtonState(action: .exportSettings(includingTokens: true)) {
-				TextState("Include Tokens")
+			if state.hasTokens {
+				ButtonState(action: .exportSettings(includingTokens: true)) {
+					TextState("Include Tokens")
+				}
 			}
 			ButtonState(role: .cancel) {
 				TextState("Cancel")
 			}
 		} message: {
-			TextState(
-				"The settings file is plain text. With tokens included, anyone who can read it can use your YouTrack, GitHub and GitLab accounts."
-			)
+			TextState(paragraphs.joined(separator: "\n\n"))
 		}
 	}
 
@@ -1135,13 +1149,11 @@ public struct SettingsReducer {
 				return .none
 
 			case .exportSettingsButtonTapped:
-				// Asked only when there is a token to leave out.
-				let hasTokens = ![state.youtrackAuthToken, state.githubToken, state.gitlabToken]
-					.allSatisfy(\.isEmpty) || state.githubOwnerTokens.hasTokens
-				guard hasTokens else {
+				// Asked only when there is a token to leave out, or one that has to be.
+				guard state.hasTokens || !state.unreadableTokenNames.isEmpty else {
 					return exportSettings(includingTokens: false, state: &state)
 				}
-				state.alert = Self.exportTokensAlert
+				state.alert = Self.exportTokensAlert(for: state)
 				return .none
 
 			case let .alert(.presented(.exportSettings(includingTokens))):

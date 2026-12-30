@@ -208,6 +208,7 @@ struct KeychainKeyTests {
 				$token.loadError as? KeychainError
 					== (writeFails ? .moveFailed(errSecInteractionNotAllowed) : .moveNotConfirmed)
 			)
+			#expect(!$token.isUnread)
 			#expect(preferences.string(forKey: "token") == "abc")
 
 			await #expect(throws: KeychainError.self) { try await $token.load() }
@@ -246,15 +247,18 @@ struct KeychainKeyTests {
 			@Shared(.keychain("token")) var token = ""
 			#expect(token == "")
 			#expect($token.loadError as? KeychainError == .readFailed(errSecAuthFailed))
+			#expect($token.isUnread)
 
 			$token.withLock { $0 = "typed" }
 			#expect($token.saveError as? KeychainError == .wouldReplaceUnread)
+			#expect($token.isUnread)
 			#expect(items.value("token") == "abc")
 
 			items.update { $0.failsReads = false }
 			try? await $token.load()
 			#expect(token == "abc")
 			#expect($token.loadError == nil)
+			#expect(!$token.isUnread)
 			$token.withLock { $0 = "new" }
 			#expect(items.value("token") == "new")
 			#expect($token.saveError == nil)

@@ -179,7 +179,7 @@ struct GitHubOwnerTokenSettingsTests {
 		}
 
 		await store.send(.exportSettingsButtonTapped) {
-			$0.alert = SettingsReducer.exportTokensAlert
+			$0.alert = SettingsReducer.exportTokensAlert(for: $0)
 		}
 	}
 
