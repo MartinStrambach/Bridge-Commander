@@ -20,7 +20,8 @@ struct ZoomableImageLayerView: NSViewRepresentable {
 
 	func updateNSView(_ nsView: ZoomableImageNSView, context: Context) {
 		nsView.onZoomChange = { zoom = $0 }
-		nsView.onReset = { withAnimation(.snappy) { zoom = .identity } }
+		let reduceMotion = context.environment.accessibilityReduceMotion
+		nsView.onReset = { withAnimation(reduceMotion ? nil : .snappy) { zoom = .identity } }
 		// A SwiftUI animation (the reset) becomes a Core Animation one; gesture updates carry none
 		// and apply immediately.
 		nsView.update(image: image, zoom: zoom, animated: context.transaction.animation != nil)

@@ -14,6 +14,8 @@ public struct ImageDiffView: View {
 	/// "bytes are not a decodable image".
 	@State private var decoded: DecodedImages?
 	@State private var zoom = ImageZoom.identity
+	@Environment(\.accessibilityReduceMotion)
+	private var reduceMotion
 
 	public init(imageDiff: ImageDiff) {
 		self.imageDiff = imageDiff
@@ -50,7 +52,7 @@ public struct ImageDiffView: View {
 				.foregroundStyle(.secondary)
 
 			Button("Reset Zoom") {
-				withAnimation(.snappy) { zoom = .identity }
+				withAnimation(reduceMotion ? nil : .snappy) { zoom = .identity }
 			}
 			.buttonStyle(.scaledAutomatic)
 			.controlSize(.small)
@@ -188,13 +190,13 @@ private struct ImageDiffPane: View {
 				// `ZoomableImageLayerView` for why they are not SwiftUI gestures.
 				ZoomableImageLayerView(image: decoded.cgImage, zoom: $zoom)
 					.aspectRatio(decoded.image.size, contentMode: .fit)
-					.clipShape(RoundedRectangle(cornerRadius: 4))
+					.clipShape(RoundedRectangle(cornerRadius: CornerRadius.small))
 					.background(
 						CheckerboardBackground()
-							.clipShape(RoundedRectangle(cornerRadius: 4))
+							.clipShape(RoundedRectangle(cornerRadius: CornerRadius.small))
 					)
 					.overlay(
-						RoundedRectangle(cornerRadius: 4)
+						RoundedRectangle(cornerRadius: CornerRadius.small)
 							.stroke(Color(nsColor: .separatorColor), lineWidth: 1)
 					)
 					.frame(maxWidth: .infinity)
@@ -240,11 +242,11 @@ private struct ImageDiffPane: View {
 			.frame(maxWidth: .infinity)
 			.frame(height: Self.minPaneHeight)
 			.background(
-				RoundedRectangle(cornerRadius: 4)
+				RoundedRectangle(cornerRadius: CornerRadius.small)
 					.fill(Color(nsColor: .textBackgroundColor))
 			)
 			.overlay(
-				RoundedRectangle(cornerRadius: 4)
+				RoundedRectangle(cornerRadius: CornerRadius.small)
 					.stroke(Color(nsColor: .separatorColor), lineWidth: 1)
 			)
 	}

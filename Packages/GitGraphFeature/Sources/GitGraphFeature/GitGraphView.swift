@@ -187,9 +187,9 @@ public struct GitGraphView: View {
 			}
 			.padding(.horizontal, 8)
 			.padding(.vertical, 4)
-			.background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+			.background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: CornerRadius.panel))
 			.overlay {
-				RoundedRectangle(cornerRadius: 6)
+				RoundedRectangle(cornerRadius: CornerRadius.panel)
 					.strokeBorder(Color(nsColor: .separatorColor))
 			}
 			.frame(width: 280)
@@ -492,7 +492,7 @@ public struct GitGraphView: View {
 			Spacer()
 			Image(systemName: "exclamationmark.triangle.fill")
 				.scaledFont(.largeTitle)
-				.foregroundColor(.red)
+				.foregroundColor(.statusError)
 			Text("Failed to load commit history")
 				.scaledFont(.headline)
 			Text(message)
@@ -754,7 +754,7 @@ private struct GitGraphRowView: View {
 		}
 		.padding(.horizontal, 6)
 		.padding(.vertical, 2)
-		.background(refColor(ref.kind).opacity(ref.isHead ? 1 : 0.18), in: Capsule())
+		.background(ref.isHead ? refColor(ref.kind) : refColor(ref.kind).badgeFill, in: Capsule())
 		.foregroundStyle(ref.isHead ? Color.white : refColor(ref.kind))
 	}
 

@@ -122,7 +122,7 @@ struct TerminalLayoutView: View {
 						.scaledFont(.caption)
 						.foregroundColor(showOnlyWithTerminals ? .green : .secondary)
 						.padding(8)
-						.background(Color.secondary.opacity(showOnlyWithTerminals ? 0.2 : 0.1), in: RoundedRectangle(cornerRadius: 6))
+						.background(showOnlyWithTerminals ? Color.secondary.badgeFill : Color.secondary.softFill, in: RoundedRectangle(cornerRadius: CornerRadius.control))
 						.contentShape(Rectangle())
 				}
 				.buttonStyle(.plain)
@@ -227,8 +227,8 @@ struct TerminalLayoutView: View {
 			}
 			.padding(.horizontal, 8)
 			.padding(.vertical, 6)
-			.background(isActive ? Color.accentColor.opacity(0.15) : Color.clear)
-			.cornerRadius(6)
+			.background(isActive ? Color.selectionFill : Color.clear)
+			.cornerRadius(CornerRadius.control)
 			.contentShape(Rectangle())
 		}
 		.buttonStyle(.plain)

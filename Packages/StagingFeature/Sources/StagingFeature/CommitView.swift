@@ -15,7 +15,7 @@ struct CommitView: View {
 				.scaledFont(.body)
 				.frame(height: 120)
 				.overlay(
-					RoundedRectangle(cornerRadius: 6)
+					RoundedRectangle(cornerRadius: CornerRadius.control)
 						.stroke(Color(NSColor.separatorColor), lineWidth: 1)
 				)
 				.overlay(alignment: .topLeading) {

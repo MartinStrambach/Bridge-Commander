@@ -6,7 +6,7 @@ public struct BannerView: View {
 	public let icon: String
 	public let title: String
 	public var subtitle: String?
-	public var color: Color = .orange
+	public var color: Color = .statusWarning
 	public var actionLabel: String?
 	public var actionSystemImage: String?
 	public var actionHelp: String?
@@ -18,7 +18,7 @@ public struct BannerView: View {
 		icon: String,
 		title: String,
 		subtitle: String? = nil,
-		color: Color = .orange,
+		color: Color = .statusWarning,
 		actionLabel: String? = nil,
 		actionSystemImage: String? = nil,
 		actionHelp: String? = nil,
@@ -90,7 +90,7 @@ public struct BannerView: View {
 		}
 		.padding(.horizontal)
 		.padding(.vertical, 10)
-		.background(color.opacity(0.1))
+		.background(color.softFill)
 	}
 }
 

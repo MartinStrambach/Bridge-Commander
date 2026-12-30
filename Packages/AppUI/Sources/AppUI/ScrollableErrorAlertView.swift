@@ -57,7 +57,7 @@ public struct ScrollableAlertView: View {
 		VStack(alignment: .leading, spacing: 16) {
 			HStack(alignment: .center, spacing: 12) {
 				Image(systemName: store.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-					.foregroundStyle(store.isError ? .red : .green)
+					.foregroundStyle(store.isError ? Color.statusError : .statusSuccess)
 					.scaledFont(size: 32)
 				Text(store.title)
 					.scaledFont(.headline)
@@ -73,9 +73,9 @@ public struct ScrollableAlertView: View {
 			}
 			.frame(height: 200)
 			.background(Color(NSColor.textBackgroundColor))
-			.clipShape(RoundedRectangle(cornerRadius: 6))
+			.clipShape(RoundedRectangle(cornerRadius: CornerRadius.control))
 			.overlay(
-				RoundedRectangle(cornerRadius: 6)
+				RoundedRectangle(cornerRadius: CornerRadius.control)
 					.stroke(Color(NSColor.separatorColor), lineWidth: 1)
 			)
 

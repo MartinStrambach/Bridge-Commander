@@ -51,6 +51,8 @@ public struct SimulatorPaneView: View {
 	/// so it applies to that width rather than accumulating onto every intermediate one.
 	@State private var dragStartWidth: CGFloat?
 
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+
 	/// The width the user chose, else the fitting one, within limits that keep the terminal usable.
 	/// Rotating never changes it — the screen fits itself inside instead.
 	private var paneWidth: CGFloat {
@@ -93,7 +95,7 @@ public struct SimulatorPaneView: View {
 				.overlay(alignment: .top) {
 					if let notice = store.notice {
 						noticeBanner(notice)
-							.transition(.move(edge: .top).combined(with: .opacity))
+							.transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
 					}
 				}
 				.animation(.easeOut(duration: 0.2), value: store.notice)
@@ -367,8 +369,8 @@ public struct SimulatorPaneView: View {
 			} label: {
 				Image(systemName: "stop.circle.fill")
 					.scaledFont(size: 12)
-					.foregroundStyle(.red)
-					.symbolEffect(.pulse)
+					.foregroundStyle(Color.statusError)
+					.symbolEffect(.pulse, isActive: !reduceMotion)
 					.frame(width: 22, height: 22)
 					.contentShape(Rectangle())
 			}
@@ -560,13 +562,13 @@ public struct SimulatorPaneView: View {
 			icon: notice.icon,
 			title: notice.title,
 			subtitle: notice.subtitle,
-			color: .green,
+			color: .statusSuccess,
 			actionLabel: notice.fileURL == nil ? nil : "Show in Finder",
 			onAction: notice.fileURL == nil ? nil : { store.send(.showNoticeFileInFinderTapped) },
 			onDismiss: { store.send(.noticeDismissed) }
 		)
 		.background(.regularMaterial)
-		.clipShape(RoundedRectangle(cornerRadius: 10))
+		.clipShape(RoundedRectangle(cornerRadius: CornerRadius.card))
 		.shadow(color: .black.opacity(0.2), radius: 8, y: 2)
 		.padding(8)
 	}
@@ -575,7 +577,7 @@ public struct SimulatorPaneView: View {
 		BannerView(
 			icon: "exclamationmark.triangle.fill",
 			title: message,
-			color: .orange,
+			color: .statusWarning,
 			onDismiss: store.errorMessage == nil ? nil : { store.send(.errorDismissed) }
 		)
 	}

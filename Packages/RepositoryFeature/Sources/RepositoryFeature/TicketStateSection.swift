@@ -1,3 +1,4 @@
+import AppUI
 import SwiftUI
 import ToolsIntegration
 
@@ -58,12 +59,12 @@ enum TicketStateSection: Int, Comparable {
 	/// those keep the neutral fill.
 	var background: Color? {
 		switch self {
-		case .done: Color.mint.opacity(0.1)
+		case .done: Color.mint.softFill
 
 		case .accepted,
-		     .waitingToAcceptation: Color.blue.opacity(0.15)
+		     .waitingToAcceptation: Color.blue.softFill
 
-		case .inProgress: Color.orange.opacity(0.1)
+		case .inProgress: Color.orange.softFill
 
 		case .noTicket,
 		     .open,

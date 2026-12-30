@@ -1,3 +1,4 @@
+import AppUI
 import Settings
 import SwiftUI
 
@@ -52,7 +53,7 @@ enum RowSection: Equatable {
 	}
 
 	/// Enough to set a header apart from the rows under it, without claiming a state.
-	private static let neutralBackground = Color.secondary.opacity(0.08)
+	private static let neutralBackground = Color.secondary.softFill
 }
 
 /// A section header, and the rows it introduces.

@@ -10,11 +10,11 @@ struct RowCardBackground: View {
 	var isHovered: Bool
 
 	var body: some View {
-		let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+		let shape = RoundedRectangle(cornerRadius: CornerRadius.card, style: .continuous)
 		shape
 			.fill(Self.fill(isGroupHeader: isGroupHeader))
 			.overlay {
-				shape.strokeBorder(Color.primary.opacity(isHovered ? 0.18 : 0.07))
+				shape.strokeBorder(isHovered ? Color.primary.opacity(0.18) : .hairline)
 			}
 			.shadow(color: .black.opacity(isGroupHeader ? 0.07 : 0.04), radius: 1.5, y: 1)
 			.animation(.easeOut(duration: 0.12), value: isHovered)
@@ -75,7 +75,7 @@ struct RowChip: View {
 		.foregroundStyle(color)
 		.padding(.horizontal, 6)
 		.padding(.vertical, 2)
-		.background(color.opacity(0.14), in: Capsule())
+		.background(color.badgeFill, in: Capsule())
 		.fixedSize()
 	}
 }

@@ -132,7 +132,7 @@ struct TerminalPanelView: View {
 						.foregroundStyle(.secondary)
 						.padding(.horizontal, 4)
 						.padding(.vertical, 2)
-						.background(.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
+						.background(Color.secondary.badgeFill, in: RoundedRectangle(cornerRadius: CornerRadius.small))
 						.layoutPriority(1)
 				}
 
@@ -192,7 +192,7 @@ struct TerminalPanelView: View {
 				}
 				.buttonStyle(.scaledBordered)
 				.controlSize(.small)
-				.tint(.orange)
+				.tint(.statusInfo)
 				.disabled(store.isPushing)
 			}
 
@@ -206,7 +206,7 @@ struct TerminalPanelView: View {
 					.scaledToFit()
 					.padding(4)
 					.frame(width: 22, height: 22)
-					.foregroundColor(.orange)
+					.foregroundColor(.statusWarning)
 					.help(prFetchError)
 			}
 
@@ -619,8 +619,8 @@ struct TerminalPanelView: View {
 		}
 		.padding(.horizontal, 10)
 		.padding(.vertical, 6)
-		.background(isActive ? Color.accentColor.opacity(0.15) : Color.clear)
-		.cornerRadius(6)
+		.background(isActive ? Color.selectionFill : Color.clear)
+		.cornerRadius(CornerRadius.control)
 		.contentShape(Rectangle())
 		.onTapGesture {
 			onSelectTab(session.id)
@@ -654,7 +654,7 @@ struct TerminalPanelView: View {
 		VStack(spacing: 16) {
 			Image(systemName: "exclamationmark.triangle.fill")
 				.scaledFont(.largeTitle)
-				.foregroundColor(.red)
+				.foregroundColor(.statusError)
 			Text("Terminal failed to start")
 				.scaledFont(.headline)
 			Text(message)

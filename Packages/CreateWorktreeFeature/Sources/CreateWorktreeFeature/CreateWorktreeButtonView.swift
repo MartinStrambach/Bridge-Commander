@@ -77,6 +77,7 @@ struct CreateWorktreeDialogView: View {
 		}
 		// Grows with the "Start from" menu, which names the selected base branch in full.
 		.frame(minWidth: 520, maxWidth: 800)
+		.respectsReduceMotion()
 	}
 
 	// MARK: - Header & footer
@@ -320,7 +321,7 @@ struct CreateWorktreeDialogView: View {
 			if let worktree = store.selectedPullRequestWorktree {
 				Label("Already checked out in \(worktree.name)", systemImage: "exclamationmark.triangle")
 					.scaledFont(.caption)
-					.foregroundStyle(.orange)
+					.foregroundStyle(Color.statusWarning)
 					.lineLimit(1)
 					.truncationMode(.middle)
 					.help(worktree.path)
@@ -403,10 +404,10 @@ struct CreateWorktreeDialogView: View {
 		VStack(spacing: 6) {
 			Image(systemName: systemImage)
 				.scaledFont(.title2)
-				.foregroundStyle(isError ? AnyShapeStyle(.orange) : AnyShapeStyle(.tertiary))
+				.foregroundStyle(isError ? AnyShapeStyle(Color.statusWarning) : AnyShapeStyle(.tertiary))
 			Text(text)
 				.scaledFont(.callout)
-				.foregroundColor(isError ? .orange : .secondary)
+				.foregroundColor(isError ? .statusWarning : .secondary)
 				.multilineTextAlignment(.center)
 		}
 		.padding()
@@ -466,15 +467,15 @@ private struct DialogSection<Accessory: View, Content: View>: View {
 			// Keeps the cards aligned whether or not the title has a control beside it.
 			.frame(minHeight: 18)
 
-			let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+			let shape = RoundedRectangle(cornerRadius: CornerRadius.card, style: .continuous)
 			VStack(alignment: .leading, spacing: 10) {
 				content
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.padding(12)
-			.background(Color.primary.opacity(0.035), in: shape)
+			.background(Color.insetFill, in: shape)
 			.overlay {
-				shape.strokeBorder(Color.primary.opacity(0.08))
+				shape.strokeBorder(Color.hairline)
 			}
 		}
 	}
@@ -491,7 +492,7 @@ private struct DialogSearchField: View {
 	private var isFocused: Bool
 
 	var body: some View {
-		let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+		let shape = RoundedRectangle(cornerRadius: CornerRadius.panel, style: .continuous)
 		HStack(spacing: 6) {
 			Image(systemName: "magnifyingglass")
 				.foregroundStyle(.secondary)
@@ -515,7 +516,7 @@ private struct DialogSearchField: View {
 		.background(Color(nsColor: .textBackgroundColor), in: shape)
 		.overlay {
 			shape.strokeBorder(
-				isFocused ? Color.accentColor : Color.primary.opacity(0.12),
+				isFocused ? Color.accentColor : Color.hairline,
 				lineWidth: isFocused ? 2 : 1
 			)
 		}
@@ -532,13 +533,13 @@ private extension View {
 
 	/// A selectable list inset into a section, on the text background with rounded corners.
 	func dialogList(height: CGFloat) -> some View {
-		let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+		let shape = RoundedRectangle(cornerRadius: CornerRadius.panel, style: .continuous)
 		return listStyle(.inset)
 			.scrollContentBackground(.hidden)
 			.background(Color(nsColor: .textBackgroundColor), in: shape)
 			.clipShape(shape)
 			.overlay {
-				shape.strokeBorder(Color.primary.opacity(0.1))
+				shape.strokeBorder(Color.hairline)
 			}
 			.frame(height: height)
 	}
@@ -568,7 +569,7 @@ private struct NewTicketSourceView: View {
 		if let error = store.projectsError ?? store.fieldsError {
 			Text(error)
 				.scaledFont(.caption)
-				.foregroundColor(.orange)
+				.foregroundColor(.statusWarning)
 		}
 
 		TextField("Summary", text: $store.summary)
@@ -735,7 +736,7 @@ private struct PullRequestRow: View {
 						.foregroundStyle(.secondary)
 						.padding(.horizontal, 6)
 						.padding(.vertical, 1)
-						.background(Color.secondary.opacity(0.16), in: Capsule())
+						.background(Color.secondary.badgeFill, in: Capsule())
 				}
 				if let existingWorktree {
 					Label("Checked out", systemImage: "folder.fill")
@@ -745,7 +746,7 @@ private struct PullRequestRow: View {
 						.foregroundStyle(.secondary)
 						.padding(.horizontal, 6)
 						.padding(.vertical, 1)
-						.background(Color.secondary.opacity(0.16), in: Capsule())
+						.background(Color.secondary.badgeFill, in: Capsule())
 						.help("Already checked out in \(existingWorktree.path)")
 				}
 			}

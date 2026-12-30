@@ -17,9 +17,9 @@ public struct HunkActionButton: View {
 				.padding(.vertical, 4)
 				.background(Color(nsColor: .controlBackgroundColor))
 				.foregroundStyle(.primary)
-				.cornerRadius(4)
+				.cornerRadius(CornerRadius.small)
 				.overlay(
-					RoundedRectangle(cornerRadius: 4)
+					RoundedRectangle(cornerRadius: CornerRadius.small)
 						.stroke(Color(nsColor: .separatorColor), lineWidth: 0.5)
 				)
 		}

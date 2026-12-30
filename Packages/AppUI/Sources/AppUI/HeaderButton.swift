@@ -18,7 +18,7 @@ public struct HeaderButton: View {
 				.font(.system(size: 14, weight: .medium))
 				.foregroundStyle(color)
 				.frame(width: 28, height: 28)
-				.background(Color.primary.opacity(isHovered ? 0.1 : 0), in: Circle())
+				.background(isHovered ? Color.hoverFill : .clear, in: Circle())
 				.contentShape(Circle())
 		}
 		.buttonStyle(.plain)

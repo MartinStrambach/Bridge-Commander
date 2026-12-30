@@ -38,7 +38,7 @@ struct SidebarRepositoryRowView: View {
 								.lineLimit(1)
 								.padding(.horizontal, 4)
 								.padding(.vertical, 1)
-								.background(.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 3))
+								.background(Color.secondary.badgeFill, in: RoundedRectangle(cornerRadius: CornerRadius.small))
 						}
 						Text(store.formattedBranchName)
 							.scaledFont(.caption)
@@ -60,24 +60,24 @@ struct SidebarRepositoryRowView: View {
 					if store.stagedChangesCount > 0 {
 						Text("\(store.stagedChangesCount)")
 							.scaledFont(.caption2)
-							.foregroundColor(.green)
+							.foregroundColor(.statusSuccess)
 					}
 					if store.unstagedChangesCount > 0 {
 						Text("\(store.unstagedChangesCount)")
 							.scaledFont(.caption2)
-							.foregroundColor(.orange)
+							.foregroundColor(.statusWarning)
 					}
 					if store.unpushedCommitCount > 0 {
 						Text("\(store.unpushedCommitCount)")
 							.scaledFont(.caption2)
-							.foregroundColor(.red)
+							.foregroundColor(.statusInfo)
 					}
 				}
 			}
 			.padding(.horizontal, 8)
 			.padding(.vertical, 6)
-			.background(isActive ? Color.accentColor.opacity(0.15) : Color.clear)
-			.cornerRadius(6)
+			.background(isActive ? Color.selectionFill : Color.clear)
+			.cornerRadius(CornerRadius.control)
 			.contentShape(Rectangle())
 		}
 		.buttonStyle(.plain)
