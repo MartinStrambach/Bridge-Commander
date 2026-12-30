@@ -231,7 +231,8 @@ public struct SimulatorPaneView: View {
 				}
 			}
 		} label: {
-			Label(store.selectedSchemeName ?? "Scheme", systemImage: "app.dashed")
+			// A Mac app's scheme says so, as Run will not use the simulator above it.
+			Label(store.selectedSchemeName ?? "Scheme", systemImage: store.selectedScheme?.runsOnMac == true ? "desktopcomputer" : "app.dashed")
 				.labelStyle(.titleAndIcon)
 				.scaledFont(.subheadline)
 				.lineLimit(1)
@@ -243,6 +244,9 @@ public struct SimulatorPaneView: View {
 	}
 
 	private var runHelp: String {
+		if let scheme = store.selectedScheme, scheme.runsOnMac {
+			return "Build \(scheme.name) and run it on this Mac in a terminal tab — it is a Mac app"
+		}
 		guard let scheme = store.selectedScheme, let device = store.selectedDevice else {
 			return "Build and run the app on this simulator"
 		}

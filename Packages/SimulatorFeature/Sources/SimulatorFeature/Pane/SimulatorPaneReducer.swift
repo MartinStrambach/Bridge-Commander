@@ -54,8 +54,12 @@ public struct SimulatorPaneReducer {
 			selectedSchemeName.flatMap { name in schemes.first { $0.name == name } }
 		}
 
+		/// A Mac app runs on this Mac, whatever the pane shows; any other needs a simulator.
 		public var canRun: Bool {
-			projectPath != nil && selectedScheme != nil && selectedDevice != nil
+			guard projectPath != nil, let selectedScheme else {
+				return false
+			}
+			return selectedScheme.runsOnMac || selectedDevice != nil
 		}
 
 		public var selectedDevice: SimulatorDevice? {
@@ -669,9 +673,10 @@ public struct SimulatorPaneReducer {
 				}
 
 			case .runButtonTapped:
-				guard let projectPath = state.projectPath, let scheme = state.selectedScheme, let device = state.selectedDevice else {
+				guard state.canRun, let projectPath = state.projectPath, let scheme = state.selectedScheme else {
 					return .none
 				}
+				let device = scheme.runsOnMac ? nil : state.selectedDevice
 				state.errorMessage = nil
 				var effects: [Effect<Action>] = [
 					.run { [simulatorClient] send in
@@ -686,7 +691,7 @@ public struct SimulatorPaneReducer {
 					},
 				]
 				// Booted while the app builds, rather than by the script once the build is done.
-				if device.state == .shutdown, state.transitioningDeviceId == nil {
+				if let device, device.state == .shutdown, state.transitioningDeviceId == nil {
 					effects.append(.send(.bootButtonTapped))
 				}
 				return .merge(effects)
