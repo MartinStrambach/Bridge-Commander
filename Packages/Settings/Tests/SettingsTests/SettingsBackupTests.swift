@@ -150,7 +150,7 @@ struct SettingsReducerBackupTests {
 		}
 
 		await store.send(.exportSettingsButtonTapped) {
-			$0.alert = SettingsReducer.exportTokensAlert
+			$0.alert = SettingsReducer.exportTokensAlert(for: $0)
 		}
 		await store.send(.alert(.presented(.exportSettings(includingTokens: false)))) {
 			$0.alert = nil
@@ -165,7 +165,7 @@ struct SettingsReducerBackupTests {
 			$0.exportedSettings = nil
 		}
 		await store.send(.exportSettingsButtonTapped) {
-			$0.alert = SettingsReducer.exportTokensAlert
+			$0.alert = SettingsReducer.exportTokensAlert(for: $0)
 		}
 		await store.send(.alert(.presented(.exportSettings(includingTokens: true)))) {
 			$0.alert = nil

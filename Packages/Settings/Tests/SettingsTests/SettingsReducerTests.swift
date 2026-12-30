@@ -1,6 +1,7 @@
 import ComposableArchitecture
 import Foundation
 import GitHosting
+import KeychainStorage
 import Testing
 import ToolsIntegration
 @testable import Settings
@@ -392,6 +393,45 @@ struct SettingsReducerTests {
 			$0.$githubToken.withLock { $0 = "" }
 			$0.githubTokenTest = .idle
 		}
+	}
+
+	@Test("retrying the token storage drops every verdict, the owners' included")
+	func retryTokenStorage() async {
+		var state = SettingsReducer.State()
+		state.$githubToken.withLock { $0 = "ghp_main" }
+		state.youtrackTokenTest = .failure(message: "no")
+		state.githubTokenTest = .success(username: "jdoe")
+		state.gitlabTokenTest = .success(username: "jdoe")
+		state.githubOwnerTokenTests = ["acme": .success(username: "jdoe")]
+		let store = TestStore(initialState: state) {
+			SettingsReducer()
+		}
+		await store.send(.retryTokenStorageButtonTapped) {
+			$0.isRetryingTokenStorage = true
+		}
+		await store.receive(\.tokenStorageRetried) {
+			$0.isRetryingTokenStorage = false
+			$0.youtrackTokenTest = .idle
+			$0.githubTokenTest = .idle
+			$0.gitlabTokenTest = .idle
+			$0.githubOwnerTokenTests = [:]
+		}
+		#expect(store.state.githubToken == "ghp_main")
+		#expect(store.state.$githubToken.storageProblem == nil)
+	}
+
+	@Test("a token edit is ignored while the token storage is retried")
+	func ignoresTokenEditsDuringRetry() async {
+		var state = SettingsReducer.State()
+		state.$githubToken.withLock { $0 = "ghp_main" }
+		state.isRetryingTokenStorage = true
+		let store = TestStore(initialState: state) {
+			SettingsReducer()
+		}
+		await store.send(.setGitHubToken("ghp_late"))
+		await store.send(.clearGitHubToken)
+		await store.send(.addGitHubOwner("acme"))
+		#expect(store.state.githubToken == "ghp_main")
 	}
 
 	// MARK: - YouTrack token connection test

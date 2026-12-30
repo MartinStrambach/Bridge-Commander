@@ -2,6 +2,7 @@ import AppUI
 import AppKit
 import ComposableArchitecture
 import GitHosting
+import KeychainStorage
 import SwiftUI
 import ToolsIntegration
 import UniformTypeIdentifiers
@@ -149,9 +150,12 @@ public struct SettingsView<Updates: View>: View {
 			rowLayoutResetSection
 
 		case .accounts:
-			youtrackAuthenticationSection
-			gitHubAuthenticationSection
-			gitLabAuthenticationSection
+			Group {
+				youtrackAuthenticationSection
+				gitHubAuthenticationSection
+				gitLabAuthenticationSection
+			}
+			.disabled(store.isRetryingTokenStorage)
 
 		case .repositoryGroups:
 			repositoryGroupsSection
@@ -243,6 +247,7 @@ public struct SettingsView<Updates: View>: View {
 					Label("Import Settings…", systemImage: "square.and.arrow.down")
 				}
 				.buttonStyle(.scaledBordered)
+				.disabled(store.isRetryingTokenStorage)
 			}
 		}
 		.fileExporter(
@@ -407,7 +412,7 @@ public struct SettingsView<Updates: View>: View {
 	private var youtrackAuthenticationSection: some View {
 		SettingsSection("YouTrack") {
 			Text(
-				"Enter your YouTrack personal access token. This token will be stored locally and used to fetch issue details. Each repository group sets its own YouTrack URL under Repository Groups."
+				"Enter your YouTrack personal access token. This token is kept in your login Keychain and used to fetch issue details. Each repository group sets its own YouTrack URL under Repository Groups."
 			)
 			.scaledFont(.caption)
 			.foregroundColor(.secondary)
@@ -415,6 +420,8 @@ public struct SettingsView<Updates: View>: View {
 			SecureField("YouTrack Auth Token", text: $store.youtrackAuthToken.sending(\.setYouTrackToken))
 				.textFieldStyle(.roundedBorder)
 				.scaledFont(.body, design: .monospaced)
+
+			tokenStorageProblem(store.$youtrackAuthToken.storageProblem)
 
 			HStack(spacing: 8) {
 				Button(action: { store.send(.clearTokenButtonTapped) }) {
@@ -446,6 +453,8 @@ public struct SettingsView<Updates: View>: View {
 				.textFieldStyle(.roundedBorder)
 				.scaledFont(.body, design: .monospaced)
 
+			tokenStorageProblem(store.$githubToken.storageProblem)
+
 			HStack(spacing: 8) {
 				Button(action: { store.send(.clearGitHubToken) }) {
 					Label("Clear Token", systemImage: "xmark.circle")
@@ -473,6 +482,8 @@ public struct SettingsView<Updates: View>: View {
 			)
 			.scaledFont(.caption)
 			.foregroundColor(.secondary)
+
+			tokenStorageProblem(store.$githubOwnerTokens.storageProblem)
 
 			ForEach(store.githubOwnerTokens.owners, id: \.self) { owner in
 				gitHubOwnerTokenRow(owner)
@@ -553,6 +564,8 @@ public struct SettingsView<Updates: View>: View {
 				.textFieldStyle(.roundedBorder)
 				.scaledFont(.body, design: .monospaced)
 
+			tokenStorageProblem(store.$gitlabToken.storageProblem)
+
 			HStack(spacing: 8) {
 				Button(action: { store.send(.clearGitLabToken) }) {
 					Label("Clear Token", systemImage: "xmark.circle")
@@ -568,6 +581,25 @@ public struct SettingsView<Updates: View>: View {
 			}
 
 			tokenTestResult(store.gitlabTokenTest)
+		}
+	}
+
+	/// Shown when the Keychain could not be read or written: without it an unreadable token looks
+	/// like one that was never set.
+	@ViewBuilder
+	private func tokenStorageProblem(_ problem: String?) -> some View {
+		if let problem {
+			HStack(alignment: .firstTextBaseline, spacing: 6) {
+				Image(systemName: "lock.trianglebadge.exclamationmark.fill")
+					.foregroundColor(.orange)
+				Text(problem)
+					.scaledFont(.caption)
+					.foregroundColor(.secondary)
+					.textSelection(.enabled)
+					.fixedSize(horizontal: false, vertical: true)
+				Button("Try Again") { store.send(.retryTokenStorageButtonTapped) }
+					.buttonStyle(.scaledBordered)
+			}
 		}
 	}
 

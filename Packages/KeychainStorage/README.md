@@ -1,0 +1,20 @@
+# KeychainStorage
+
+Secrets in the login Keychain, as `@Shared` keys: `@Shared(.keychain("githubToken"))`.
+
+Design notes and gotchas for this package. Project-wide conventions are in the root `CLAUDE.md`.
+
+## Notes
+
+- `KeychainKey` is the `SharedKey`, `KeychainStore` the dependency behind it (load, save, moving old values), `KeychainItems` the Security calls. The packages that own a secret declare its key in their `SharedKeys.swift`; today those are the GitHub, GitLab and YouTrack tokens. In tests the store is in memory and new for each test, like `defaultAppStorage`, so a test never reaches the login Keychain
+- One generic password per key, its service the bundle identifier, so a debug build keeps its own items. An empty value is no item
+- This is the file-based login Keychain, not the data protection one. That one is stricter (other programs cannot even ask), but needs a keychain access group entitlement backed by a provisioning profile, which neither the debug nor the Developer ID build has: `SecItemAdd` fails with -34018 (missing entitlement; checked on macOS 27.3, 2026-12-28)
+- In the login Keychain macOS lets the program that added an item read it, and asks the user for any other. Programs are told apart by signature: a different build signed with the same Developer ID and identifier read and changed the item without a prompt, so Sparkle updates do not ask; a program signed otherwise was refused with -25293 (`errSecAuthFailed`) with prompts turned off (same check). Releasing under another signing team would therefore make every user confirm once per item
+- What this does not stop: a program that asks and is allowed by the user, and a debugger attached to a debug build
+- Older versions kept these values in user defaults under the same names. A load that finds one there writes it to the Keychain, reads it back, and only then removes it from the preferences. It wins over the Keychain's value, because only a version without this package writes it, so it is the newer one. An empty one does not count and is dropped: swift-sharing's `appStorage` writes the default when it finds no value (checked in 2.10.1), so an older build run once after the move, or a debug build of another branch, leaves `""` or `{}` there, which would have wiped the Keychain's. Nor does one that does not decode, which older versions read as the default too. If it cannot be moved, the app uses it, leaves it, reports `KeychainError.moveFailed` as the key's `loadError` and tries again at the next launch. A value is a load's answer or an error is, never both, so that error is sent from `subscribe`
+- A value that could not be read is not overwritten (`KeychainError.wouldReplaceUnread`): the app has the default in its place, and the owner tokens are one item, so adding an owner would have dropped all the others. A stored string that does not decode counts as unread too. A load that works lifts this
+- `Shared.isUnread` says the value in memory is not the stored one. Check it before copying a secret anywhere (Settings' export does), or an unreadable secret is copied as an empty one
+- `Shared.retryStorage()` is Settings' Try Again. After `KeychainError.writeFailed` it only saves: the value in memory is what the user typed, and a load would put the older one back
+- The first load and every save on change are synchronous, on the caller's thread: the first refresh needs the tokens, and a save must survive a quit right after. A read takes about 8 ms (measured 2026-12-28), and `BridgeCommanderApp`'s Settings store holds the keys for as long as the app runs, so each is read once per launch. `load()` and `save()` called directly go through a dispatch queue, because macOS may ask the user before it answers
+- The store's lock is held while macOS may be asking the user, so a save made meanwhile waits for the answer, on the main thread. Settings therefore disables the token cards during a retry, the only load that happens after launch
+- Failures go to the activity log with the key's name and the system's message, never the value. A save failing the same way again is not repeated there, since the token fields save on every keystroke

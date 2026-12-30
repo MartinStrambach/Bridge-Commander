@@ -2,6 +2,7 @@ import AppUI
 import ComposableArchitecture
 import Foundation
 import GitHosting
+import KeychainStorage
 import ToolsIntegration
 
 /// Outcome of a "Test Connection" run against a hosting provider token.
@@ -130,6 +131,9 @@ public struct SettingsReducer {
 		public var gitlabTokenTest = TokenTestState.idle
 		/// The verdicts of the GitHub owner tokens that were tested, by owner as listed.
 		public var githubOwnerTokenTests: [String: TokenTestState] = [:]
+		/// Nothing may change a token meanwhile: macOS can be asking the user about the Keychain, and
+		/// an edit would wait for the answer on the main thread and then replace what was read.
+		public var isRetryingTokenStorage = false
 
 		/// Xcode's DerivedData, measured on request: a large folder takes a while to size.
 		public var derivedDataUsage: DerivedDataUsage?
@@ -163,6 +167,8 @@ public struct SettingsReducer {
 		case removeGitHubOwner(String)
 		case testGitHubOwnerTokenButtonTapped(owner: String)
 		case gitHubOwnerTokenTestFinished(owner: String, TokenTestState)
+		case retryTokenStorageButtonTapped
+		case tokenStorageRetried
 		case setPeriodicRefreshInterval(PeriodicRefreshInterval)
 		case setGroupSupportsIOS(groupId: String, value: Bool)
 		case setGroupSupportsMacOS(groupId: String, value: Bool)
@@ -267,9 +273,29 @@ public struct SettingsReducer {
 		case gitLabTest
 		case gitHubOwnerTest(owner: String)
 		case derivedDataMeasurement
+		case tokenStorageRetry
 	}
 
 	public init() {}
+
+	/// Drops every token verdict and stops the tests still running, for changes that can touch any
+	/// token. An owner has an entry for as long as its test runs, so the entries name them all.
+	private static func resetTokenTests(in state: inout State) -> Effect<Action> {
+		let ownerTests = state.githubOwnerTokenTests.keys.map {
+			Effect<Action>.cancel(id: CancelID.gitHubOwnerTest(owner: $0))
+		}
+		state.youtrackTokenTest = .idle
+		state.githubTokenTest = .idle
+		state.gitlabTokenTest = .idle
+		state.githubOwnerTokenTests = [:]
+		return .merge(
+			[
+				.cancel(id: CancelID.youTrackTest),
+				.cancel(id: CancelID.gitHubTest),
+				.cancel(id: CancelID.gitLabTest),
+			] + ownerTests
+		)
+	}
 
 	/// Adds imported profiles to the stored list, replacing any with the same name.
 	///
@@ -327,23 +353,37 @@ public struct SettingsReducer {
 		}
 	}
 
-	static var exportTokensAlert: AlertState<Action.Alert> {
-		AlertState {
-			TextState("Include Access Tokens?")
+	/// Asks whether tokens go in the file, and names those that cannot. With none that can, there is
+	/// nothing to include, but going straight to the save panel would hide that they are missing.
+	static func exportTokensAlert(for state: State) -> AlertState<Action.Alert> {
+		var paragraphs: [String] = []
+		if state.hasTokens {
+			paragraphs.append(
+				"The settings file is plain text. With tokens included, anyone who can read it can use your YouTrack, GitHub and GitLab accounts."
+			)
+		}
+		let unreadable = state.unreadableTokenNames
+		if !unreadable.isEmpty {
+			paragraphs.append(
+				"Left out, because the Keychain could not be read: \(unreadable.joined(separator: ", ")). Settings ▸ Accounts says why and can try again."
+			)
+		}
+		return AlertState {
+			TextState(state.hasTokens ? "Include Access Tokens?" : "Access Tokens Cannot Be Exported")
 		} actions: {
 			ButtonState(action: .exportSettings(includingTokens: false)) {
 				TextState("Export Without Tokens")
 			}
-			ButtonState(action: .exportSettings(includingTokens: true)) {
-				TextState("Include Tokens")
+			if state.hasTokens {
+				ButtonState(action: .exportSettings(includingTokens: true)) {
+					TextState("Include Tokens")
+				}
 			}
 			ButtonState(role: .cancel) {
 				TextState("Cancel")
 			}
 		} message: {
-			TextState(
-				"The settings file is plain text. With tokens included, anyone who can read it can use your YouTrack, GitHub and GitLab accounts."
-			)
+			TextState(paragraphs.joined(separator: "\n\n"))
 		}
 	}
 
@@ -599,8 +639,24 @@ public struct SettingsReducer {
 		}
 	}
 
+	/// Whether the action edits a stored token.
+	private static func editsToken(_ action: Action) -> Bool {
+		switch action {
+		case .setYouTrackToken, .setGitHubToken, .setGitLabToken, .clearGitHubToken, .clearGitLabToken,
+		     .addGitHubOwner, .setGitHubOwnerToken, .removeGitHubOwner, .alert(.presented(.confirmClearToken)):
+			true
+		default:
+			false
+		}
+	}
+
 	public var body: some Reducer<State, Action> {
 		Reduce { state, action in
+			// The cards are disabled then, but a field losing its focus to that can still write.
+			if state.isRetryingTokenStorage, Self.editsToken(action) {
+				return .none
+			}
+
 			switch action {
 			// Tokens are trimmed because a paste often carries a trailing newline, which
 			// corrupts the Bearer header and makes every request fail with a silent 401.
@@ -630,6 +686,27 @@ public struct SettingsReducer {
 				state.$gitlabToken.withLock { $0 = "" }
 				state.gitlabTokenTest = .idle
 				return .cancel(id: CancelID.gitLabTest)
+
+			case .retryTokenStorageButtonTapped:
+				state.isRetryingTokenStorage = true
+				return .run { [
+					youtrackAuthToken = state.$youtrackAuthToken,
+					githubToken = state.$githubToken,
+					githubOwnerTokens = state.$githubOwnerTokens,
+					gitlabToken = state.$gitlabToken
+				] send in
+					await youtrackAuthToken.retryStorage()
+					await githubToken.retryStorage()
+					await githubOwnerTokens.retryStorage()
+					await gitlabToken.retryStorage()
+					await send(.tokenStorageRetried)
+				}
+				.cancellable(id: CancelID.tokenStorageRetry, cancelInFlight: true)
+
+			case .tokenStorageRetried:
+				state.isRetryingTokenStorage = false
+				// The retry may have loaded other tokens than the verdicts are about.
+				return Self.resetTokenTests(in: &state)
 
 			case .testYouTrackTokenButtonTapped:
 				guard !state.youtrackAuthToken.isEmpty else {
@@ -1072,13 +1149,11 @@ public struct SettingsReducer {
 				return .none
 
 			case .exportSettingsButtonTapped:
-				// Asked only when there is a token to leave out.
-				let hasTokens = ![state.youtrackAuthToken, state.githubToken, state.gitlabToken]
-					.allSatisfy(\.isEmpty) || state.githubOwnerTokens.hasTokens
-				guard hasTokens else {
+				// Asked only when there is a token to leave out, or one that has to be.
+				guard state.hasTokens || !state.unreadableTokenNames.isEmpty else {
 					return exportSettings(includingTokens: false, state: &state)
 				}
-				state.alert = Self.exportTokensAlert
+				state.alert = Self.exportTokensAlert(for: state)
 				return .none
 
 			case let .alert(.presented(.exportSettings(includingTokens))):
@@ -1124,15 +1199,8 @@ public struct SettingsReducer {
 
 			case let .alert(.presented(.confirmImportSettings(backup))):
 				let trackedBefore = state.trackedRepoPaths.count
-				// Listed before the import, which can add owners: only these can have a test running.
-				let ownerTests = state.githubOwnerTokens.owners.map { Effect<Action>.cancel(id: CancelID.gitHubOwnerTest(owner: $0)) }
 				backup.apply(to: &state)
 				let addsRepositories = state.trackedRepoPaths.count > trackedBefore
-				// Verdicts describe the tokens and URLs they ran against, which may have changed.
-				state.youtrackTokenTest = .idle
-				state.githubTokenTest = .idle
-				state.gitlabTokenTest = .idle
-				state.githubOwnerTokenTests = [:]
 				state.alert = AlertState {
 					TextState("Settings Imported")
 				} actions: {
@@ -1144,13 +1212,8 @@ public struct SettingsReducer {
 							: "Your settings now match the file."
 					)
 				}
-				return .merge(
-					[
-						.cancel(id: CancelID.youTrackTest),
-						.cancel(id: CancelID.gitHubTest),
-						.cancel(id: CancelID.gitLabTest),
-					] + ownerTests
-				)
+				// Verdicts describe the tokens and URLs they ran against, which may have changed.
+				return Self.resetTokenTests(in: &state)
 
 			case let .settingsImportFailed(message):
 				state.alert = AlertState {

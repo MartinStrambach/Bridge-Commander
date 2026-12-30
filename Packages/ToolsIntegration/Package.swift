@@ -12,6 +12,7 @@ let package = Package(
         .package(url: "https://github.com/pointfreeco/swift-sharing", from: "2.9.1"),
         .package(path: "../ProcessExecution"),
         .package(path: "../ActivityLog"),
+        .package(path: "../KeychainStorage"),
     ],
     targets: [
         .target(
@@ -22,6 +23,7 @@ let package = Package(
                 .product(name: "Sharing", package: "swift-sharing"),
                 .product(name: "ProcessExecution", package: "ProcessExecution"),
                 .product(name: "ActivityLog", package: "ActivityLog"),
+                .product(name: "KeychainStorage", package: "KeychainStorage"),
             ]
         ),
         .testTarget(

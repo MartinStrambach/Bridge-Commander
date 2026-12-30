@@ -1,12 +1,15 @@
+import KeychainStorage
 import Sharing
 
 // MARK: - ToolsIntegration Shared Keys
 
-public nonisolated extension SharedReaderKey where Self == AppStorageKey<String> {
+public nonisolated extension SharedReaderKey where Self == KeychainKey<String> {
 	static var youtrackAuthToken: Self {
-		appStorage("youtrackAuthToken")
+		keychain("youtrackAuthToken")
 	}
+}
 
+public nonisolated extension SharedReaderKey where Self == AppStorageKey<String> {
 	static var misePath: Self {
 		appStorage("misePath")
 	}

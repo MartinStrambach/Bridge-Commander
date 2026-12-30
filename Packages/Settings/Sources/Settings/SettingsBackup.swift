@@ -1,5 +1,6 @@
 import Foundation
 import GitHosting
+import KeychainStorage
 import Sharing
 import ToolsIntegration
 
@@ -89,9 +90,14 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 		self.exportedAt = exportedAt
 
 		if includesTokens {
-			youtrackAuthToken = state.youtrackAuthToken
-			githubToken = state.githubToken
-			gitlabToken = state.gitlabToken
+			// An empty token clears the one it is imported over, so one that could not be read is left
+			// out: it is empty here only because the Keychain did not give it out.
+			func exported(_ token: Shared<String>) -> String? {
+				token.isUnread && token.wrappedValue.isEmpty ? nil : token.wrappedValue
+			}
+			youtrackAuthToken = exported(state.$youtrackAuthToken)
+			githubToken = exported(state.$githubToken)
+			gitlabToken = exported(state.$gitlabToken)
 			// Only with tokens: an owner listed without one says nothing worth restoring.
 			if state.githubOwnerTokens.hasTokens {
 				githubOwnerTokens = state.githubOwnerTokens.tokens.filter { !$0.value.isEmpty }
@@ -333,5 +339,23 @@ public enum SettingsBackupError: LocalizedError, Equatable {
 		case .unsafeStartupCommand:
 			"The file contains a terminal startup command with line breaks or control characters. Bridge Commander does not write such files, so nothing was imported."
 		}
+	}
+}
+
+extension SettingsReducer.State {
+	/// The tokens an export has to leave out because the Keychain could not be read, as the export
+	/// confirmation names them. A main token typed since is exported; the owners' tokens are one
+	/// item, so what was typed there does not stand for the rest of it.
+	var unreadableTokenNames: [String] {
+		[
+			($youtrackAuthToken.isUnread && youtrackAuthToken.isEmpty, "YouTrack"),
+			($githubToken.isUnread && githubToken.isEmpty, "GitHub"),
+			($githubOwnerTokens.isUnread, "GitHub for other owners"),
+			($gitlabToken.isUnread && gitlabToken.isEmpty, "GitLab"),
+		].compactMap { isMissing, name in isMissing ? name : nil }
+	}
+
+	var hasTokens: Bool {
+		![youtrackAuthToken, githubToken, gitlabToken].allSatisfy(\.isEmpty) || githubOwnerTokens.hasTokens
 	}
 }
