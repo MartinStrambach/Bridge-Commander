@@ -44,8 +44,9 @@ public struct SimulatorClient: Sendable {
 	/// repository starts on the same one.
 	public var storedSchemeName: @Sendable (_ projectFileName: String) -> String? = { _ in nil }
 	public var storeSchemeName: @Sendable (_ name: String, _ projectFileName: String) -> Void
-	/// Writes the run script and returns the command that builds and launches `scheme` on `device`.
-	public var runCommand: @Sendable (_ projectPath: String, _ scheme: XcodeScheme, _ device: SimulatorDevice) throws -> String
+	/// Writes the run script and returns the command that builds and launches `scheme` on `device`,
+	/// or on this Mac for a Mac app (`XcodeScheme.runsOnMac`), which needs no device.
+	public var runCommand: @Sendable (_ projectPath: String, _ scheme: XcodeScheme, _ device: SimulatorDevice?) throws -> String
 }
 
 extension SimulatorClient: DependencyKey {

@@ -43,6 +43,8 @@ public struct SimulatorPaneReducer {
 		/// The workspace or project the Run button builds — the repository's, as its Xcode button
 		/// finds it; `nil` when it has none (a Tuist project not generated yet).
 		public var projectPath: String?
+		/// The repository is set up for macOS and not iOS, so `schemes` all run on this Mac.
+		public var isMacOnly = false
 		/// `projectPath`'s schemes that launch an app.
 		public var schemes: [XcodeScheme] = []
 		public var selectedSchemeName: String?
@@ -54,8 +56,12 @@ public struct SimulatorPaneReducer {
 			selectedSchemeName.flatMap { name in schemes.first { $0.name == name } }
 		}
 
+		/// A Mac app runs on this Mac, whatever the pane shows; any other needs a simulator.
 		public var canRun: Bool {
-			projectPath != nil && selectedScheme != nil && selectedDevice != nil
+			guard projectPath != nil, let selectedScheme else {
+				return false
+			}
+			return selectedScheme.runsOnMac || selectedDevice != nil
 		}
 
 		public var selectedDevice: SimulatorDevice? {
@@ -134,8 +140,9 @@ public struct SimulatorPaneReducer {
 		case closeButtonTapped(repositoryPath: String)
 		/// An MCP tool call touched `deviceId`: show it beside `repositoryPath`'s terminal.
 		case activityReported(deviceId: String, repositoryPath: String)
-		/// The repository on screen builds `projectPath` (`nil`: it has no Xcode project).
-		case projectChanged(String?)
+		/// The repository on screen builds `projectPath` (`nil`: it has no Xcode project). When it is
+		/// set up for macOS and not iOS, every scheme is run on this Mac, whatever its project says.
+		case projectChanged(String?, isMacOnly: Bool = false)
 		case schemesLoaded([XcodeScheme], storedName: String?)
 		case schemeSelected(String)
 		case runButtonTapped
@@ -630,8 +637,14 @@ public struct SimulatorPaneReducer {
 				}
 				return .none
 
-			case let .projectChanged(projectPath):
+			case let .projectChanged(projectPath, isMacOnly):
+				if state.projectPath != projectPath || state.isMacOnly != isMacOnly {
+					// Another project's, or placed on the other platform: Run would use them until
+					// this load answers.
+					state.schemes = []
+				}
 				state.projectPath = projectPath
+				state.isMacOnly = isMacOnly
 				guard let projectPath else {
 					state.schemes = []
 					state.selectedSchemeName = nil
@@ -640,7 +653,12 @@ public struct SimulatorPaneReducer {
 				}
 				state.hasLoadedSchemes = false
 				return .run { [simulatorClient] send in
-					let schemes = await simulatorClient.runnableSchemes(projectPath)
+					var schemes = await simulatorClient.runnableSchemes(projectPath)
+					if isMacOnly {
+						for index in schemes.indices {
+							schemes[index].platform = .macOS
+						}
+					}
 					let fileName = (projectPath as NSString).lastPathComponent
 					await send(.schemesLoaded(schemes, storedName: simulatorClient.storedSchemeName(fileName)))
 				}
@@ -669,9 +687,10 @@ public struct SimulatorPaneReducer {
 				}
 
 			case .runButtonTapped:
-				guard let projectPath = state.projectPath, let scheme = state.selectedScheme, let device = state.selectedDevice else {
+				guard state.canRun, let projectPath = state.projectPath, let scheme = state.selectedScheme else {
 					return .none
 				}
+				let device = scheme.runsOnMac ? nil : state.selectedDevice
 				state.errorMessage = nil
 				var effects: [Effect<Action>] = [
 					.run { [simulatorClient] send in
@@ -686,7 +705,7 @@ public struct SimulatorPaneReducer {
 					},
 				]
 				// Booted while the app builds, rather than by the script once the build is done.
-				if device.state == .shutdown, state.transitioningDeviceId == nil {
+				if let device, device.state == .shutdown, state.transitioningDeviceId == nil {
 					effects.append(.send(.bootButtonTapped))
 				}
 				return .merge(effects)

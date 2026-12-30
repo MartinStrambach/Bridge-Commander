@@ -72,6 +72,9 @@ struct TerminalPanelView: View {
 	@State
 	private var draggedTabId: UUID?
 
+	@State
+	private var isMacRunShown = false
+
 	var body: some View {
 		VStack(spacing: 0) {
 			toolbar
@@ -292,6 +295,29 @@ struct TerminalPanelView: View {
 				.help(isSimulatorPaneVisible ? "Hide the iOS simulator" : "Show the iOS simulator beside the terminal")
 			}
 
+			// The pane, while it is open, has the same run bar.
+			if let rowStore = activeRowStore, rowStore.isMacOnly, !isSimulatorPaneVisible {
+				Button {
+					isMacRunShown.toggle()
+				} label: {
+					Label("Run", systemImage: "play.fill")
+						.labelStyle(.titleAndIcon)
+				}
+				.buttonStyle(.scaledBordered)
+				.controlSize(.small)
+				.help("Build the app and run it on this Mac")
+				.popover(isPresented: $isMacRunShown, arrowEdge: .bottom) {
+					MacRunView(
+						store: store.scope(\.simulatorPane, action: \.simulatorPane),
+						projectPath: rowStore.xcodeButton.projectPath,
+						hasRunTab: runTab != nil,
+						onStop: interruptRunTab
+					)
+				}
+				// Run would act on the repository now on screen, not the one it was opened for.
+				.onChange(of: store.activeRepositoryPath) { isMacRunShown = false }
+			}
+
 			Button("Graph") {
 				if let path = store.activeRepositoryPath {
 					store.send(.gitGraphButtonTapped(
@@ -409,25 +435,32 @@ struct TerminalPanelView: View {
 		store.simulatorPane.isVisible(in: store.activeRepositoryPath)
 	}
 
+	/// The tab Run opened for the repository on screen.
+	private var runTab: TerminalSession? {
+		sessions.first { $0.repositoryPath == store.activeRepositoryPath && $0.isRunTab }
+	}
+
+	private func interruptRunTab() {
+		if let runTab {
+			terminalViewStore.interrupt(sessionId: runTab.id)
+		}
+	}
+
 	private var terminalContent: some View {
 		GeometryReader { proxy in
 			HStack(spacing: 0) {
 				terminalStack
 
 				if let path = store.activeRepositoryPath, isSimulatorPaneVisible {
-					let runTab = sessions.first { $0.repositoryPath == path && $0.isRunTab }
 					Divider()
 					SimulatorPaneView(
 						store: store.scope(\.simulatorPane, action: \.simulatorPane),
 						availableSize: proxy.size,
 						repositoryPath: path,
 						projectPath: activeRowStore?.xcodeButton.projectPath,
+						isMacOnly: activeRowStore?.isMacOnly == true,
 						hasRunTab: runTab != nil,
-						onStop: {
-							if let runTab {
-								terminalViewStore.interrupt(sessionId: runTab.id)
-							}
-						}
+						onStop: interruptRunTab
 					)
 				}
 			}

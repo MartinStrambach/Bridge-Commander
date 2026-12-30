@@ -131,6 +131,12 @@ struct RepositoryRowReducer {
 			supportsIOS || supportsMacOS
 		}
 
+		/// The group builds a macOS app and no iOS one: Run starts it on this Mac, from the terminal
+		/// toolbar rather than the simulator pane.
+		var isMacOnly: Bool {
+			supportsMacOS && !supportsIOS
+		}
+
 		/// A ticket was extracted but the group has no YouTrack URL, so the integration this row
 		/// is configured for silently does nothing — surface that where the ticket button would be.
 		var showsMissingYouTrackURLWarning: Bool {

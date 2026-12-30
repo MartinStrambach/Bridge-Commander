@@ -8,12 +8,26 @@ public struct XcodeScheme: Equatable, Identifiable, Sendable {
 	/// `nil` for a scheme Xcode makes up, which has no file to read it from — the run script then
 	/// takes the first app among the targets the scheme builds.
 	public var productName: String?
+	/// What the app is built for, read from its target's build settings; `nil` when the project
+	/// file does not say (they are in an `.xcconfig`), which is run on the simulator.
+	public var platform: Platform?
 
 	public var id: String { name }
 
-	public init(name: String, productName: String?) {
+	/// Whether Run builds the app for this Mac and starts it here, rather than on the simulator.
+	public var runsOnMac: Bool { platform == .macOS }
+
+	public init(name: String, productName: String?, platform: Platform? = nil) {
 		self.name = name
 		self.productName = productName
+		self.platform = platform
+	}
+
+	public enum Platform: Equatable, Sendable {
+		/// Runs on the simulator — including an app that runs on the Mac as well.
+		case iOS
+		/// Runs only on the Mac.
+		case macOS
 	}
 }
 
@@ -41,9 +55,15 @@ public nonisolated enum XcodeSchemeScanner {
 		guard result.success else {
 			return []
 		}
+		// Xcode names the schemes it makes up after their targets.
+		let isProject = containerPath.hasSuffix(".xcodeproj")
+		var projects = XcodeTargetPlatform.Projects()
 		return schemeNames(inListJSON: result.output)
 			.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-			.map { XcodeScheme(name: $0, productName: nil) }
+			.map { name in
+				let platform = isProject ? projects.platform(ofTargetNamed: name, inProject: containerPath) : nil
+				return XcodeScheme(name: name, productName: nil, platform: platform)
+			}
 	}
 
 	/// The schemes `xcodebuild -list -json` printed, for a workspace or a project.
@@ -81,7 +101,11 @@ public nonisolated enum XcodeSchemeScanner {
 		var schemes: [XcodeScheme] = []
 		var seen: Set<String> = []
 		var foundSchemeFiles = false
+		var projects = XcodeTargetPlatform.Projects()
 		for container in containers {
+			// A scheme's `container:` references are relative to the folder of the workspace or
+			// project that holds it.
+			let containerFolder = (container as NSString).deletingLastPathComponent
 			let folders = [
 				"xcshareddata/xcschemes",
 				"xcuserdata/\(userName).xcuserdatad/xcschemes",
@@ -95,12 +119,16 @@ public nonisolated enum XcodeSchemeScanner {
 					guard
 						!seen.contains(name),
 						let data = fileManager.contents(atPath: (folder as NSString).appendingPathComponent(file)),
-						let product = runnableProductName(inScheme: data)
+						let runnable = runnable(inScheme: data)
 					else {
 						continue
 					}
 					seen.insert(name)
-					schemes.append(XcodeScheme(name: name, productName: product))
+					schemes.append(XcodeScheme(
+						name: name,
+						productName: runnable.productName,
+						platform: runnable.platform(containerFolder: containerFolder, projects: &projects)
+					))
 				}
 			}
 		}
@@ -111,14 +139,45 @@ public nonisolated enum XcodeSchemeScanner {
 	/// The `.app` a scheme's Run action launches (its `LaunchAction`'s `BuildableProductRunnable`),
 	/// or `nil` when it launches nothing or something else — a test bundle, a command-line tool.
 	static func runnableProductName(inScheme data: Data) -> String? {
+		runnable(inScheme: data)?.productName
+	}
+
+	/// The app a scheme's Run action launches, and where its target is.
+	static func runnable(inScheme data: Data) -> Runnable? {
 		let delegate = SchemeParserDelegate()
 		let parser = XMLParser(data: data)
 		parser.delegate = delegate
 		parser.parse()
-		guard let name = delegate.productName, name.hasSuffix(".app") else {
+		guard let name = delegate.runnable.productName, name.hasSuffix(".app") else {
 			return nil
 		}
-		return name
+		return delegate.runnable
+	}
+
+	/// A scheme's `BuildableProductRunnable`.
+	struct Runnable: Equatable {
+		var productName: String?
+		/// The target's id in its project (`BlueprintIdentifier`).
+		var targetId: String?
+		/// The project holding the target, as the scheme names it (`container:App.xcodeproj`).
+		var referencedContainer: String?
+		/// The build configuration the Run action uses, whose settings decide the platform.
+		var configuration: String?
+
+		/// The platform of the target, whose project the scheme names relative to
+		/// `containerFolder`.
+		func platform(containerFolder: String, projects: inout XcodeTargetPlatform.Projects) -> XcodeScheme.Platform? {
+			guard
+				let targetId,
+				let referencedContainer,
+				referencedContainer.hasPrefix("container:")
+			else {
+				return nil
+			}
+			let project = (containerFolder as NSString)
+				.appendingPathComponent(String(referencedContainer.dropFirst("container:".count)))
+			return projects.platform(ofTargetId: targetId, inProject: project, configuration: configuration)
+		}
 	}
 
 	/// The `.xcodeproj`s a workspace's `contents.xcworkspacedata` references, as absolute paths.
@@ -136,7 +195,7 @@ public nonisolated enum XcodeSchemeScanner {
 private nonisolated final class SchemeParserDelegate: NSObject, XMLParserDelegate {
 	private var isInLaunchAction = false
 	private var isInRunnable = false
-	private(set) var productName: String?
+	private(set) var runnable = XcodeSchemeScanner.Runnable()
 
 	func parser(
 		_ parser: XMLParser,
@@ -148,10 +207,13 @@ private nonisolated final class SchemeParserDelegate: NSObject, XMLParserDelegat
 		switch elementName {
 		case "LaunchAction":
 			isInLaunchAction = true
+			runnable.configuration = attributes["buildConfiguration"]
 		case "BuildableProductRunnable" where isInLaunchAction:
 			isInRunnable = true
-		case "BuildableReference" where isInRunnable && productName == nil:
-			productName = attributes["BuildableName"]
+		case "BuildableReference" where isInRunnable && runnable.productName == nil:
+			runnable.productName = attributes["BuildableName"]
+			runnable.targetId = attributes["BlueprintIdentifier"]
+			runnable.referencedContainer = attributes["ReferencedContainer"]
 		default:
 			break
 		}

@@ -20,6 +20,14 @@ struct RepositoryPlatformSettingsTests {
 		#expect(row(supportsIOS: true, supportsMacOS: true).usesXcode)
 	}
 
+	@Test("Run leaves the simulator out only for a group with macOS and no iOS")
+	func rowIsMacOnly() {
+		#expect(row(supportsMacOS: true).isMacOnly)
+		#expect(!row(supportsIOS: true, supportsMacOS: true).isMacOnly)
+		#expect(!row(supportsIOS: true).isMacOnly)
+		#expect(!row().isMacOnly)
+	}
+
 	@Test("a macOS group's rows get the Xcode project path but stay non-iOS")
 	func macOSGroupRows() async {
 		@Shared(.groupSettings) var groupSettings: [String: RepoGroupSettings] = [:]
