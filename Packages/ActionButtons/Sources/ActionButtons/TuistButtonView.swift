@@ -17,6 +17,7 @@ public struct TuistButtonView: View {
 		Group {
 			if let runningAction = store.runningAction {
 				GitOperationProgressView(
+					menuTitle: "Tuist",
 					text: Self.progressText(for: runningAction),
 					color: .purple,
 					helpText: progressHelpText(for: runningAction)

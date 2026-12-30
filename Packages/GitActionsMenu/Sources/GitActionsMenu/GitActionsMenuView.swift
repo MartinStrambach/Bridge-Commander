@@ -13,6 +13,7 @@ public struct GitActionsMenuView: View {
 		Group {
 			if let operation = store.runningOperation {
 				GitOperationProgressView(
+					menuTitle: "Git Actions",
 					text: operation.text,
 					color: operation.color,
 					helpText: operation.helpText

@@ -123,8 +123,7 @@ public struct PopUpMenuButton<Label: View>: View {
 			isMenuOpen = true
 		} label: {
 			label
-				.padding(.horizontal, 4)
-				.padding(.vertical, 2)
+				.popUpMenuLabelPadding()
 				.background(
 					isHovered || isMenuOpen ? Color.hoverFill : .clear,
 					in: RoundedRectangle(cornerRadius: CornerRadius.control, style: .continuous)
@@ -162,6 +161,8 @@ public extension PopUpMenuButton where Label == PopUpMenuTitle {
 /// A menu's title with a chevron, as a pull-down button draws it.
 public struct PopUpMenuTitle: View {
 	let title: String
+	/// Draws a spinner where the chevron is, without changing the title's size.
+	var isProcessing = false
 
 	public var body: some View {
 		HStack(spacing: 4) {
@@ -170,10 +171,26 @@ public struct PopUpMenuTitle: View {
 			Image(systemName: "chevron.down")
 				.scaledFont(size: 8, weight: .bold)
 				.foregroundStyle(.secondary)
+				.opacity(isProcessing ? 0 : 1)
+				.overlay {
+					if isProcessing {
+						ProgressView()
+							.controlSize(.mini)
+					}
+				}
 		}
 		// The label colour whatever surrounds it, as the pull-down's AppKit-drawn title had: a
 		// `List` section header (the repository group's row) would make it secondary.
 		.foregroundStyle(Color.primary)
+	}
+}
+
+extension View {
+	/// The space `PopUpMenuButton` leaves around its label, shared with the progress view that
+	/// stands in for it.
+	func popUpMenuLabelPadding() -> some View {
+		padding(.horizontal, 4)
+			.padding(.vertical, 2)
 	}
 }
 
