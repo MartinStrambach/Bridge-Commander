@@ -12,6 +12,10 @@ struct DeleteWorktreeButtonReducer {
 		let name: String
 		let path: String
 		let defaultBranch: String
+		/// The group's repository, where git runs once the worktree's own folder is gone.
+		var repositoryPath: String?
+		/// See `ScannedRepository.isFolderMissing`.
+		var isFolderMissing = false
 		var isRemoving: Bool = false
 		@Shared(.deleteDerivedDataOnWorktreeDelete)
 		var deleteDerivedDataOnWorktreeDelete = true
@@ -50,7 +54,10 @@ struct DeleteWorktreeButtonReducer {
 		Reduce { state, action in
 			switch action {
 			case .showConfirmation:
-				state.confirmationSheet = DeleteWorktreeConfirmationReducer.State(name: state.name)
+				state.confirmationSheet = DeleteWorktreeConfirmationReducer.State(
+					name: state.name,
+					isFolderMissing: state.isFolderMissing
+				)
 				guard state.deleteDerivedDataOnWorktreeDelete else {
 					return .none
 				}
@@ -63,12 +70,16 @@ struct DeleteWorktreeButtonReducer {
 				return .none
 
 			case let .confirmationSheet(.presented(.confirmTapped(forceRemoval: force, deleteLocalBranch: deleteLocalBranch))):
+				// What the sheet said, not `state.isFolderMissing`: a rescan while the sheet is up
+				// clears that once the folder is back, and the user agreed to losing no folder.
+				let saidFolderIsMissing = state.confirmationSheet?.isFolderMissing ?? false
 				state.confirmationSheet = nil
 				state.isRemoving = true
 				return .run { [
 					name = state.name,
 					path = state.path,
 					defaultBranch = state.defaultBranch,
+					repositoryPath = state.repositoryPath,
 					deleteDerivedData = state.deleteDerivedDataOnWorktreeDelete
 				] send in
 					// The branch and the main repository path must be resolved while
@@ -78,12 +89,19 @@ struct DeleteWorktreeButtonReducer {
 					let branchToDelete = deleteLocalBranch
 						? await GitLocalBranchDeleter.resolveDeletableBranch(
 							worktreePath: path,
-							defaultBranch: defaultBranch
+							defaultBranch: defaultBranch,
+							repositoryPath: repositoryPath
 						)
 						: nil
 					let outcome: GitWorktreeRemover.Outcome
 					do {
-						outcome = try await GitWorktreeRemover.removeWorktree(name: name, path: path, force: force)
+						outcome = try await GitWorktreeRemover.removeWorktree(
+							name: name,
+							path: path,
+							force: force,
+							repositoryPath: repositoryPath,
+							onlyIfFolderMissing: saidFolderIsMissing
+						)
 					}
 					catch {
 						await send(.didFailWithError(error.localizedDescription))

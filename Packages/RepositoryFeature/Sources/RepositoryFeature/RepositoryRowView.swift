@@ -190,6 +190,14 @@ struct RepositoryRowView: View {
 						if let worktreeCount, worktreeCount > 0 {
 							worktreeCountBadge(worktreeCount)
 						}
+						if store.isFolderMissing {
+							RowChip(
+								systemImage: "questionmark.folder.fill",
+								text: "Missing folder",
+								color: .orange,
+								help: "Git finds no worktree at \(store.path) any more. Remove the worktree to clear this row."
+							)
+						}
 						changesIndicator
 					}
 

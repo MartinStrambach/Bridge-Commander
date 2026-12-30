@@ -265,7 +265,7 @@ struct RepositoryRowActionRoutingTests {
 	}
 
 	/// Non-exhaustive by default. The leaves a refresh reaches are stubbed: a failed status
-	/// short-circuits the YouTrack/PR follow-ups, and no Xcode project is found.
+	/// writes nothing to the row, and no Xcode project is found.
 	private func makeStore(
 		_ row: RepositoryRowReducer.State = RepositoryRowReducer.State(path: "/repos/app", name: "app", branchName: "main")
 	) -> TestStoreOf<RepositoryRowReducer> {

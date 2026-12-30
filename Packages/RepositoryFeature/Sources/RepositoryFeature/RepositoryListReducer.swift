@@ -1639,6 +1639,8 @@ private func buildGroup(
 			name: repo.name,
 			branchName: repo.branchName,
 			isWorktree: repo.isWorktree,
+			repositoryPath: rootPath,
+			isFolderMissing: repo.isFolderMissing,
 			supportsIOS: settings.supportsIOS,
 			supportsMacOS: settings.supportsMacOS,
 			supportsAndroid: settings.supportsAndroid,
@@ -1696,6 +1698,7 @@ private func mergeGroupRows(
 			existing.name = repo.name
 			existing.isWorktree = repo.isWorktree
 			existing.branchName = repo.branchName
+			existing.isFolderMissing = repo.isFolderMissing
 			updated.append(existing)
 		}
 		else {
@@ -1704,6 +1707,8 @@ private func mergeGroupRows(
 				name: repo.name,
 				branchName: repo.branchName,
 				isWorktree: repo.isWorktree,
+				repositoryPath: rootPath,
+				isFolderMissing: repo.isFolderMissing,
 				supportsIOS: rowSettings.supportsIOS,
 				supportsMacOS: rowSettings.supportsMacOS,
 				supportsAndroid: rowSettings.supportsAndroid,

@@ -60,7 +60,9 @@ public nonisolated enum GitWorktreeScanner {
 				name: name,
 				directory: directory,
 				isWorktree: isWorktree,
-				branchName: branchName
+				branchName: branchName,
+				isFolderMissing: isPrunable(block: trimmed)
+					&& !FileManager.default.fileExists(atPath: worktreePath)
 			)
 			repositories.append(repo)
 		}
@@ -97,6 +99,23 @@ public nonisolated enum GitWorktreeScanner {
 		}
 
 		return now.timeIntervalSince(lockedAt) < staleCreationLockAge
+	}
+
+	/// The one of `worktrees` at `path`. Git lists resolved paths; the caller's may go through a
+	/// symlink.
+	static func worktree(at path: String, among worktrees: [ScannedRepository]) -> ScannedRepository? {
+		let resolved = URL(filePath: path).resolvingSymlinksInPath().path
+		return worktrees.first {
+			$0.path == path || URL(filePath: $0.path).resolvingSymlinksInPath().path == resolved
+		}
+	}
+
+	/// Whether git would prune the worktree: there is no `.git` file at its path, though the folder
+	/// itself may still be there. The reason after the word is translated in a localized git, so
+	/// only the word is matched. Git does not say it of a locked worktree, which may be on a drive
+	/// that is not mounted.
+	private static func isPrunable(block: String) -> Bool {
+		block.components(separatedBy: "\n").contains { $0 == "prunable" || $0.hasPrefix("prunable ") }
 	}
 
 	private static func extractValue(from block: String, prefix: String) -> String? {

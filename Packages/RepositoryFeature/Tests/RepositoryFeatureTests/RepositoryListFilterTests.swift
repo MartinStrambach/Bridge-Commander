@@ -124,7 +124,7 @@ struct RepositoryListFilterTests {
 			RepositoryListReducer()
 		} withDependencies: {
 			// Rows fan out to git and Xcode lookups of their own. Only the parent's filtering is
-			// under test, so stub the leaves: a failed status short-circuits the row's follow-ups.
+			// under test, so stub the leaves: a failed status writes nothing to the row.
 			$0[GitClient.self].getCurrentBranch = { _ in
 				GitPorcelainStatus(parsing: "", didSucceed: false)
 			}

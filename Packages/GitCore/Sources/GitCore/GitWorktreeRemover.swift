@@ -16,15 +16,33 @@ public nonisolated enum GitWorktreeRemover {
 	///   - name: The name of the worktree
 	///   - path: The path to the Git worktree
 	///   - force: Whether to force removal even if there are uncommitted changes
+	///   - repositoryPath: The repository the worktree belongs to. Git runs there when the
+	///     worktree's folder is gone, which leaves nothing at `path` to run it in.
+	///   - onlyIfFolderMissing: Refuse when something is at `path`. For a removal the user agreed
+	///     to because the folder was gone: it may be back (moved, a drive mounted) by the time
+	///     they confirm, and git would delete it.
 	/// - Returns: Whether the folder went with the worktree. `git worktree remove` deletes the
 	///   files first and unregisters the worktree whether or not that worked ("there's no going
 	///   back from here", in its source), exiting with an error if it did not — so a failed exit
 	///   alone does not say the worktree is still there.
 	/// - Throws: An error if the worktree is still there: git refused before touching it.
 	@discardableResult
-	public static func removeWorktree(name: String, path: String, force: Bool = false) async throws -> Outcome {
+	public static func removeWorktree(
+		name: String,
+		path: String,
+		force: Bool = false,
+		repositoryPath: String? = nil,
+		onlyIfFolderMissing: Bool = false
+	) async throws -> Outcome {
+		if onlyIfFolderMissing, FileManager.default.fileExists(atPath: path) {
+			throw GitError.worktreeRemovalFailed(
+				"The folder is back at \(path), so nothing was removed. Refresh the list and remove the worktree again."
+			)
+		}
+
 		// Resolved now: the folder's `.git` pointer is dead once git has unregistered the worktree.
-		let mainRepositoryPath = GitDirectoryResolver.resolveMainRepositoryPath(at: path)
+		let resolvedMainPath = GitDirectoryResolver.resolveMainRepositoryPath(at: path)
+		let mainRepositoryPath = resolvedMainPath ?? repositoryPath
 		var wasRegistered = false
 		if let mainRepositoryPath {
 			wasRegistered = await isRegistered(path, in: mainRepositoryPath) == true
@@ -34,7 +52,7 @@ public nonisolated enum GitWorktreeRemover {
 		// branch, and a fork's PR can come from one called `fix$(command)`.
 		let result = await ProcessRunner.runGit(
 			arguments: ["worktree", "remove"] + (force ? ["--force"] : []) + [path],
-			at: path
+			at: resolvedMainPath == nil ? repositoryPath ?? path : path
 		)
 
 		guard result.success else {
@@ -58,10 +76,6 @@ public nonisolated enum GitWorktreeRemover {
 			return nil
 		}
 
-		// Git lists resolved paths; the caller's may go through a symlink.
-		let resolved = URL(filePath: path).resolvingSymlinksInPath().path
-		return worktrees.contains {
-			$0.path == path || URL(filePath: $0.path).resolvingSymlinksInPath().path == resolved
-		}
+		return GitWorktreeScanner.worktree(at: path, among: worktrees) != nil
 	}
 }

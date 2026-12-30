@@ -141,4 +141,63 @@ struct GitWorktreeRemoverTests {
 			try await GitWorktreeRemover.removeWorktree(name: "feature", path: repository.worktreePath)
 		}
 	}
+
+	// MARK: - Missing folder
+
+	@Test("a worktree whose folder is gone is cleared from its repository, and its branch can go too")
+	func removesAWorktreeWithoutItsFolder() async throws {
+		let repository = try await Repository()
+		defer { repository.remove() }
+		try FileManager.default.removeItem(atPath: repository.worktreePath)
+
+		let branch = try #require(await GitLocalBranchDeleter.resolveDeletableBranch(
+			worktreePath: repository.worktreePath,
+			defaultBranch: "",
+			repositoryPath: repository.path
+		))
+		#expect(branch.branchName == "feature")
+
+		let outcome = try await GitWorktreeRemover.removeWorktree(
+			name: "feature",
+			path: repository.worktreePath,
+			repositoryPath: repository.path
+		)
+
+		#expect(outcome == .removed)
+		#expect(await !repository.isWorktreeListed())
+		#expect(try await !repository.git("branch", "--list", "feature").isEmpty)
+
+		try await GitLocalBranchDeleter.deleteBranch(branch)
+		#expect(try await repository.git("branch", "--list", "feature").isEmpty)
+	}
+
+	@Test("a removal agreed to because the folder was gone leaves a folder that is back alone")
+	func returnedFolderIsNotRemoved() async throws {
+		let repository = try await Repository()
+		defer { repository.remove() }
+
+		await #expect(throws: GitError.self) {
+			try await GitWorktreeRemover.removeWorktree(
+				name: "feature",
+				path: repository.worktreePath,
+				repositoryPath: repository.path,
+				onlyIfFolderMissing: true
+			)
+		}
+		#expect(await repository.isWorktreeListed())
+		#expect(FileManager.default.fileExists(atPath: repository.worktreePath))
+	}
+
+	@Test("the default branch of a worktree whose folder is gone is never offered for deletion")
+	func missingFolderKeepsTheDefaultBranch() async throws {
+		let repository = try await Repository()
+		defer { repository.remove() }
+		try FileManager.default.removeItem(atPath: repository.worktreePath)
+
+		#expect(await GitLocalBranchDeleter.resolveDeletableBranch(
+			worktreePath: repository.worktreePath,
+			defaultBranch: "feature",
+			repositoryPath: repository.path
+		) == nil)
+	}
 }

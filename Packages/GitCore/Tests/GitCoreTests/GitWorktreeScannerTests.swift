@@ -80,6 +80,45 @@ struct GitWorktreeScannerTests {
 		#expect(worktree?.branchName == nil)
 	}
 
+	// MARK: - Missing folder
+
+	@Test
+	func worktreeWhoseFolderWasDeletedIsListedAsMissing() async throws {
+		let repository = try await Repository()
+		defer { repository.remove() }
+		#expect(await repository.scannedWorktree()?.isFolderMissing == false)
+
+		try FileManager.default.removeItem(atPath: repository.worktreePath)
+
+		let worktree = await repository.scannedWorktree()
+		#expect(worktree?.isFolderMissing == true)
+		// Still known, so the row can look up its ticket and PR.
+		#expect(worktree?.branchName == "feature")
+	}
+
+	/// Git marks this one prunable too, but `git worktree remove` refuses it: the folder is there.
+	@Test
+	func worktreeWithoutItsGitFileIsNotMissing() async throws {
+		let repository = try await Repository()
+		defer { repository.remove() }
+
+		try FileManager.default.removeItem(atPath: repository.worktreePath + "/.git")
+
+		#expect(await repository.scannedWorktree()?.isFolderMissing == false)
+	}
+
+	/// Locking is how a worktree on a drive that comes and goes is kept; it is not to be cleared.
+	@Test
+	func lockedWorktreeWithoutItsFolderIsNotMissing() async throws {
+		let repository = try await Repository()
+		defer { repository.remove() }
+
+		try await repository.git("worktree", "lock", "--reason", "prunable drive", repository.worktreePath)
+		try FileManager.default.removeItem(atPath: repository.worktreePath)
+
+		#expect(await repository.scannedWorktree()?.isFolderMissing == false)
+	}
+
 	// MARK: - Worktree being created
 
 	/// Leaves the worktree as `git worktree add` keeps it during its checkout: locked, with no

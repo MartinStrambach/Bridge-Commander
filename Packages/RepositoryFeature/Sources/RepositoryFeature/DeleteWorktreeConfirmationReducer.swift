@@ -6,6 +6,8 @@ struct DeleteWorktreeConfirmationReducer {
 	@ObservableState
 	struct State: Equatable {
 		let name: String
+		/// The folder is already gone, so removing only clears git's record of the worktree.
+		var isFolderMissing = false
 		/// Whether removing it also deletes Xcode DerivedData: the setting is on and Xcode has
 		/// built this worktree. False until that lookup comes back.
 		var deletesDerivedData = false
