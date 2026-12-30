@@ -63,6 +63,27 @@ struct RepositoryListRefreshTests {
 		await store.finish()
 	}
 
+	// MARK: - Missing folder
+
+	@Test("a scan marks a worktree whose folder is gone, and clears the mark once it is back")
+	func scanMarksMissingFolder() async {
+		let store = makeStore(clock: TestClock())
+		store.exhaustivity = .off
+		var gone = worktree("/repos/alpha-one", name: "alpha-one", branch: "feature-one")
+		var row: RepositoryRowReducer.State? {
+			store.state.repositoryGroups[id: "/repos/alpha"]?.worktrees[id: "/repos/alpha-one"]
+		}
+
+		for isMissing in [true, false, true] {
+			gone.isFolderMissing = isMissing
+			await store.send(.didScanGroup(rootPath: "/repos/alpha", rows: [mainRepo("/repos/alpha", name: "alpha"), gone]))
+			#expect(row?.isFolderMissing == isMissing)
+		}
+
+		// Where its removal runs git, having no folder of its own to run it in.
+		#expect(row?.deleteWorktreeButton.repositoryPath == "/repos/alpha")
+	}
+
 	// MARK: - Debounced sort
 
 	@Test("a YouTrack fetch re-sorts once the debounce window elapses")
@@ -418,11 +439,12 @@ struct RepositoryListRefreshTests {
 		} withDependencies: {
 			$0.continuousClock = clock
 			// A row refresh fans out to git and Xcode lookups of its own. Only the parent's
-			// ordering is under test, so stub the leaves: a failed status short-circuits the
-			// row's follow-up YouTrack and pull request fetches.
+			// ordering is under test, so stub the leaves: a failed status writes nothing to the
+			// row, no origin remote ends its pull request lookup, and it has no ticket to look up.
 			$0[GitClient.self].getCurrentBranch = { _ in
 				GitPorcelainStatus(parsing: "", didSucceed: false)
 			}
+			$0[GitClient.self].getOriginRemote = { _ in nil }
 			$0[XcodeClient.self].findXcodeProject = { _, _, _ in nil }
 			$0[XcodeClient.self].projectGenerator = { _, _ in nil }
 			$0[LastOpenedDirectoryClient.self].load = { nil }

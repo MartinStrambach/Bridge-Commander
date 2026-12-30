@@ -19,6 +19,9 @@ struct RepositoryRowReducer {
 	struct State: Equatable, Identifiable {
 		let id: String
 		let path: String
+		/// The repository the row's group is for: the row's own path, or for a worktree the one it
+		/// belongs to. Nil only for a row built outside a group.
+		let repositoryPath: String?
 		var ticketId: String?
 
 		var name: String
@@ -104,6 +107,13 @@ struct RepositoryRowReducer {
 		@Presents
 		var gitGraph: GitGraphReducer.State?
 
+		/// Git finds no worktree at `path` any more (`ScannedRepository.isFolderMissing`). Kept on the
+		/// delete button, whose confirmation says so too.
+		var isFolderMissing: Bool {
+			get { deleteWorktreeButton.isFolderMissing }
+			set { deleteWorktreeButton.isFolderMissing = newValue }
+		}
+
 		var formattedBranchName: String {
 			@Shared(.branchNameRegex)
 			var regex = "[a-zA-Z]+-\\d+[_/]"
@@ -166,6 +176,8 @@ struct RepositoryRowReducer {
 			name: String,
 			branchName: String?,
 			isWorktree: Bool = false,
+			repositoryPath: String? = nil,
+			isFolderMissing: Bool = false,
 			supportsIOS: Bool = false,
 			supportsMacOS: Bool = false,
 			supportsAndroid: Bool = false,
@@ -182,6 +194,7 @@ struct RepositoryRowReducer {
 		) {
 			self.id = path
 			self.path = path
+			self.repositoryPath = repositoryPath
 			self.name = name
 			self.isWorktree = isWorktree
 
@@ -239,7 +252,13 @@ struct RepositoryRowReducer {
 				branchName: branchName ?? name,
 				ticketURL: issueURL ?? ""
 			)
-			self.deleteWorktreeButton = .init(name: branchName ?? name, path: path, defaultBranch: defaultBranch)
+			self.deleteWorktreeButton = .init(
+				name: branchName ?? name,
+				path: path,
+				defaultBranch: defaultBranch,
+				repositoryPath: repositoryPath,
+				isFolderMissing: isFolderMissing
+			)
 			self.createWorktreeButton = .init(repositoryPath: path)
 			// `branchName ?? name`, not `name`: the menu's stash lookup keys off the branch,
 			// and the repository name is only a stand-in until the status fetch lands.
@@ -593,7 +612,20 @@ struct RepositoryRowReducer {
 		state.isStashCheckPending = false
 
 		guard status.didSucceed else {
-			return .merge(syncMergeStatus, pendingStashCheck)
+			// The row keeps the branch and ticket it knew, and neither YouTrack nor the PR provider
+			// needs the folder: a worktree whose folder is gone never gets a status, and showed no
+			// ticket state at all while the lookups waited for one. A change on disk asks nothing,
+			// as below.
+			guard !afterChangeOnDisk else {
+				return .merge(syncMergeStatus, pendingStashCheck)
+			}
+
+			return .merge(
+				syncMergeStatus,
+				fetchYouTrack(for: state),
+				fetchPullRequest(for: state, afterFailedStatus: true),
+				pendingStashCheck
+			)
 		}
 
 		// A detached HEAD is on no branch, as the scan reports it too. Falling back to the folder
@@ -754,9 +786,16 @@ struct RepositoryRowReducer {
 
 	/// Asks the PR provider about the row's branch; cancels and keys its answer like
 	/// `fetchYouTrack`, so neither an older refresh nor a branch the row has left wins.
-	private func fetchPullRequest(for state: State) -> EffectOf<RepositoryRowReducer> {
+	///
+	/// After a failed status the row's folder may be gone, so the origin remote is read from the
+	/// group's repository, which has the same one. Finding none there may only mean that it cannot
+	/// be read either, so the row keeps the PR it knew rather than taking it for "no PR".
+	private func fetchPullRequest(
+		for state: State,
+		afterFailedStatus: Bool = false
+	) -> EffectOf<RepositoryRowReducer> {
 		.run { [
-			path = state.path,
+			path = afterFailedStatus ? state.repositoryPath ?? state.path : state.path,
 			branchName = state.branchName,
 			defaultBranch = state.defaultBranch
 		] send in
@@ -769,6 +808,10 @@ struct RepositoryRowReducer {
 				return
 			}
 			guard let remote = await gitClient.getOriginRemote(at: path) else {
+				guard !afterFailedStatus else {
+					return
+				}
+
 				await send(.didFetchPullRequest(nil, branch: branchName))
 				return
 			}

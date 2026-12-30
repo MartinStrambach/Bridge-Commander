@@ -20,10 +20,22 @@ public nonisolated enum GitLocalBranchDeleter {
 	/// repository lives. Returns nil when there is nothing safe to delete:
 	/// the worktree is on a detached HEAD (no branch), the checked-out branch
 	/// is the group's default branch, or resolution itself fails.
+	///
+	/// A worktree whose folder is gone cannot be asked, so its branch is read from the worktree
+	/// list of `repositoryPath`, the repository it belongs to.
 	public static func resolveDeletableBranch(
 		worktreePath: String,
-		defaultBranch: String
+		defaultBranch: String,
+		repositoryPath: String? = nil
 	) async -> ResolvedBranch? {
+		if let repositoryPath, GitDirectoryResolver.resolveGitDirectory(at: worktreePath) == nil {
+			return await resolveRegisteredBranch(
+				worktreePath: worktreePath,
+				defaultBranch: defaultBranch,
+				repositoryPath: repositoryPath
+			)
+		}
+
 		let branchResult = await ProcessRunner.runGit(
 			arguments: ["symbolic-ref", "--quiet", "--short", "HEAD"],
 			at: worktreePath
@@ -48,6 +60,24 @@ public nonisolated enum GitLocalBranchDeleter {
 		let mainRepositoryPath = URL(filePath: commonDir).deletingLastPathComponent().path
 
 		return ResolvedBranch(branchName: branch, mainRepositoryPath: mainRepositoryPath)
+	}
+
+	private static func resolveRegisteredBranch(
+		worktreePath: String,
+		defaultBranch: String,
+		repositoryPath: String
+	) async -> ResolvedBranch? {
+		let worktrees = await GitWorktreeScanner.listWorktrees(forRepo: repositoryPath, includingBeingCreated: true)
+		guard
+			let main = worktrees.first,
+			let worktree = GitWorktreeScanner.worktree(at: worktreePath, among: worktrees), worktree.isWorktree,
+			let branch = worktree.branchName,
+			!DefaultBranchResolver.isDefaultBranch(branch, configured: defaultBranch)
+		else {
+			return nil
+		}
+
+		return ResolvedBranch(branchName: branch, mainRepositoryPath: main.path)
 	}
 
 	/// Deletes the branch with `git branch -D`, so unmerged branches are

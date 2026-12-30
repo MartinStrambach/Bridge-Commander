@@ -26,24 +26,90 @@ struct RepositoryRowStatusFetchTests {
 			RepositoryRowReducer()
 		}
 
-		// Exhaustive: any state write, or a YouTrack/PR fetch keyed on whatever the empty
-		// output parsed to, fails here. Only the merge flag is forwarded to the menu.
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "", didSucceed: false), false))
+		// Exhaustive: any state write, or any YouTrack/PR lookup (a change on disk can be every
+		// saved file), fails here. Only the merge flag is forwarded to the menu.
+		await store.send(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: "", didSucceed: false), false))
 		await store.receive(\.gitActionsMenu.didCheckGitStatus)
+	}
+
+	/// A worktree whose folder is gone never gets a status. Its ticket was never looked up, so the
+	/// row stood under "No state" although the ticket was done.
+	@Test("a refresh whose status fails still looks up the known ticket and branch")
+	func failedRefreshLooksUpTicketAndPullRequest() async {
+		let row = RepositoryRowReducer.State(
+			path: "/worktrees/gone",
+			name: "gone",
+			branchName: "LS-1_first",
+			isWorktree: true,
+			repositoryPath: "/repos/app",
+			isFolderMissing: true,
+			ticketIdRegex: "[A-Z]+-\\d+",
+			youtrackBaseURL: "https://youtrack.example.com"
+		)
+		let store = TestStore(initialState: row) {
+			RepositoryRowReducer()
+		} withDependencies: {
+			// The missing folder has no remote, which would read as a confirmed "no PR".
+			$0[GitClient.self].getOriginRemote = { path in
+				path == "/repos/app" ? GitRemote(host: "github.com", owner: "o", repo: "app") : nil
+			}
+			$0[PullRequestClient.self].fetchDetails = { _, branch in
+				PullRequestDetails(
+					url: "https://github.com/o/app/pull/\(branch)",
+					state: .merged,
+					provider: .github,
+					pipeline: nil
+				)
+			}
+			$0[YouTrackClient.self].fetchIssueDetails = { _, _, _ in
+				IssueDetails(
+					androidCR: nil,
+					iosCR: nil,
+					androidReviewerName: nil,
+					iosReviewerName: nil,
+					ticketState: .done
+				)
+			}
+		}
+		store.exhaustivity = .off
+
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "", didSucceed: false), false))
+		await store.receive(\.didFetchYouTrack)
+		await store.receive(\.didFetchPullRequest)
+		await store.finish()
+
+		#expect(store.state.branchName == "LS-1_first")
+		#expect(TicketStateSection(row: store.state) == .done)
+		#expect(store.state.prUrl == "https://github.com/o/app/pull/LS-1_first")
+	}
+
+	/// Neither folder can be read (an unmounted drive, say), which says nothing about the PR.
+	@Test("a failed status with no remote to be found keeps the known PR")
+	func failedRefreshWithoutRemoteKeepsPullRequest() async {
+		var row = makeRow(branchName: "feature")
+		row.prUrl = "https://github.com/o/app/pull/1"
+		row.prState = .ready
+		let store = makeStore(row, remote: nil)
+
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "", didSucceed: false), false))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+
+		#expect(store.state.prUrl == "https://github.com/o/app/pull/1")
+		#expect(store.state.prState == .ready)
 	}
 
 	@Test("a failed status fetch still clears a finished merge's banner")
 	func failedFetchStillSyncsMergeFlag() async {
 		var row = makeRow(branchName: "feature")
 		row.gitActionsMenu.isMergeInProgress = true
-		let store = TestStore(initialState: row) {
-			RepositoryRowReducer()
-		}
+		let store = makeStore(row, remote: nil)
 
 		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "", didSucceed: false), false))
 		await store.receive(\.gitActionsMenu.didCheckGitStatus) {
 			$0.gitActionsMenu.isMergeInProgress = false
 		}
+		await store.finish()
 	}
 
 	@Test("a status without a branch name keeps the branch the row already knew")

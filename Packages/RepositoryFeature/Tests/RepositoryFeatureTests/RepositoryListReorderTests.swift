@@ -185,7 +185,7 @@ struct RepositoryListReorderTests {
 			// storage keeps them off the real list in Application Support — which is the user's.
 			$0.defaultFileStorage = .inMemory
 			// A row refresh fans out to git and Xcode lookups of its own; none of that is under
-			// test here. A failed status short-circuits the row's follow-up fetches.
+			// test here. A failed status writes nothing to the row.
 			$0[GitClient.self].getCurrentBranch = { _ in
 				GitPorcelainStatus(parsing: "", didSucceed: false)
 			}

@@ -249,8 +249,8 @@ struct TerminalGitActionsMenuTests {
 			$0.continuousClock = ImmediateClock()
 			// A row refresh fans out to git, Xcode and PR lookups of its own. Only the
 			// header-menu plumbing is under test, so stub the leaves: a failed status
-			// short-circuits the row's follow-up fetches, and a missing origin remote
-			// short-circuits the pull request lookup on feature branches.
+			// writes nothing to the row, and a missing origin remote ends the pull request
+			// lookup on feature branches.
 			$0[GitClient.self].getCurrentBranch = { _ in
 				GitPorcelainStatus(parsing: "", didSucceed: false)
 			}
