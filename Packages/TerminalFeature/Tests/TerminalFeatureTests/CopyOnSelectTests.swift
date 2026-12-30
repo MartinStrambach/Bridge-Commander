@@ -30,9 +30,11 @@ struct CopyOnSelectTests {
 		return view
 	}
 
-	/// A pasteboard of this test's own, so a run never touches the clipboard of whoever started it.
+	/// A pasteboard of this test's own, so a run never touches the clipboard of whoever started it,
+	/// nor that of the same tests running in another worktree. The test releases it when done:
+	/// a named pasteboard outlives the process.
 	private func makePasteboard() -> NSPasteboard {
-		let pasteboard = NSPasteboard(name: .init("BridgeCommanderCopyOnSelectTests"))
+		let pasteboard = NSPasteboard.withUniqueName()
 		pasteboard.clearContents()
 
 		return pasteboard
@@ -41,6 +43,7 @@ struct CopyOnSelectTests {
 	@Test("highlighting text puts it on the pasteboard")
 	func copiesTheSelection() {
 		let pasteboard = makePasteboard()
+		defer { pasteboard.releaseGlobally() }
 		let view = makeView(writingTo: pasteboard, copyOnSelect: true)
 
 		view.selectAll()
@@ -52,6 +55,7 @@ struct CopyOnSelectTests {
 	@Test("releasing the mouse over a highlight copies it")
 	func copiesOnMouseUp() {
 		let pasteboard = makePasteboard()
+		defer { pasteboard.releaseGlobally() }
 		let view = makeView(writingTo: pasteboard, copyOnSelect: true)
 
 		view.selectAll()
@@ -63,6 +67,7 @@ struct CopyOnSelectTests {
 	@Test("a pane left untouched writes nothing")
 	func writesNothingWithoutASelection() {
 		let pasteboard = makePasteboard()
+		defer { pasteboard.releaseGlobally() }
 		pasteboard.setString("something the user copied elsewhere", forType: .string)
 		let view = makeView(writingTo: pasteboard, copyOnSelect: true)
 
@@ -74,6 +79,7 @@ struct CopyOnSelectTests {
 	@Test("the pasteboard is left alone when the setting is off")
 	func doesNotCopyWhenDisabled() {
 		let pasteboard = makePasteboard()
+		defer { pasteboard.releaseGlobally() }
 		pasteboard.setString("something the user copied elsewhere", forType: .string)
 		let view = makeView(writingTo: pasteboard, copyOnSelect: false)
 

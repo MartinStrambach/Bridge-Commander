@@ -57,6 +57,12 @@ struct GraphSearchTests {
 		GitLogSearch(field: field, query: query)
 	}
 
+	/// Runs out any sleep on the clock. `run` returns as soon as none is left, but first yields at
+	/// background priority, which on a busy machine alone outlasts its default 500 ms.
+	private func runClock() async {
+		await clock.run(timeout: .seconds(30))
+	}
+
 	private func receiveCommits(_ store: TestStoreOf<GitGraphReducer>) async {
 		await store.receive(\.commitsLoaded) { [commits] in
 			$0.isLoading = false
@@ -127,7 +133,7 @@ struct GraphSearchTests {
 		await store.send(.searchQueryChanged("   ")) {
 			$0.searchQuery = "   "
 		}
-		await clock.run()
+		await runClock()
 
 		#expect(requests.value.isEmpty)
 	}
@@ -139,7 +145,7 @@ struct GraphSearchTests {
 		await store.send(.searchQueryChanged("fix ")) {
 			$0.searchQuery = "fix "
 		}
-		await clock.run()
+		await runClock()
 
 		#expect(requests.value.isEmpty)
 	}
