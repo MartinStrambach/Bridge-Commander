@@ -403,6 +403,54 @@ struct SimulatorPaneRunTests {
 		#expect(!store.state.canRun)
 	}
 
+	@Test("in a macOS-only repository every scheme runs on this Mac, and another project's are gone at once")
+	func macOnlyRepositoryRunsSchemesOnMac() async {
+		var initial = SimulatorPaneReducer.State()
+		initial.projectPath = "/repo/ios/Other.xcodeproj"
+		initial.schemes = Self.schemes
+		initial.selectedSchemeName = "Widgets"
+		initial.devices = [Self.device]
+		initial.selectedDeviceId = "A"
+		let store = TestStore(initialState: initial) {
+			SimulatorPaneReducer()
+		} withDependencies: {
+			$0[SimulatorClient.self].runnableSchemes = { _ in
+				[
+					XcodeScheme(name: "Both", productName: "Both.app", platform: .iOS),
+					XcodeScheme(name: "Unknown", productName: "Unknown.app"),
+				]
+			}
+			$0[SimulatorClient.self].storedSchemeName = { _ in nil }
+		}
+		let onMac = [
+			XcodeScheme(name: "Both", productName: "Both.app", platform: .macOS),
+			XcodeScheme(name: "Unknown", productName: "Unknown.app", platform: .macOS),
+		]
+
+		await store.send(.projectChanged("/repo/mac/App.xcodeproj", isMacOnly: true)) {
+			$0.projectPath = "/repo/mac/App.xcodeproj"
+			$0.isMacOnly = true
+			$0.schemes = []
+		}
+		#expect(!store.state.canRun)
+		await store.receive(.schemesLoaded(onMac, storedName: nil)) {
+			$0.schemes = onMac
+			$0.selectedSchemeName = "Both"
+			$0.hasLoadedSchemes = true
+		}
+		#expect(store.state.canRun)
+
+		// iOS turned on in Settings: the same project's schemes are placed again before Run.
+		await store.send(.projectChanged("/repo/mac/App.xcodeproj")) {
+			$0.isMacOnly = false
+			$0.schemes = []
+			$0.hasLoadedSchemes = false
+		}
+		store.exhaustivity = .off
+		await store.receive(\.schemesLoaded)
+		#expect(store.state.schemes.map(\.platform) == [.iOS, nil])
+	}
+
 	@Test("Run asks for the run tab with the command for the scheme and the shown device")
 	func runRequestsTab() async {
 		var initial = SimulatorPaneReducer.State()

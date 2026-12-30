@@ -1154,7 +1154,7 @@ struct RepositoryListReducer {
 					runTitle: title,
 					tabIndex: tabIndex
 				)
-				// The tab on screen stays on screen: the run is followed in the simulator pane, and
+				// The tab on screen stays on screen: the run is followed in the simulator pane or the app itself, and
 				// switching tabs took the user away from the Claude or shell they were typing in. Only
 				// a run tab being replaced while on screen hands the screen to its successor.
 				let replacesTabOnScreen = existing != nil && existing?.id == state.terminalLayout?.activeSessionId
