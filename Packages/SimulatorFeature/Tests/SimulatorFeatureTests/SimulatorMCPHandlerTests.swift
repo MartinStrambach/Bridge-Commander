@@ -888,27 +888,48 @@ struct SimulatorMCPHandlerTests {
 	func waitForElementFindsWhatAppearsAndWhatIsGone() async throws {
 		let actions = FakeActions()
 		actions.loadedAfterReads.withLock { $0 = 2 }
-		let found = try await callText(actions, "wait_for_element", ["label": "Loaded", "timeout_ms": 5000])
+		let found = try await callText(actions, "wait_for_element", ["label": "Loaded", "timeout_ms": 60000])
 		#expect(found.isError == false)
-		#expect(found.text?.hasPrefix("Found Button \"Loaded\" frame=(10,400,100,40) after 0.") == true, "\(found.text ?? "nil")")
+		// How long it took is up to the machine; the read that first showed the element is not.
+		let foundText = try #require(found.text)
+		#expect(foundText.wholeMatch(of: /Found Button "Loaded" frame=\(10,400,100,40\) after \d+\.\d s\./) != nil, "\(foundText)")
+		#expect(actions.loadedAfterReads.withLock(\.self) == -1, "the third read shows it, and ends the wait")
 
-		let gone = try await callText(FakeActions(), "wait_for_element", ["label": "Nowhere", "gone": true])
-		#expect(gone.text == "No element matches label \"Nowhere\" after 0.0 s.")
+		// The rest settle on their first read: nothing to wait for, or no time to.
+		func readingOnce(_ arguments: JSONValue) async throws -> (text: String?, isError: Bool) {
+			let actions = FakeActions()
+			actions.loadedAfterReads.withLock { $0 = 100 }
+			let reply = try await callText(actions, "wait_for_element", arguments)
+			#expect(actions.loadedAfterReads.withLock(\.self) == 99, "one read, no polling")
+			return (reply.text, reply.isError)
+		}
 
-		let missing = try await callText(FakeActions(), "wait_for_element", ["label": "Nowhere", "timeout_ms": 0])
+		let gone = try await readingOnce(["label": "Nowhere", "gone": true])
+		let goneText = try #require(gone.text)
+		#expect(goneText.wholeMatch(of: /No element matches label "Nowhere" after \d+\.\d s\./) != nil, "\(goneText)")
+
+		let missing = try await readingOnce(["label": "Nowhere", "timeout_ms": 0])
 		#expect(missing.isError)
-		#expect(missing.text?.hasPrefix("Waited 0.0 s. No element matches label \"Nowhere\". Elements on screen:") == true)
+		let missingText = try #require(missing.text)
+		#expect(
+			missingText.prefixMatch(of: /Waited \d+\.\d s\. No element matches label "Nowhere"\. Elements on screen:/) != nil,
+			"\(missingText)"
+		)
 
-		let stays = try await callText(FakeActions(), "wait_for_element", ["label": "Go", "gone": true, "timeout_ms": 0])
+		let stays = try await readingOnce(["label": "Go", "gone": true, "timeout_ms": 0])
 		#expect(stays.isError)
-		#expect(stays.text == "Button \"Go\" frame=(10,20,30,40) is still on screen after 0.0 s.")
+		let staysText = try #require(stays.text)
+		#expect(
+			staysText.wholeMatch(of: /Button "Go" frame=\(10,20,30,40\) is still on screen after \d+\.\d s\./) != nil,
+			"\(staysText)"
+		)
 	}
 
 	@Test
 	func elementToolsWaitForTheirElementWithATimeout() async throws {
 		let actions = FakeActions()
 		actions.loadedAfterReads.withLock { $0 = 1 }
-		let pressed = try await callText(actions, "press_element", ["label": "Loaded", "timeout_ms": 3000, "wait_for_settle": false])
+		let pressed = try await callText(actions, "press_element", ["label": "Loaded", "timeout_ms": 60000, "wait_for_settle": false])
 		#expect(pressed.text == "Tapped Button \"Loaded\" frame=(10,400,100,40) at (60, 420): it has no accessibility press, or refused it."
 			|| pressed.text == "Pressed Button \"Loaded\" frame=(10,400,100,40) (AXPress).")
 

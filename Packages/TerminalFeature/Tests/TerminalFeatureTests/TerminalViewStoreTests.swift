@@ -209,6 +209,11 @@ struct TerminalViewStoreTests {
 		let pid = view.process.shellPid
 		try #require(pid > 0)
 		defer { store.killSession(sessionId: session.id) }
+		// Until the forked child has taken the terminal, Ctrl-C has nobody to signal and is lost for
+		// good. It takes it before it execs, so `cat` running means the keystroke will land.
+		try #require(await eventually {
+			PtyForegroundProcess.arguments(ofProcess: pid)?.first?.hasSuffix("cat") == true
+		})
 
 		store.interrupt(sessionId: session.id)
 

@@ -153,27 +153,27 @@ struct InlineDiffHighlighterTests {
 		#expect(result.allSatisfy { $0.inlineChanges.isEmpty })
 	}
 
-	@Test("a large contiguous change block completes quickly", .timeLimit(.minutes(1)))
-	func largeBlockCompletesQuickly() {
-		// A reformat-style block: 400 deletions followed by 400 additions. The all-pairs
-		// similarity matrix makes this quadratic, which is what the work budget bounds.
+	/// The all-pairs similarity matrix makes a reformat-style block quadratic, which the work budget
+	/// bounds. Which partner a line gets tells whether it did, on a machine of any speed.
+	@Test("a large contiguous change block is paired by position, not searched", .timeLimit(.minutes(1)))
+	func largeBlockIsNotSearched() {
+		// 400 deletions, then their 400 counterparts in reverse: a search would pair line 0 with its
+		// own counterpart, the last addition, and find `someValueName0` unchanged.
 		var raw: [String] = []
 		for index in 0 ..< 400 {
 			raw.append("-    let someValueName\(index) = computeSomething(with: first, and: second) // \(index)")
 		}
-		for index in 0 ..< 400 {
+		for index in (0 ..< 400).reversed() {
 			raw.append("+    let someValueName\(index) = computeSomethingElse(with: first, and: third) // \(index)")
 		}
 		let input = lines(raw)
 
-		let started = ContinuousClock.now
 		let result = InlineDiffHighlighter.apply(to: input)
-		let elapsed = ContinuousClock.now - started
 
-		#expect(elapsed < .seconds(1.5), "took \(elapsed) — inline highlighting is quadratic again")
 		#expect(result.count == input.count)
-		// The fallback still produces useful highlights rather than giving up.
-		#expect(!result[0].inlineChanges.isEmpty)
+		// Paired with the first addition instead, which still gives useful highlights.
+		#expect(highlights(result[0]).contains { $0.contains("someValueName0") }, "\(highlights(result[0]))")
+		#expect(highlights(result[400]).contains { $0.contains("someValueName399") }, "\(highlights(result[400]))")
 	}
 
 	// MARK: - Invariants
