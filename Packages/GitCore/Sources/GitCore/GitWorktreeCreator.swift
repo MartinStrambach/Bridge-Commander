@@ -298,7 +298,8 @@ public nonisolated enum GitWorktreeCreator {
 		return folder
 	}
 
-	private static func revision(_ name: String, at repositoryPath: String) async -> String? {
+	/// The hash `name` stands for in the repository, or nil when it names nothing there.
+	static func revision(_ name: String, at repositoryPath: String) async -> String? {
 		let result = await ProcessRunner.runGit(arguments: ["rev-parse", "--verify", "--quiet", name], at: repositoryPath)
 		let hash = result.outputString.trimmingCharacters(in: .whitespacesAndNewlines)
 		return result.success && !hash.isEmpty ? hash : nil

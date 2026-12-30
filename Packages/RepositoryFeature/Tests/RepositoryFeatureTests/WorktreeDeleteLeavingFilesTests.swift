@@ -45,6 +45,7 @@ struct WorktreeDeleteLeavingFilesTests {
 			$0[XcodeClient.self].findXcodeProject = { _, _, _ in nil }
 			$0[XcodeClient.self].projectGenerator = { _, _ in nil }
 			$0[LastOpenedDirectoryClient.self].load = { nil }
+			$0[WorktreeRemovalClient.self] = .liveValue
 		}
 		store.exhaustivity = .off
 		await store.send(.didScanGroup(rootPath: main.path, rows: rows))
@@ -100,6 +101,8 @@ struct WorktreeDeleteLeavingFilesTests {
 		state.confirmationSheet = DeleteWorktreeConfirmationReducer.State(name: "feature", isFolderMissing: true)
 		let store = TestStore(initialState: state) {
 			DeleteWorktreeButtonReducer()
+		} withDependencies: {
+			$0[WorktreeRemovalClient.self] = .liveValue
 		}
 		store.exhaustivity = .off
 

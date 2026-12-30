@@ -22,6 +22,8 @@ struct RepoGroupReducer {
 		case toggleCollapse
 		/// Signals intent to remove this group. RepositoryListReducer intercepts and handles removal.
 		case remove
+		/// The header's "merged" chip. RepositoryListReducer intercepts and presents the cleanup sheet.
+		case cleanUpMergedTapped
 		/// Delegates to the header row reducer.
 		case header(RepositoryRowReducer.Action)
 		/// Delegates to child worktree row reducers.
@@ -38,7 +40,8 @@ struct RepoGroupReducer {
 				state.isCollapsed.toggle()
 				return .none
 
-			case .header,
+			case .cleanUpMergedTapped,
+			     .header,
 			     .remove,
 			     .worktrees:
 				return .none

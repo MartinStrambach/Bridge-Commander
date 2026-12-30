@@ -39,6 +39,13 @@ struct GitLabMergeRequestResponseTests {
 		#expect(try decode(node(#""state": "opened", "draft": true"#)).mergeRequest?.mappedState == .draft)
 	}
 
+	@Test("carries the MR's own last commit, not the one it was merged as")
+	func headCommit() throws {
+		let json = node(#""state": "merged", "diffHeadSha": "aaa", "mergeCommitSha": "bbb""#)
+		#expect(try decode(json).mergeRequest?.diffHeadSha == "aaa")
+		#expect(try decode(node(#""state": "merged""#)).mergeRequest?.diffHeadSha == nil)
+	}
+
 	@Test("clamps resolved exceeding resolvable to zero")
 	func clampsNegativeCount() throws {
 		let json = node(#""state": "opened", "resolvableDiscussionsCount": 1, "resolvedDiscussionsCount": 2"#)
@@ -350,6 +357,12 @@ struct GitHubPullRequestResponseTests {
 
 	private func node(_ fields: String) -> String {
 		#"{"data": {"repository": {"pullRequests": {"nodes": [{"url": "https://github.com/o/r/pull/7", \#(fields)}]}}}}"#
+	}
+
+	@Test("carries the PR's own last commit")
+	func headCommit() throws {
+		#expect(try decode(node(#""state": "MERGED", "headRefOid": "aaa""#)).pullRequest?.headRefOid == "aaa")
+		#expect(try decode(node(#""state": "MERGED""#)).pullRequest?.headRefOid == nil)
 	}
 
 	@Test("parses a full pull request")

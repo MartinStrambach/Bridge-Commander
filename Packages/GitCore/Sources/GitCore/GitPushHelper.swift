@@ -83,7 +83,7 @@ public nonisolated enum GitPushHelper {
 
 	/// The branch HEAD is on, or nil when it is detached. Read as a full ref: `--short` writes
 	/// `heads/<name>` when a tag has the branch's name.
-	private static func currentBranch(at path: String) async -> String? {
+	static func currentBranch(at path: String) async -> String? {
 		let prefix = "refs/heads/"
 		let result = await ProcessRunner.runGit(arguments: ["symbolic-ref", "--quiet", "HEAD"], at: path)
 		let ref = result.trimmedOutput

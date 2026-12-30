@@ -40,6 +40,10 @@ struct RepositoryRowView: View {
 	/// Total number of worktrees belonging to this repo. Non-nil only for group header rows.
 	/// Deliberately the full count, not the search-filtered one — it describes the repo, not the filter.
 	var worktreeCount: Int?
+	/// How many of those have a merged PR/MR. Above zero, the header shows the chip that opens the
+	/// cleanup sheet through `onCleanUpMerged`.
+	var mergedWorktreeCount = 0
+	var onCleanUpMerged: (() -> Void)?
 
 	/// Outlines the row's card under the pointer.
 	@State
@@ -108,6 +112,10 @@ struct RepositoryRowView: View {
 			// longer fits, instead of the title shrinking to an ellipsis.
 			.frame(minWidth: 260 * uiFontScale, alignment: .leading)
 			.layoutPriority(-1)
+			if mergedWorktreeCount > 0, let onCleanUpMerged {
+				mergedWorktreesButton(count: mergedWorktreeCount, action: onCleanUpMerged)
+					.padding(.vertical, 12)
+			}
 			repositoryActions
 				.padding(.vertical, 12)
 		}
@@ -264,6 +272,18 @@ struct RepositoryRowView: View {
 			color: .blue,
 			help: count == 1 ? "1 worktree" : "\(count) worktrees"
 		)
+	}
+
+	/// In the purple of a merged PR's button. Beside the actions rather than next to the worktree
+	/// count: that sits in the row's double-tap region, which would delay its clicks.
+	private func mergedWorktreesButton(count: Int, action: @escaping () -> Void) -> some View {
+		Button(action: action) {
+			RowChip(systemImage: "arrow.triangle.merge", text: "\(count) merged", color: .purple)
+				.contentShape(Capsule())
+		}
+		.buttonStyle(.plain)
+		.pointerStyle(.link)
+		.help("Clean up worktrees whose pull request is merged…")
 	}
 
 	// MARK: - Ticket Badge

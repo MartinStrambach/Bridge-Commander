@@ -88,6 +88,10 @@ struct RepositoryListReducer {
 		@Presents
 		var alert: AlertState<Action.Alert>?
 
+		/// The cleanup sheet of one group. Not the group's own state: see `MergedWorktreeCleanupReducer`.
+		@Presents
+		var mergedCleanup: MergedWorktreeCleanupReducer.State?
+
 		fileprivate var isSystemEventsPermissionGranted: Bool?
 		fileprivate var isPermissionWarningDismissed = false
 		/// Guards against a second osascript probe while one is still running: launch triggers
@@ -96,6 +100,11 @@ struct RepositoryListReducer {
 
 		fileprivate var isAccessibilityPermissionGranted: Bool?
 		fileprivate var isAccessibilityPermissionWarningDismissed = false
+
+		/// Worktrees with a Claude in the middle of a turn, by path.
+		var workingTerminalPaths: Set<String> {
+			Set(terminalSessions.filter { $0.status == .working }.map(\.repositoryPath))
+		}
 
 		var showPermissionDialog: Bool {
 			isSystemEventsPermissionGranted == false && !isPermissionWarningDismissed
@@ -132,6 +141,7 @@ struct RepositoryListReducer {
 		case checkAccessibilityPermission
 		case checkPermissions
 		case checkSystemEventsPermission
+		case mergedCleanup(PresentationAction<MergedWorktreeCleanupReducer.Action>)
 		/// A file ⌘-clicked in a terminal could not be opened.
 		case terminalFileOpenFailed(String)
 		/// A terminal tab's notification was clicked.
@@ -317,6 +327,10 @@ struct RepositoryListReducer {
 				}
 
 				state.terminalSessions[id: sessionId]?.status = status
+				if state.mergedCleanup != nil {
+					let workingPaths = state.workingTerminalPaths
+					state.mergedCleanup?.setWorkingPaths(workingPaths)
+				}
 				// A new repository's tab usually starts Claude itself, and Claude reaching its prompt
 				// a few seconds later is the tab being ready, not waiting on an answer — by then the
 				// user has often moved on to open the next one.
@@ -899,6 +913,34 @@ struct RepositoryListReducer {
 				state.$collapsedRepoPaths.withLock { $0.removeAll { $0 == groupId } }
 				return watchRepositories(in: &state)
 
+			// MARK: - Merged Worktree Cleanup
+
+			case let .repositoryGroups(.element(id: groupId, action: .cleanUpMergedTapped)):
+				guard let group = state.repositoryGroups[id: groupId] else {
+					return .none
+				}
+
+				state.mergedCleanup = MergedWorktreeCleanupReducer.State(
+					group: group,
+					workingPaths: state.workingTerminalPaths
+				)
+				return .none
+
+			case let .mergedCleanup(.presented(.removalEnded(id: worktreePath, outcome))):
+				if case .removed = outcome {
+					closeTerminalSessions(ofRemovedWorktree: worktreePath, in: &state)
+				}
+				// Once, after the last one; the sheet's reducer has run already. The watcher rescans
+				// too, but only when it can watch the repository.
+				guard let cleanup = state.mergedCleanup, cleanup.phase == .finished, cleanup.removedCount > 0 else {
+					return .none
+				}
+
+				return rescanGroup(cleanup.groupId, in: &state)
+
+			case .mergedCleanup:
+				return .none
+
 			// MARK: - Re-sort on YouTrack fetch
 
 			case .repositoryGroups(.element(_, .header(.didFetchYouTrack))),
@@ -1386,6 +1428,9 @@ struct RepositoryListReducer {
 			RepoGroupReducer()
 		}
 		.ifLet(\.$alert, action: \.alert)
+		.ifLet(\.$mergedCleanup, action: \.mergedCleanup) {
+			MergedWorktreeCleanupReducer()
+		}
 		.ifLet(\.terminalLayout, action: \.terminalLayout) {
 			TerminalLayoutReducer()
 		}

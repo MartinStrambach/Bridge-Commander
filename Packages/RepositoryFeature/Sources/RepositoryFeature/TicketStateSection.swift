@@ -29,6 +29,10 @@ enum TicketStateSection: Int, Comparable {
 			return
 		}
 
+		self.init(ticketState: ticketState)
+	}
+
+	init(ticketState: TicketState) {
 		switch ticketState {
 		case .open: self = .open
 		case .inProgress: self = .inProgress

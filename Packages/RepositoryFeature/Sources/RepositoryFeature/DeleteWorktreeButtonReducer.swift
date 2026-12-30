@@ -2,8 +2,6 @@ import ComposableArchitecture
 import Foundation
 import AppUI
 import Settings
-import ToolsIntegration
-import GitCore
 
 @Reducer
 struct DeleteWorktreeButtonReducer {
@@ -50,6 +48,9 @@ struct DeleteWorktreeButtonReducer {
 		enum RemovalWarningAlert: Equatable {}
 	}
 
+	@Dependency(WorktreeRemovalClient.self)
+	private var worktreeRemovalClient
+
 	var body: some Reducer<State, Action> {
 		Reduce { state, action in
 			switch action {
@@ -61,8 +62,8 @@ struct DeleteWorktreeButtonReducer {
 				guard state.deleteDerivedDataOnWorktreeDelete else {
 					return .none
 				}
-				return .run { [path = state.path] send in
-					await send(.derivedDataChecked(found: XcodeDerivedDataHelper.hasDerivedData(forWorktreePath: path)))
+				return .run { [path = state.path, worktreeRemovalClient] send in
+					await send(.derivedDataChecked(found: worktreeRemovalClient.hasDerivedData(worktreePath: path)))
 				}
 
 			case let .derivedDataChecked(found):
@@ -75,65 +76,28 @@ struct DeleteWorktreeButtonReducer {
 				let saidFolderIsMissing = state.confirmationSheet?.isFolderMissing ?? false
 				state.confirmationSheet = nil
 				state.isRemoving = true
-				return .run { [
-					name = state.name,
-					path = state.path,
-					defaultBranch = state.defaultBranch,
-					repositoryPath = state.repositoryPath,
-					deleteDerivedData = state.deleteDerivedDataOnWorktreeDelete
-				] send in
-					// The branch and the main repository path must be resolved while
-					// the worktree still exists; its directory is gone once removal
-					// succeeds. Resolution also applies the guardrails: detached HEAD
-					// and the default branch resolve to nil and are never deleted.
-					let branchToDelete = deleteLocalBranch
-						? await GitLocalBranchDeleter.resolveDeletableBranch(
-							worktreePath: path,
-							defaultBranch: defaultBranch,
-							repositoryPath: repositoryPath
-						)
-						: nil
-					let outcome: GitWorktreeRemover.Outcome
+				let removal = WorktreeRemoval(
+					name: state.name,
+					path: state.path,
+					repositoryPath: state.repositoryPath,
+					defaultBranch: state.defaultBranch,
+					force: force,
+					deletesLocalBranch: deleteLocalBranch,
+					deletesDerivedData: state.deleteDerivedDataOnWorktreeDelete,
+					onlyIfFolderMissing: saidFolderIsMissing
+				)
+				return .run { [worktreeRemovalClient] send in
 					do {
-						outcome = try await GitWorktreeRemover.removeWorktree(
-							name: name,
-							path: path,
-							force: force,
-							repositoryPath: repositoryPath,
-							onlyIfFolderMissing: saidFolderIsMissing
-						)
+						let warnings = try await worktreeRemovalClient.remove(removal)
+						if warnings.isEmpty {
+							await send(.didRemoveSuccessfully)
+						}
+						else {
+							await send(.didRemoveSuccessfullyWithWarning(warnings.joined(separator: "\n\n")))
+						}
 					}
 					catch {
 						await send(.didFailWithError(error.localizedDescription))
-						return
-					}
-					var warnings: [String] = []
-					// Git reports this as a failure, yet the worktree is gone from the repository:
-					// the rest of the cleanup still applies, and the folder is the user's to clear.
-					if case let .removedLeavingFiles(message) = outcome {
-						warnings.append("Git could not delete every file. What is left is still in \(path):\n\(message)")
-					}
-					if let branchToDelete {
-						do {
-							try await GitLocalBranchDeleter.deleteBranch(branchToDelete)
-						}
-						catch {
-							warnings.append(error.localizedDescription)
-						}
-					}
-					if deleteDerivedData {
-						do {
-							try XcodeDerivedDataHelper.deleteDerivedData(forWorktreePath: path)
-						}
-						catch {
-							warnings.append("DerivedData cleanup failed: \(error.localizedDescription)")
-						}
-					}
-					if warnings.isEmpty {
-						await send(.didRemoveSuccessfully)
-					}
-					else {
-						await send(.didRemoveSuccessfullyWithWarning(warnings.joined(separator: "\n\n")))
 					}
 				}
 

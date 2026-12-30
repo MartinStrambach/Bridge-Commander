@@ -77,7 +77,9 @@ struct RepoGroupView: View {
 					onToggleCollapse: hasVisibleWorktrees
 						? { isExpanded.wrappedValue = !isExpanded.wrappedValue } : nil,
 					onRemove: { store.send(.remove) },
-					worktreeCount: store.worktrees.count
+					worktreeCount: store.worktrees.count,
+					mergedWorktreeCount: store.state.mergedWorktreeCount,
+					onCleanUpMerged: { store.send(.cleanUpMergedTapped) }
 				)
 				.reorderable(
 					payload: store.id,

@@ -183,6 +183,9 @@ struct RepositoryListView: View {
 			terminalViewStore.killSessions(notIn: Set(ids))
 		}
 		.alert($store.scope(\.$alert, action: \.alert))
+		.sheet(item: $store.scope(\.$mergedCleanup, action: \.mergedCleanup)) { cleanupStore in
+			MergedWorktreeCleanupView(store: cleanupStore)
+		}
 	}
 
 	@ViewBuilder

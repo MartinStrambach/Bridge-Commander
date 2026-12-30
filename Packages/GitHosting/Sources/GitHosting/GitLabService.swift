@@ -32,6 +32,7 @@ public nonisolated enum GitLabService {
 						webUrl
 						state
 						draft
+						diffHeadSha
 						resolvableDiscussionsCount
 						resolvedDiscussionsCount
 						approved
@@ -106,7 +107,8 @@ public nonisolated enum GitLabService {
 			unresolvedDiscussionsCount: mergeRequest.unresolvedCount,
 			approvals: mergeRequest.approvalStatus,
 			hasConflicts: mergeRequest.hasConflicts,
-			mergeTrain: mergeTrain
+			mergeTrain: mergeTrain,
+			headCommit: mergeRequest.diffHeadSha
 		)
 	}
 
@@ -296,6 +298,7 @@ nonisolated struct GitLabMergeRequestResponse: Decodable {
 		let webUrl: String
 		let state: String
 		let draft: Bool?
+		let diffHeadSha: String?
 		let resolvableDiscussionsCount: Int?
 		let resolvedDiscussionsCount: Int?
 		let approved: Bool?
