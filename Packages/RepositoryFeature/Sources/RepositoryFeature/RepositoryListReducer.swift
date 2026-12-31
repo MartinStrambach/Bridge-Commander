@@ -2,7 +2,6 @@ import ActionButtons
 import ActivityLog
 import AppKit
 import AppUI
-import ClaudeCode
 import CloneRepositoryFeature
 import ComposableArchitecture
 import CreateWorktreeFeature
@@ -11,6 +10,7 @@ import GitActionsMenu
 import GitCore
 import GitGraphFeature
 internal import OrderedCollections
+import PullRequestMenu
 import Settings
 import SimulatorFeature
 import StagingFeature
@@ -822,8 +822,8 @@ struct RepositoryListReducer {
 			case let .repositoryGroups(.element(_, .worktrees(.element(id: path, .automaticFixDue(fix))))):
 				return checkPanesBefore(fix, for: path, in: state)
 
-			case let .repositoryGroups(.element(_, .header(.pullRequestChangeFailed(title, message)))),
-			     let .repositoryGroups(.element(_, .worktrees(.element(_, .pullRequestChangeFailed(title, message))))):
+			case let .repositoryGroups(.element(_, .header(.pullRequestMenu(.delegate(.changeFailed(title, message)))))),
+			     let .repositoryGroups(.element(_, .worktrees(.element(_, .pullRequestMenu(.delegate(.changeFailed(title, message))))))):
 				state.alert = .okAlert(title: title, message: message)
 				return .none
 
@@ -1983,21 +1983,12 @@ private func startAutomaticFix(_ fix: DueFix, for path: String, now: Date, in st
 	}
 	guard
 		!isBusy,
-		let row = findRowState(for: path, in: state),
-		row.automaticFix(fix.kind) == .due(fix),
-		let prompt = PullRequestProblem.automaticFixPrompt(
-			for: fix.kind,
-			url: row.prUrl ?? "",
-			pipelineUrl: row.pipelineUrl,
-			headCommit: row.prHeadCommit,
-			provider: row.prProvider
-		)
+		let command = findRowState(for: path, in: state)?.pullRequestMenu.startAutomaticFix(fix)
 	else {
 		return
 	}
 
-	row.recordFixStarted(fix.kind, automatically: true)
-	openOneTimeTab(for: path, command: ClaudeCommand.make(prompt: prompt), inBackground: true, in: &state)
+	openOneTimeTab(for: path, command: command, inBackground: true, in: &state)
 }
 
 private func buildGroup(
@@ -2078,6 +2069,7 @@ private func mergeGroupRows(
 			existing.isWorktree = repo.isWorktree
 			existing.branchName = repo.branchName
 			existing.isFolderMissing = repo.isFolderMissing
+			existing.updatePullRequestMenu()
 			updated.append(existing)
 		}
 		else {

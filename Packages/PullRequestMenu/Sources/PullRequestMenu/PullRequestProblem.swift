@@ -2,12 +2,12 @@ import Foundation
 import GitHosting
 
 /// Something that keeps an open PR/MR from merging and that Claude can be asked to fix.
-enum PullRequestProblem: Equatable, Sendable {
+public enum PullRequestProblem: Equatable, Sendable {
 	case conflicts
 	case failedPipeline(url: String?)
 	case unresolvedDiscussions(Int)
 
-	enum Kind: Sendable {
+	public enum Kind: Sendable {
 		case conflicts
 		case failedPipeline
 		case unresolvedDiscussions

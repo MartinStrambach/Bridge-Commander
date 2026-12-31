@@ -4,6 +4,7 @@ import AppUI
 import ComposableArchitecture
 import GitActionsMenu
 import GitHosting
+import PullRequestMenu
 import Settings
 import SwiftUI
 import ToolsIntegration
@@ -100,9 +101,9 @@ extension RepositoryRowView {
 			}
 
 		case .fixWithClaude:
-			if store.showsPullRequestMenu {
-				PopUpMenuEntry.submenu(PullRequestMenu.title, systemImage: PullRequestMenu.systemImage) {
-					PullRequestMenu.entries(store: store)
+			if store.pullRequestMenu.isAvailable {
+				PopUpMenuEntry.submenu(PullRequestMenuView.title, systemImage: PullRequestMenuView.systemImage) {
+					PullRequestMenuView.entries(store: store.scope(\.pullRequestMenu, action: \.pullRequestMenu))
 				}
 			}
 

@@ -4,6 +4,7 @@ import AppUI
 import ComposableArchitecture
 import GitActionsMenu
 import GitGraphFeature
+import PullRequestMenu
 import StagingFeature
 import SwiftTerm
 import SwiftUI
@@ -95,7 +96,9 @@ struct TerminalPanelView: View {
 		.background {
 			if let activeRowStore {
 				Color.clear
-					.pullRequestMenuPresentations(store: activeRowStore)
+					.pullRequestMenuPresentations(
+						store: activeRowStore.scope(\.pullRequestMenu, action: \.pullRequestMenu)
+					)
 			}
 		}
 		.sheet(
@@ -255,8 +258,8 @@ struct TerminalPanelView: View {
 			}
 
 			// Sent to the row's own store: the list opens the tab for the row that asked.
-			if let rowStore = activeRowStore, rowStore.showsPullRequestMenu {
-				PullRequestMenu(store: rowStore)
+			if let rowStore = activeRowStore, rowStore.pullRequestMenu.isAvailable {
+				PullRequestMenuView(store: rowStore.scope(\.pullRequestMenu, action: \.pullRequestMenu))
 			}
 
 			if let slot = activeRowStore?.approvalSlot,

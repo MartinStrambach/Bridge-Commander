@@ -29,6 +29,7 @@ Packages/
   TerminalFeature/        # Embedded terminal (session, view, store)
   ActionButtons/          # Row tool buttons and generator menus (Android Studio, Xcode, Claude Code, Tuist, XcodeGen)
   GitActionsMenu/         # Git actions menu (push/pull/fetch/stash/merge/checkout default/discard/abort)
+  PullRequestMenu/        # Open PR/MR menu (fix with Claude, now or automatically; merge when ready)
   YouTrackMenu/           # YouTrack ticket menu (move to a reachable state)
   GitGraphFeature/        # Commit graph view + selected commit's diff
   StagingFeature/         # File staging panel (detail view, diff, commit)

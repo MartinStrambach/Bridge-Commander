@@ -8,7 +8,6 @@ let package = Package(
 		.library(name: "RepositoryFeature", targets: ["RepositoryFeature"]),
 	],
 	dependencies: [
-		.package(path: "../ClaudeCode"),
 		.package(url: "https://github.com/pointfreeco/swift-composable-architecture.git", from: "1.27.1", traits: ["ComposableArchitecture2Deprecations", "ComposableArchitecture2DeprecationOverloads"]),
 		.package(path: "../GitCore"),
 		.package(path: "../GitGraphFeature"),
@@ -20,6 +19,7 @@ let package = Package(
 		.package(path: "../GitHosting"),
 		.package(path: "../TerminalFeature"),
 		.package(path: "../GitActionsMenu"),
+		.package(path: "../PullRequestMenu"),
 		.package(path: "../ActionButtons"),
 		.package(path: "../StagingFeature"),
 		.package(path: "../YouTrackMenu"),
@@ -31,7 +31,6 @@ let package = Package(
 		.target(
 			name: "RepositoryFeature",
 			dependencies: [
-				.product(name: "ClaudeCode", package: "ClaudeCode"),
 				.product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
 				.product(name: "GitCore", package: "GitCore"),
 				.product(name: "GitGraphFeature", package: "GitGraphFeature"),
@@ -43,6 +42,7 @@ let package = Package(
 				.product(name: "GitHosting", package: "GitHosting"),
 				.product(name: "TerminalFeature", package: "TerminalFeature"),
 				.product(name: "GitActionsMenu", package: "GitActionsMenu"),
+				.product(name: "PullRequestMenu", package: "PullRequestMenu"),
 				.product(name: "ActionButtons", package: "ActionButtons"),
 				.product(name: "StagingFeature", package: "StagingFeature"),
 				.product(name: "YouTrackMenu", package: "YouTrackMenu"),
@@ -55,12 +55,12 @@ let package = Package(
 			name: "RepositoryFeatureTests",
 			dependencies: [
 				"RepositoryFeature",
-				.product(name: "ClaudeCode", package: "ClaudeCode"),
 				.product(name: "ActionButtons", package: "ActionButtons"),
 				.product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
 				.product(name: "GitCore", package: "GitCore"),
 				.product(name: "GitGraphFeature", package: "GitGraphFeature"),
 				.product(name: "GitActionsMenu", package: "GitActionsMenu"),
+				.product(name: "PullRequestMenu", package: "PullRequestMenu"),
 				.product(name: "ToolsIntegration", package: "ToolsIntegration"),
 				.product(name: "CloneRepositoryFeature", package: "CloneRepositoryFeature"),
 				.product(name: "CreateWorktreeFeature", package: "CreateWorktreeFeature"),

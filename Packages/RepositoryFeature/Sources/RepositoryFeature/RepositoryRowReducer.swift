@@ -1,5 +1,4 @@
 import ActionButtons
-import ClaudeCode
 import ComposableArchitecture
 import CreateWorktreeFeature
 import Foundation
@@ -7,6 +6,7 @@ import GitActionsMenu
 import GitCore
 import GitGraphFeature
 import GitHosting
+import PullRequestMenu
 import Settings
 import StagingFeature
 import ToolsIntegration
@@ -42,30 +42,6 @@ struct RepositoryRowReducer {
 		var unpushedCommitCount: Int
 		var commitsBehindCount: Int
 		var hasRemoteBranch: Bool
-		var prUrl: String?
-		var prState: PullRequestState?
-		var prProvider: PullRequestProvider?
-		/// The PR's own last commit (`PullRequestDetails.headCommit`). PRs are looked up by branch
-		/// name, so a merged one says nothing about commits the branch has beyond this.
-		var prHeadCommit: String?
-		/// The branch the PR fields answer for. A scan can write a new `branchName` before its PR is
-		/// looked up (`mergeGroupRows`), and until then the fields are the previous branch's.
-		var prBranch: String?
-		var pipelineState: PipelineState?
-		var pipelineUrl: String?
-		/// Whether the pipeline is a merge train's rather than the MR's own; changes its badge.
-		var pipelineIsMergeTrain = false
-		/// The open MR's place on a GitLab merge train, shown in the pipeline badge's tooltip.
-		var prMergeTrain: MergeTrainStatus?
-		/// Whether the open PR/MR conflicts with its target branch; tints the pipeline badge. Nil while
-		/// the host has not worked it out, as after every push.
-		var prHasConflicts: Bool?
-		/// "Merge when ready" of the open PR/MR; nil when it cannot be told.
-		var prAutoMerge: AutoMerge?
-		/// The PRs/MRs whose "merge when ready" the host is being asked to change, by address.
-		var autoMergeChanges: Set<String> = []
-		var prUnresolvedDiscussions: Int?
-		var prApprovals: ApprovalStatus?
 		/// Why the last PR/MR fetch failed, as row-tooltip text. Nil while fetches
 		/// succeed — including a confirmed "no PR" — so the warning self-clears.
 		var prFetchError: String?
@@ -90,13 +66,15 @@ struct RepositoryRowReducer {
 		var deleteWorktreeButton: DeleteWorktreeButtonReducer.State
 		var createWorktreeButton: CreateWorktreeButtonReducer.State
 		var gitActionsMenu: GitActionsMenuReducer.State
+		/// Holds the branch's PR/MR; `RepositoryRowPullRequest.swift` has what the row shows of it.
+		var pullRequestMenu: PullRequestMenuReducer.State
 
 		var isLoaded = false
 		/// A status fetch for `onAppear`/`refresh` is under way. A change on disk cancels it and
 		/// fetches again, and that fetch must then still do what the refresh would have.
 		var isRefreshingStatus = false
 		/// What to start Claude on once the status fetch under way lands
-		/// (`startAutomaticFixIfDue`). Here so that a fetch replacing that one still does it.
+		/// (`readFolder(beforeStarting:in:)`). Here so that a fetch replacing that one still does it.
 		var fixAwaitingStatus: DueFix?
 		/// The last `git status` failed, so what the row says of the folder is from an earlier one.
 		var isStatusOutdated = false
@@ -127,17 +105,6 @@ struct RepositoryRowReducer {
 
 		@Presents
 		var gitGraph: GitGraphReducer.State?
-
-		/// What the pull request menu asks or reports.
-		@Presents
-		var pullRequestAlert: AlertState<PullRequestMenuAction.Alert>?
-
-		@Shared(.automaticFixes)
-		var automaticFixes: [String: AutomaticFixes] = [:]
-
-		var isChangingAutoMerge: Bool {
-			prUrl.map(autoMergeChanges.contains) == true
-		}
 
 		/// Git finds no worktree at `path` any more (`ScannedRepository.isFolderMissing`). Kept on the
 		/// delete button, whose confirmation says so too.
@@ -173,60 +140,6 @@ struct RepositoryRowReducer {
 		/// is configured for silently does nothing — surface that where the ticket button would be.
 		var showsMissingYouTrackURLWarning: Bool {
 			ticketId != nil && YouTrackURLBuilder.normalizedBase(youtrackBaseURL).isEmpty
-		}
-
-		/// What the action bar's approval slot shows.
-		///
-		/// Draft PRs deliberately report `.draft` instead of their review state: nobody
-		/// is expected to review yet, so an "awaiting review" icon would read as a
-		/// missing sign-off rather than a change that is not ready to be looked at.
-		///
-		/// Nil while the fetch has not answered yet, and for merged/closed PRs, whose
-		/// review state is no longer actionable.
-		///
-		/// Also nil when the project requires no approvals at all: every MR there is
-		/// trivially signed off, so the slot would sit on every row saying nothing.
-		/// Requested changes are the exception — a blocking review does not come from
-		/// an approval rule, so it is real regardless of how many approvals are
-		/// required, and it is the row's only sign that someone is holding the
-		/// change up.
-		var approvalSlot: ApprovalSlot? {
-			switch prState {
-			case .draft:
-				.draft
-			case .ready:
-				if let prApprovals,
-				   !prApprovals.requiresNoApprovals || prApprovals.decision == .changesRequested {
-					.review(prApprovals)
-				}
-				else {
-					nil
-				}
-			case .merged,
-			     .closed,
-			     .none:
-				nil
-			}
-		}
-
-		/// What Claude can be asked to fix about the branch's PR/MR. Nothing while the row does not
-		/// stand for its checkout, since Claude would be told that PR is checked out here.
-		var pullRequestProblems: [PullRequestProblem] {
-			guard showsPullRequestMenu else {
-				return []
-			}
-
-			var problems: [PullRequestProblem] = []
-			if prHasConflicts == true {
-				problems.append(.conflicts)
-			}
-			if pipelineState == .failed {
-				problems.append(.failedPipeline(url: pipelineUrl))
-			}
-			if let count = prUnresolvedDiscussions, count > 0 {
-				problems.append(.unresolvedDiscussions(count))
-			}
-			return problems
 		}
 
 		init(
@@ -325,6 +238,11 @@ struct RepositoryRowReducer {
 				currentBranch: branchName ?? name,
 				defaultBranch: defaultBranch
 			)
+			self.pullRequestMenu = .init(
+				path: path,
+				repositoryPath: repositoryPath ?? path,
+				checkout: .init(branch: branchName, isFolderMissing: isFolderMissing)
+			)
 		}
 	}
 
@@ -345,14 +263,10 @@ struct RepositoryRowReducer {
 		case didFetchPullRequestFailed(String, branch: String)
 		case openRepositoryDetail
 		case openTerminalForRepo
-		case fixWithClaudeTapped([PullRequestProblem.Kind])
-		case pullRequestMenu(PullRequestMenuAction)
+		case pullRequestMenu(PullRequestMenuReducer.Action)
 		/// The list starts Claude on this in a background tab, if it still is due
-		/// (`State.automaticFix`) and no Claude is at work here.
+		/// (`PullRequestMenuReducer.State.startAutomaticFix`) and no Claude is at work here.
 		case automaticFixDue(DueFix)
-		/// The host refused a change to a PR/MR. The list says so: this row may be off screen, or
-		/// behind another repository's terminal, by the time the answer comes.
-		case pullRequestChangeFailed(title: String, message: String)
 		/// The list opens a new terminal tab here that types `command`, once.
 		case runInNewTerminalTab(command: String)
 		case repositoryIconTapped
@@ -390,7 +304,7 @@ struct RepositoryRowReducer {
 	private var youTrackClient
 
 	@Dependency(PullRequestClient.self)
-	var pullRequestClient
+	private var pullRequestClient
 
 	@Dependency(XcodeClient.self)
 	private var xcodeClient
@@ -436,6 +350,10 @@ struct RepositoryRowReducer {
 			GitActionsMenuReducer()
 		}
 
+		Scope(\.pullRequestMenu, action: \.pullRequestMenu) {
+			PullRequestMenuReducer()
+		}
+
 		Reduce { state, action in
 			switch action {
 			case .openRepositoryDetail:
@@ -445,27 +363,23 @@ struct RepositoryRowReducer {
 				)
 				return .none
 
-			case let .fixWithClaudeTapped(kinds):
-				// Read afresh: a refresh can land while the menu is open, with other counts, or with
-				// the problem gone (and this menu with it).
-				let problems = state.pullRequestProblems.filter { kinds.contains($0.kind) }
-				guard
-					let prompt = problems.claudePrompt(url: state.prUrl ?? "", provider: state.prProvider)
-				else {
-					return .none
-				}
-
-				for kind in AutomaticFixKind.allCases where problems.contains(where: { $0.kind == kind.problem }) {
-					state.recordFixStarted(kind, automatically: false)
-				}
-				return .send(.runInNewTerminalTab(command: ClaudeCommand.make(prompt: prompt)))
-
 			case .automaticFixDue:
 				state.fixAwaitingStatus = nil
 				return .none
 
-			case let .pullRequestMenu(action):
-				return reduce(pullRequestMenu: action, into: &state)
+			case let .pullRequestMenu(.delegate(action)):
+				switch action {
+				case let .claudeRequested(command):
+					return .send(.runInNewTerminalTab(command: command))
+				case let .automaticFixDue(fix):
+					return readFolder(beforeStarting: fix, in: &state)
+				case .pullRequestOutdated:
+					return fetchPullRequest(for: state)
+				case .changeFailed:
+					// The list's to show: this row may be off screen, or behind another repository's
+					// terminal, by the time the answer comes.
+					return .none
+				}
 
 			case .repositoryIconTapped:
 				// Opening and browsing only read (`git log`/`git show`); the graph writes only
@@ -543,30 +457,14 @@ struct RepositoryRowReducer {
 					return .none
 				}
 
-				state.prUrl = details?.url
-				state.prState = details?.state
-				state.prProvider = details?.provider
-				state.prHeadCommit = details?.headCommit
-				state.prBranch = branch
-				state.pipelineState = details?.pipeline?.state
-				state.pipelineUrl = details?.pipeline?.url
-				state.pipelineIsMergeTrain = details?.pipeline?.isMergeTrain == true
-				state.prMergeTrain = details?.state.isOpen == true ? details?.mergeTrain : nil
-				state.prHasConflicts = details?.state.isOpen == true ? details?.hasConflicts : nil
-				// Merged/closed PRs hide the badge — their discussions are no longer actionable.
-				state.prUnresolvedDiscussions = details?.state.isOpen == true
-					? details?.unresolvedDiscussionsCount
-					: nil
-				// Same reasoning for review state: once merged or closed there is nothing
-				// left to approve. `approvalSlot` narrows this further for drafts.
-				state.prApprovals = details?.state.isOpen == true
-					? details?.approvals
-					: nil
+				state.pullRequestMenu.show(details, of: branch)
 				state.prFetchError = nil
-				state.prAutoMerge = details?.state.isOpen == true ? details?.autoMerge : nil
 				state.shareButton.updatePRURL(details?.url)
-				state.updateAutomaticFixes()
-				return startAutomaticFixIfDue(in: &state)
+				guard let fix = state.pullRequestMenu.dueFix else {
+					return .none
+				}
+
+				return readFolder(beforeStarting: fix, in: &state)
 
 			case let .didFetchPullRequestFailed(message, branch):
 				guard branch == state.branchName else {
@@ -646,7 +544,12 @@ struct RepositoryRowReducer {
 		.ifLet(\.$gitGraph, action: \.gitGraph) {
 			GitGraphReducer()
 		}
-		.ifLet(\.$pullRequestAlert, action: \.pullRequestMenu.alert)
+
+		// Last, so that it has whatever the action changed.
+		Reduce { state, _ in
+			state.updatePullRequestMenu()
+			return .none
+		}
 	}
 
 	// MARK: - Private Helpers
@@ -738,19 +641,7 @@ struct RepositoryRowReducer {
 		// here the moment its key changes — otherwise a checkout followed by a
 		// failed fetch would keep showing the previous branch's data.
 		if branchChanged {
-			state.prUrl = nil
-			state.prState = nil
-			state.prProvider = nil
-			state.prHeadCommit = nil
-			state.prBranch = nil
-			state.pipelineState = nil
-			state.pipelineUrl = nil
-			state.pipelineIsMergeTrain = false
-			state.prMergeTrain = nil
-			state.prHasConflicts = nil
-			state.prAutoMerge = nil
-			state.prUnresolvedDiscussions = nil
-			state.prApprovals = nil
+			state.pullRequestMenu.show(nil, of: nil)
 			state.prFetchError = nil
 			state.shareButton.updatePRURL(nil)
 		}
@@ -824,12 +715,20 @@ struct RepositoryRowReducer {
 
 	// MARK: - Private Effect Builders
 
+	/// The PR/MR's answer can come seconds after the status it was
+	/// asked with, and the user may have started on something in between. The list starts Claude,
+	/// since only it knows whether one is at work in the folder.
+	private func readFolder(beforeStarting fix: DueFix, in state: inout State) -> EffectOf<RepositoryRowReducer> {
+		state.fixAwaitingStatus = fix
+		return fetchBranchInfo(for: &state, afterChangeOnDisk: true)
+	}
+
 	/// Starts a status fetch, cancelling any still under way: during a long checkout or pull,
 	/// changes on disk still arrive every 2 s (`GitChangeSettler`), and a slower, older
 	/// `git status` landing after a newer one would leave the row showing a snapshot from the
 	/// middle of it. A refresh superseded this way is not lost — the fetch replacing it reports
 	/// as one.
-	func fetchBranchInfo(
+	private func fetchBranchInfo(
 		for state: inout State,
 		afterChangeOnDisk: Bool = false
 	) -> EffectOf<RepositoryRowReducer> {
@@ -893,7 +792,7 @@ struct RepositoryRowReducer {
 	/// After a failed status the row's folder may be gone, so the origin remote is read from the
 	/// group's repository, which has the same one. Finding none there may only mean that it cannot
 	/// be read either, so the row keeps the PR it knew rather than taking it for "no PR".
-	func fetchPullRequest(
+	private func fetchPullRequest(
 		for state: State,
 		afterFailedStatus: Bool = false
 	) -> EffectOf<RepositoryRowReducer> {

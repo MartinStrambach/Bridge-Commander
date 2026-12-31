@@ -6,30 +6,33 @@ import SwiftUI
 /// What can be done about the branch's open PR/MR: have Claude fix what keeps it from merging, now
 /// or whenever it comes up, and have the host merge it once it is ready.
 ///
-/// Drawn like the icon buttons beside it, in the row and in the terminal panel's toolbar; callers
-/// hide it unless `showsPullRequestMenu`. Every entry that sets something going names it before the
-/// click, or asks first. What it asks is presented by the row or the panel around it
+/// Drawn like the icon buttons it stands beside; callers hide it unless `State.isAvailable`. Every entry that sets something going names it before the
+/// click, or asks first. What it asks is presented by the view around it
 /// (`pullRequestMenuPresentations`).
-struct PullRequestMenu: View {
-	static let title = "Pull Request Actions"
-	static let systemImage = "wand.and.sparkles"
+public struct PullRequestMenuView: View {
+	public static let title = "Pull Request Actions"
+	public static let systemImage = "wand.and.sparkles"
 
-	let store: StoreOf<RepositoryRowReducer>
+	private let store: StoreOf<PullRequestMenuReducer>
 
-	var body: some View {
+	public init(store: StoreOf<PullRequestMenuReducer>) {
+		self.store = store
+	}
+
+	public var body: some View {
 		ActionMenuButton(
 			icon: .systemImage(Self.systemImage),
-			tooltip: store.pullRequestMenuTooltip,
+			tooltip: store.tooltip,
 			isProcessing: store.isChangingAutoMerge
 		) {
 			Self.entries(store: store)
 		}
 	}
 
-	/// The menu's entries, shared with the submenu in the row's "⋯" menu.
+	/// The menu's entries, shared with the submenu in a "⋯" menu.
 	@PopUpMenuBuilder
-	static func entries(store: StoreOf<RepositoryRowReducer>) -> [PopUpMenuEntry] {
-		let problems = store.pullRequestProblems
+	public static func entries(store: StoreOf<PullRequestMenuReducer>) -> [PopUpMenuEntry] {
+		let problems = store.problems
 		PopUpMenuEntry.section("Fix with Claude") {
 			for problem in problems {
 				PopUpMenuAction(problem.menuTitle, systemImage: problem.systemImage) {
@@ -49,11 +52,11 @@ struct PullRequestMenu: View {
 					systemImage: "arrow.trianglehead.2.clockwise.rotate.90",
 					isOn: status != .off
 				) {
-					store.send(.pullRequestMenu(.automaticFixToggled(kind, status == .off)))
+					store.send(.automaticFixToggled(kind, status == .off))
 				}
 			}
 		}
-		if let autoMerge = store.prAutoMerge {
+		if let autoMerge = store.pullRequest?.openDetails?.autoMerge {
 			PopUpMenuEntry.section("Merge") {
 				PopUpMenuAction(
 					"Merge When Ready",
@@ -62,7 +65,7 @@ struct PullRequestMenu: View {
 					isEnabled: autoMerge.unavailableReason == nil && !store.isChangingAutoMerge,
 					isOn: autoMerge.isOn
 				) {
-					store.send(.pullRequestMenu(.mergeWhenReadyToggled(!autoMerge.isOn)))
+					store.send(.mergeWhenReadyToggled(!autoMerge.isOn))
 				}
 			}
 		}
@@ -72,14 +75,14 @@ struct PullRequestMenu: View {
 extension View {
 	/// Presents the menu's alerts. For a view that stays: the menu goes with the open PR, and an
 	/// answer given after that still has to say that nothing was changed.
-	func pullRequestMenuPresentations(store: StoreOf<RepositoryRowReducer>) -> some View {
+	public func pullRequestMenuPresentations(store: StoreOf<PullRequestMenuReducer>) -> some View {
 		modifier(PullRequestMenuPresentations(store: store))
 	}
 }
 
 private struct PullRequestMenuPresentations: ViewModifier {
 	@Bindable
-	var store: StoreOf<RepositoryRowReducer>
+	var store: StoreOf<PullRequestMenuReducer>
 
 	@Environment(\.presentsButtonAlerts)
 	private var presentsAlerts
@@ -88,18 +91,23 @@ private struct PullRequestMenuPresentations: ViewModifier {
 		content
 			.alert(
 				presentsAlerts
-					? $store.scope(\.$pullRequestAlert, action: \.pullRequestMenu.alert)
+					? $store.scope(\.$alert, action: \.alert)
 					: .constant(nil)
 			)
 	}
 }
 
 #Preview {
-	var state = RepositoryRowReducer.State(path: "/repo", name: "repo", branchName: "fix")
-	state.prUrl = "https://github.com/owner/repo/pull/7"
-	state.prState = .ready
-	state.prBranch = "fix"
-	state.prHasConflicts = true
-	return PullRequestMenu(store: Store(initialState: state) { RepositoryRowReducer() })
+	var state = PullRequestMenuReducer.State(path: "/repo", repositoryPath: "/repo", checkout: .init(branch: "fix"))
+	state.show(
+		PullRequestDetails(
+			url: "https://github.com/owner/repo/pull/7",
+			state: .ready,
+			provider: .github,
+			hasConflicts: true
+		),
+		of: "fix"
+	)
+	return PullRequestMenuView(store: Store(initialState: state) { PullRequestMenuReducer() })
 		.padding()
 }

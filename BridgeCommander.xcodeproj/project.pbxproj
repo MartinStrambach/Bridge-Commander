@@ -36,6 +36,7 @@
 		5F7F6FFD1494A494F23E0382 /* CloneRepositoryFeature */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = CloneRepositoryFeature; path = Packages/CloneRepositoryFeature; sourceTree = "<group>"; };
 		93B1A0022FF0000100AE9EB8 /* CreateWorktreeFeature */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = CreateWorktreeFeature; path = Packages/CreateWorktreeFeature; sourceTree = "<group>"; };
 		93B1A0012FF0000100AE9EB8 /* SimulatorFeature */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = SimulatorFeature; path = Packages/SimulatorFeature; sourceTree = "<group>"; };
+		677676C0969A4979B098D804 /* PullRequestMenu */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = PullRequestMenu; path = Packages/PullRequestMenu; sourceTree = "<group>"; };
 		93E7A1D42FB0000100AE9EB8 /* YouTrackMenu */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = YouTrackMenu; path = Packages/YouTrackMenu; sourceTree = "<group>"; };
 		93C1AC012FF3000100AE9EB8 /* ClaudeCode */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = ClaudeCode; path = Packages/ClaudeCode; sourceTree = "<group>"; };
 		93D1FF012FF1000100AE9EB8 /* DiffModelMapping */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = DiffModelMapping; path = Packages/DiffModelMapping; sourceTree = "<group>"; };
@@ -98,6 +99,7 @@
 				93A44E5A2F92DBBC000EC92E /* GitHosting */,
 				93AC72012FF2000100AE9EB8 /* KeychainStorage */,
 				93761C4E2F7A6D5D0049F6F0 /* ProcessExecution */,
+				677676C0969A4979B098D804 /* PullRequestMenu */,
 				932CED7C2F793C71004ED67F /* RepositoryFeature */,
 				932CED7D2F793C71004ED67F /* Settings */,
 				93B1A0012FF0000100AE9EB8 /* SimulatorFeature */,
