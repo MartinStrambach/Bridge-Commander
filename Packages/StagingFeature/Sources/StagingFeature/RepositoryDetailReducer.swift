@@ -13,6 +13,14 @@ public struct PendingSelection: Equatable, Sendable {
 	let sourceWasUnstaged: Bool
 }
 
+/// What came of handing the diff notes to the worktree's Claude.
+public enum DiffNotesDelivery: Equatable, Sendable {
+	case sent
+	/// Claude has a dialog up, which would take the notes as its answer.
+	case claudeBlocked
+	case claudeNotRunning
+}
+
 @Reducer
 public struct RepositoryDetail: Sendable {
 	@ObservableState
@@ -72,6 +80,16 @@ public struct RepositoryDetail: Sendable {
 		case unstaged(FileChangeList.Action)
 		case unstageFilesCompleted(PendingSelection)
 		case operationCompleted(Result<Void, Error>)
+		/// The parent's answer to `Delegate.sendNotesToClaude`.
+		case notesDelivered(DiffNotesDelivery)
+		case delegate(Delegate)
+
+		@CasePathable
+		public enum Delegate: Equatable {
+			/// Put these lines in the prompt of the repository's Claude tab, unsent. The terminals
+			/// belong to the presenting feature, which answers with `notesDelivered`.
+			case sendNotesToClaude(repositoryPath: String, messages: [String])
+		}
 	}
 
 	private nonisolated enum CancellableId: Hashable {
@@ -249,6 +267,30 @@ public struct RepositoryDetail: Sendable {
 				return .run { [path = state.repositoryPath] send in
 					await send(.operationCompleted(Result { try await gitStagingClient.discardHunk(path, file, hunk) }))
 				}
+
+			case let .diffViewer(.delegate(.sendNotes(messages))):
+				return .send(.delegate(.sendNotesToClaude(repositoryPath: state.repositoryPath, messages: messages)))
+
+			case .notesDelivered(.sent):
+				state.diffViewer.updateNotes { $0.notes = [] }
+				// Out of the way of the tab the notes now wait in.
+				return .run { _ in await dismiss() }
+
+			case .notesDelivered(.claudeBlocked):
+				state.alert = ScrollableAlertReducer.State(
+					title: "Claude Is Waiting for an Answer",
+					message: "Claude is asking something in this worktree's terminal. Answer it, then send the notes again. They are kept until then.",
+					isError: true
+				)
+				return .none
+
+			case .notesDelivered(.claudeNotRunning):
+				state.alert = ScrollableAlertReducer.State(
+					title: "Claude Is Not Running Here",
+					message: "None of this worktree's terminal tabs has Claude Code at its prompt. Start it in one, then send the notes again. They are kept until then.",
+					isError: true
+				)
+				return .none
 
 			// selection — child already updated its own selectedFileIds via Scope;
 			// parent clears the other list and triggers diff load

@@ -14,6 +14,7 @@ struct PtyForegroundProcessTests {
 			"node",
 			"/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js",
 		]))
+		#expect(PtyForegroundProcess.isClaude(arguments: ["/opt/homebrew/bin/node", "/opt/homebrew/bin/claude"]))
 	}
 
 	@Test func shellIsNotClaude() {
@@ -24,6 +25,8 @@ struct PtyForegroundProcessTests {
 	@Test func mentioningClaudeIsNotClaude() {
 		// Editing a Claude config file must not read as a running session.
 		#expect(!PtyForegroundProcess.isClaude(arguments: ["vim", "/Users/me/.claude/settings.json"]))
+		#expect(!PtyForegroundProcess.isClaude(arguments: ["vim", "/Users/me/claude-code/notes.md"]))
+		#expect(!PtyForegroundProcess.isClaude(arguments: ["less", "claude"]))
 		#expect(!PtyForegroundProcess.isClaude(arguments: ["git", "commit", "claude"]))
 	}
 }

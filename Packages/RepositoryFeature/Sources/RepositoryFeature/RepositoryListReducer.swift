@@ -10,6 +10,7 @@ import GitGraphFeature
 internal import OrderedCollections
 import Settings
 import SimulatorFeature
+import StagingFeature
 import SwiftUI
 import TerminalFeature
 import ToolsIntegration
@@ -149,6 +150,8 @@ struct RepositoryListReducer {
 		case terminalFileOpenFailed(String)
 		/// A terminal tab's notification was clicked.
 		case terminalNotificationTapped(sessionId: UUID)
+		/// Notes from a staging panel are now at the prompt of this tab.
+		case diffNotesPasted(sessionId: UUID)
 		/// A simulator MCP tool call touched a device.
 		case simulatorActivityReported(SimulatorActivity)
 		case didReceiveSystemEventsPermission(Bool)
@@ -315,6 +318,9 @@ struct RepositoryListReducer {
 	@Dependency(SimulatorClient.self)
 	private var simulatorClient
 
+	@Dependency(ClaudePaneClient.self)
+	private var claudePaneClient
+
 	var body: some Reducer<State, Action> {
 		Reduce { state, action in
 			switch action {
@@ -465,6 +471,13 @@ struct RepositoryListReducer {
 				return .run { [terminalNotificationClient] _ in
 					await terminalNotificationClient.activateApp()
 				}
+
+			case let .diffNotesPasted(sessionId):
+				if let session = state.terminalSessions[id: sessionId] {
+					openTerminal(for: session.repositoryPath, in: &state)
+					state.terminalLayout?.activate(session)
+				}
+				return .none
 
 			case .restoreTerminalTabs:
 				guard !state.hasRestoredTerminalTabs else {
@@ -891,6 +904,36 @@ struct RepositoryListReducer {
 				action: .worktrees(.element(id: repositoryPath, action: .openTerminalForRepo))
 			)):
 				return openTerminal(for: repositoryPath, in: &state)
+
+			// MARK: - Diff Notes
+
+			// The staging panel is the same sheet from the terminal panel and from a row.
+			case let .terminalLayout(.stagingDetail(.presented(.delegate(.sendNotesToClaude(path, messages))))):
+				return pasteDiffNotes(messages, for: path, in: state) {
+					.terminalLayout(.stagingDetail(.presented($0)))
+				}
+
+			case let .repositoryGroups(.element(
+				id: groupId,
+				action: .header(.repositoryDetail(.presented(.delegate(.sendNotesToClaude(path, messages)))))
+			)):
+				return pasteDiffNotes(messages, for: path, in: state) {
+					.repositoryGroups(.element(id: groupId, action: .header(.repositoryDetail(.presented($0)))))
+				}
+
+			case let .repositoryGroups(.element(
+				id: groupId,
+				action: .worktrees(.element(
+					id: rowId,
+					action: .repositoryDetail(.presented(.delegate(.sendNotesToClaude(path, messages))))
+				))
+			)):
+				return pasteDiffNotes(messages, for: path, in: state) {
+					.repositoryGroups(.element(
+						id: groupId,
+						action: .worktrees(.element(id: rowId, action: .repositoryDetail(.presented($0))))
+					))
+				}
 
 			// MARK: - Collapse Persistence
 
@@ -1439,6 +1482,28 @@ struct RepositoryListReducer {
 		}
 	}
 
+	/// Pastes the notes into the repository's Claude, then brings that tab up. `reply` wraps the
+	/// answer for the staging panel that sent them, which keeps the notes when nothing took them.
+	private func pasteDiffNotes(
+		_ messages: [String],
+		for repositoryPath: String,
+		in state: State,
+		reply: @escaping @Sendable (RepositoryDetail.Action) -> Action
+	) -> EffectOf<RepositoryListReducer> {
+		let sessionIds = sessionIdsByLastUse(for: repositoryPath, in: state)
+		return .run { [claudePaneClient] send in
+			switch await claudePaneClient.paste(messages, sessionIds) {
+			case let .pasted(sessionId):
+				await send(reply(.notesDelivered(.sent)))
+				await send(.diffNotesPasted(sessionId: sessionId))
+			case .blocked:
+				await send(reply(.notesDelivered(.claudeBlocked)))
+			case .notRunning:
+				await send(reply(.notesDelivered(.claudeNotRunning)))
+			}
+		}
+	}
+
 	/// Points the file system watch at the rows the list has now. Rows update the moment their
 	/// repository changes on disk — a checkout in the built-in terminal, an edit, a fetch — so the
 	/// periodic refresh is only a fallback. Called after every scan; leaves a running watch alone
@@ -1618,6 +1683,20 @@ private func lastActiveSession(
 		return remembered
 	}
 	return state.terminalSessions.first(where: { $0.repositoryPath == repositoryPath })
+}
+
+/// The repository's tabs, the one the user was in last first.
+private func sessionIdsByLastUse(
+	for repositoryPath: String,
+	in state: RepositoryListReducer.State
+) -> [UUID] {
+	let memory = state.terminalLayout?.tabMemory ?? state.hiddenTerminalTabMemory
+	let all = state.terminalSessions.filter { $0.repositoryPath == repositoryPath }.map(\.id)
+	let byLastUse = [memory?.lastActiveSessionByRepo[repositoryPath]].compactMap(\.self)
+		+ (memory?.recentSessionIds.reversed() ?? [])
+		+ all
+	var seen: Set<UUID> = []
+	return byLastUse.filter { all.contains($0) && seen.insert($0).inserted }
 }
 
 /// Reopens the tabs saved by the previous launch, each in the directory its shell was in and

@@ -25,7 +25,7 @@ A macOS application for managing Git repositories and worktrees, built with Swif
 - **Terminal**: Open repositories in Terminal.app
 - **Xcode**: Detect and open Xcode projects, generate projects from Swift packages
 - **Android Studio**: Detect and open Android/Gradle projects
-- **Claude Code**: Launch Claude Code CLI in repository context
+- **Claude Code**: Launch Claude Code CLI in repository context, and send notes about selected diff lines to the Claude running in a worktree's terminal tab
 - **Finder**: Quick access to repository location
 - **YouTrack**: Integration with YouTrack ticket tracking
 

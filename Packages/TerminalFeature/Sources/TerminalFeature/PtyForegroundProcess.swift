@@ -38,13 +38,27 @@ enum PtyForegroundProcess {
 	/// - an npm install runs `node .../@anthropic-ai/claude-code/cli.js`, putting the marker one
 	///   argument in
 	///
-	/// Only the first two arguments are considered, which keeps paths that merely mention Claude
-	/// (`vim ~/.claude/settings.json`) from matching.
+	/// The second argument counts only for a JavaScript runtime: an editor or pager opened on
+	/// something named after Claude (`vim ~/claude-code/notes.md`) is not it, and would swallow
+	/// text pasted for Claude.
 	static func isClaude(arguments: [String]) -> Bool {
-		arguments.prefix(2).contains { argument in
-			let name = argument.split(separator: "/").last.map(String.init) ?? argument
-			return name == "claude" || argument.contains("claude-code")
+		func name(_ argument: String) -> String {
+			argument.split(separator: "/").last.map(String.init) ?? argument
 		}
+
+		guard let program = arguments.first else {
+			return false
+		}
+
+		if name(program) == "claude" {
+			return true
+		}
+
+		guard ["node", "bun"].contains(name(program)), arguments.count > 1 else {
+			return false
+		}
+
+		return name(arguments[1]) == "claude" || arguments[1].contains("claude-code")
 	}
 
 	/// Every process in a process group, leader first when it is still alive.

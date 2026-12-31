@@ -10,7 +10,8 @@ public struct DiffViewer: View {
 		let onDiscard: (DiffHunk) -> Void
 	}
 
-	@State private var selectedLineIDs: Set<DiffLine.ID> = []
+	/// The selection while the caller does not keep it itself (`externalSelection`).
+	@State private var ownSelection: Set<DiffLine.ID> = []
 	@State private var anchorLineID: DiffLine.ID? = nil
 	@FocusState private var isFocused: Bool
 
@@ -20,12 +21,35 @@ public struct DiffViewer: View {
 	/// headers carry no actions.
 	private let hunkActions: HunkActions?
 
+	/// Where the caller keeps the selected lines, when it acts on them itself.
+	private let externalSelection: Binding<Set<DiffLine.ID>>?
+
+	private var selectedLineIDs: Set<DiffLine.ID> {
+		get { externalSelection?.wrappedValue ?? ownSelection }
+		nonmutating set {
+			if let externalSelection {
+				externalSelection.wrappedValue = newValue
+			}
+			else {
+				ownSelection = newValue
+			}
+		}
+	}
+
 	private var allLines: [DiffLine] {
 		diff.hunks.flatMap(\.lines)
 	}
 
-	public init(diff: FileDiff, isStaged: Bool, onStageHunk: @escaping (DiffHunk) -> Void, onUnstageHunk: @escaping (DiffHunk) -> Void, onDiscardHunk: @escaping (DiffHunk) -> Void) {
+	public init(
+		diff: FileDiff,
+		isStaged: Bool,
+		selection: Binding<Set<DiffLine.ID>>,
+		onStageHunk: @escaping (DiffHunk) -> Void,
+		onUnstageHunk: @escaping (DiffHunk) -> Void,
+		onDiscardHunk: @escaping (DiffHunk) -> Void
+	) {
 		self.diff = diff
+		self.externalSelection = selection
 		self.hunkActions = HunkActions(
 			isStaged: isStaged,
 			onStage: onStageHunk,
@@ -38,6 +62,7 @@ public struct DiffViewer: View {
 	/// unstaged or discarded.
 	public init(diff: FileDiff) {
 		self.diff = diff
+		self.externalSelection = nil
 		self.hunkActions = nil
 	}
 
@@ -186,16 +211,16 @@ public struct DiffViewer: View {
 
 	private func handleLineTap(_ line: DiffLine, modifiers: EventModifiers) {
 		isFocused = true
-		if modifiers.contains(.shift), let anchor = anchorLineID {
+		let lines = allLines
+		// Without a usable anchor this is a plain click: the caller may have emptied the selection
+		// since it was set, or the diff was loaded again and its line has another id now.
+		if
+			modifiers.contains(.shift),
+			!selectedLineIDs.isEmpty,
+			let anchorIndex = lines.firstIndex(where: { $0.id == anchorLineID }),
+			let clickedIndex = lines.firstIndex(where: { $0.id == line.id })
+		{
 			// Range selection from anchor to clicked line
-			let lines = allLines
-			guard
-				let anchorIndex = lines.firstIndex(where: { $0.id == anchor }),
-				let clickedIndex = lines.firstIndex(where: { $0.id == line.id })
-			else {
-				return
-			}
-
 			let range = min(anchorIndex, clickedIndex) ... max(anchorIndex, clickedIndex)
 			selectedLineIDs = Set(lines[range].map(\.id))
 		}
