@@ -17,6 +17,7 @@ public struct YouTrackButtonView: View {
 		Group {
 			if store.isApplying {
 				GitOperationProgressView(
+					menuTitle: "YouTrack",
 					text: "Updating...",
 					color: .indigo,
 					helpText: "Changing the state of \(store.ticketId)..."

@@ -159,7 +159,7 @@ struct TerminalPanelView: View {
 				GitActionsMenuView(store: gitActionsStore)
 			}
 
-			// The row's own stores, not copies, so a generate shows the same progress here and in
+			// The row's own stores, not copies, so a generate shows as running both here and in
 			// the list and survives the panel being hidden. Gated the same way as in the row.
 			if let rowStore = activeRowStore, rowStore.usesXcode, rowStore.supportsTuist {
 				TuistButtonView(store: rowStore.scope(\.tuistButton, action: \.tuistButton))
@@ -182,21 +182,22 @@ struct TerminalPanelView: View {
 						store.send(.pushButtonTapped(repositoryPath: path))
 					}
 				} label: {
-					if store.isPushing {
-						HStack(spacing: 4) {
-							ProgressView()
-								.controlSize(.mini)
-							Text("Pushing…")
+					// Hidden rather than replaced, so the button keeps its size.
+					Text("Push (\(rowStore.unpushedCommitCount))")
+						.opacity(store.isPushing ? 0 : 1)
+						.overlay {
+							if store.isPushing {
+								ProgressView()
+									.controlSize(.mini)
+							}
 						}
-					}
-					else {
-						Text("Push (\(rowStore.unpushedCommitCount))")
-					}
 				}
 				.buttonStyle(.scaledBordered)
 				.controlSize(.small)
 				.tint(.statusInfo)
 				.disabled(store.isPushing)
+				.help(store.isPushing ? "Pushing…" : "Push to the remote")
+				.accessibilityLabel(store.isPushing ? "Pushing" : "Push (\(rowStore.unpushedCommitCount))")
 			}
 
 			// PR/MR fetch failure (conditional) — same indicator, in the same position, as
@@ -347,6 +348,8 @@ struct TerminalPanelView: View {
 			.buttonStyle(.scaledBordered)
 			.controlSize(.small)
 		}
+		// A menu that starts working must not move the buttons beside it.
+		.environment(\.progressKeepsMenuSize, true)
 		.padding(.horizontal, 12)
 		.padding(.vertical, 8)
 		// Before the color: a background added after it would sit behind the color, which takes

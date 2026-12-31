@@ -99,25 +99,15 @@ public struct XcodeProjectButtonView: View {
 				)
 				
 			case .compact:
-				// `ActionButton` has no processing state, so a tuist install & generate started
-				// from the terminal toolbar ran with nothing on screen. Swap in a progress pill
-				// instead, the same way the Tuist menu beside it does.
-				if store.projectState.isProcessing {
-					GitOperationProgressView(
-						text: "\(buttonLabel)…",
-						color: .orange,
-						helpText: buttonTooltip
-					)
-					.fixedSize()
-				}
-				else {
-					ActionButton(
-						icon: .systemImage(buttonIcon),
-						tooltip: buttonTooltip,
-						color: store.projectPath == nil ? .statusWarning : nil,
-						action: { store.send(.openProject) }
-					)
-				}
+				// A spinner inside the button, not a progress pill in its place: the pill was wider,
+				// so the whole terminal toolbar moved whenever Xcode was opening.
+				ActionButton(
+					icon: .systemImage(buttonIcon),
+					tooltip: buttonTooltip,
+					color: store.projectPath == nil ? .statusWarning : nil,
+					isProcessing: store.projectState.isProcessing,
+					action: { store.send(.openProject) }
+				)
 			}
 		}
 		.disabled(isNotFound)

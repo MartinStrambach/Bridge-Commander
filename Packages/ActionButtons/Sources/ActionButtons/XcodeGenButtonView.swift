@@ -17,6 +17,7 @@ public struct XcodeGenButtonView: View {
 		Group {
 			if let runningAction = store.runningAction {
 				GitOperationProgressView(
+					menuTitle: "XcodeGen",
 					text: Self.progressText(for: runningAction),
 					color: .teal,
 					helpText: Self.progressHelpText(for: runningAction)
