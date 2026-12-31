@@ -14,11 +14,30 @@ public extension View {
 		isPresented: Binding<Bool>,
 		present: @escaping @MainActor (NSView, _ ended: @escaping @MainActor () -> Void) -> Void
 	) -> some View {
-		background {
-			if isPresented.wrappedValue {
+		modifier(AppKitPresentation(isPresented: isPresented, present: present))
+	}
+}
+
+private struct AppKitPresentation: ViewModifier {
+	@Binding
+	var isPresented: Bool
+	let present: @MainActor (NSView, _ ended: @escaping @MainActor () -> Void) -> Void
+
+	/// Gives each presentation an anchor of its own. Asked for again before SwiftUI has removed the
+	/// last anchor (in the same update, or while an animation around the view fades it out), it
+	/// would keep that one, which has presented already: nothing would show, and `isPresented`
+	/// would stay true for good.
+	@State
+	private var presentation = 0
+
+	func body(content: Content) -> some View {
+		content.background {
+			if isPresented {
 				AppKitPresentationAnchor(present: present) {
-					isPresented.wrappedValue = false
+					isPresented = false
+					presentation += 1
 				}
+				.id(presentation)
 			}
 		}
 	}
