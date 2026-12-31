@@ -15,7 +15,7 @@ help:
 	@echo "  make hooks          Turn on the pre-push secrets scan for this clone"
 	@echo ""
 	@echo "Release (RELEASE.md):"
-	@echo "  make bump           Bump the patch version and commit (VERSION=x.y.z to choose)"
+	@echo "  make bump           Set the next YYYY.M.PATCH version and commit (VERSION=2027.1.0 to choose)"
 	@echo "  make check-tools    Verify signing identity, notary profile, and required CLIs"
 	@echo "  make build-release  Archive + export a Developer ID signed .app"
 	@echo "  make notarize-app   Submit the .app to Apple notary and staple"

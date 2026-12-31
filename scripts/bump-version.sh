@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Set MARKETING_VERSION (Debug and Release) and commit "chore: bump version to X".
 #
-# Usage: scripts/bump-version.sh [x.y.z]
-#   Without a version, bumps the patch number (0.9.2 -> 0.9.3).
+# Versions are YYYY.M.PATCH: the year, the month without a leading zero, and a patch number that
+# starts at 0 each month.
+#
+# Usage: scripts/bump-version.sh [YYYY.M.PATCH]
+#   Without a version, takes the next one for today: the first of a month is 2027.1.0, then 2027.1.1.
 
 set -euo pipefail
 
@@ -19,16 +22,27 @@ fi
 if [[ $# -ge 1 ]]; then
   version="$1"
 else
-  IFS=. read -r major minor patch <<<"$current"
-  version="$major.$minor.$((patch + 1))"
+  IFS=. read -r year month patch <<<"$current"
+  read -r this_year this_month <<<"$(date '+%Y %-m')"
+  # A version set ahead of its month keeps counting from there; going back to today would lower it.
+  if (( year * 12 + month >= this_year * 12 + this_month )); then
+    version="$year.$month.$((patch + 1))"
+  else
+    version="$this_year.$this_month.0"
+  fi
 fi
 
-if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "Not a version: $version (expected x.y.z)" >&2
+if [[ ! "$version" =~ ^20[0-9][0-9]\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)$ ]]; then
+  echo "Not a version: $version (expected YYYY.M.PATCH, such as 2027.1.0)" >&2
   exit 1
 fi
 if [[ "$version" == "$current" ]]; then
   echo "Already at $version" >&2
+  exit 1
+fi
+# Sparkle offers an update only when its version is higher than the installed one.
+if [[ $(printf '%s\n' "$current" "$version" | sort -V | tail -n 1) != "$version" ]]; then
+  echo "$version is lower than the current $current; installed copies would never be offered it." >&2
   exit 1
 fi
 if [[ -n $(git status --porcelain --untracked-files=no) ]]; then
