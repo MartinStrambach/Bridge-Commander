@@ -1,3 +1,4 @@
+import CloneRepositoryFeature
 import ComposableArchitecture
 import SwiftUI
 import UniformTypeIdentifiers
@@ -210,6 +211,9 @@ struct RepositoryListView: View {
 		.sheet(item: $store.scope(\.$mergedCleanup, action: \.mergedCleanup)) { cleanupStore in
 			MergedWorktreeCleanupView(store: cleanupStore)
 		}
+		.sheet(item: $store.scope(\.$cloneRepository, action: \.cloneRepository)) { cloneStore in
+			CloneRepositoryView(store: cloneStore)
+		}
 	}
 
 	@ViewBuilder
@@ -381,11 +385,12 @@ struct RepositoryListView: View {
 					}
 					.disabled(store.isScanning)
 
-					HeaderButton(
-						icon: "plus",
-						tooltip: "Add repository",
-						action: addRepository
-					)
+					HeaderMenuButton(icon: "plus", tooltip: "Add or clone a repository") {
+						PopUpMenuAction("Add Existing Repository…", systemImage: "folder.badge.plus", action: addRepository)
+						PopUpMenuAction("Clone Repository…", systemImage: "square.and.arrow.down") {
+							send(.cloneRepositoryButtonTapped)
+						}
+					}
 
 					HeaderButton(
 						icon: "xmark.circle.fill",
@@ -438,17 +443,27 @@ struct RepositoryListView: View {
 					.scaledFont(.title3)
 					.fontWeight(.medium)
 
-				Text("Add a Git repository to see its branch, worktrees and changes here")
+				Text("Add or clone a Git repository to see its branch, worktrees and changes here")
 					.scaledFont(.body)
 					.foregroundColor(.secondary)
 					.multilineTextAlignment(.center)
 			}
 
-			Button(action: addRepository) {
-				Label("Add Repository", systemImage: "folder.badge.plus")
-					.padding(.horizontal, 8)
+			HStack(spacing: 12) {
+				Button(action: addRepository) {
+					Label("Add Repository", systemImage: "folder.badge.plus")
+						.padding(.horizontal, 8)
+				}
+				.buttonStyle(.scaledBorderedProminent)
+
+				Button {
+					send(.cloneRepositoryButtonTapped)
+				} label: {
+					Label("Clone Repository…", systemImage: "square.and.arrow.down")
+						.padding(.horizontal, 8)
+				}
+				.buttonStyle(.scaledBordered)
 			}
-			.buttonStyle(.scaledBorderedProminent)
 			.controlSize(.large)
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -598,6 +613,17 @@ struct RepositoryListView: View {
 	// MARK: - Repository Selection
 
 	private func addRepository() {
+		// The "+" menu runs its items inside a main actor task, and a modal panel run there holds up
+		// all other main actor work (reducer effects, terminal callbacks) until it closes. A run loop
+		// block does not; another `Task` or `DispatchQueue.main.async` would.
+		RunLoop.main.perform {
+			MainActor.assumeIsolated {
+				chooseRepository()
+			}
+		}
+	}
+
+	private func chooseRepository() {
 		let panel = NSOpenPanel()
 		panel.canChooseFiles = false
 		panel.canChooseDirectories = true

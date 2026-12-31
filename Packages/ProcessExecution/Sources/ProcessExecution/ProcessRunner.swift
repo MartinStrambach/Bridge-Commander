@@ -31,6 +31,17 @@ public nonisolated extension ProcessResult {
 	var trimmedError: String {
 		errorString.trimmingCharacters(in: .whitespacesAndNewlines)
 	}
+
+	/// The trimmed error as a terminal would be left showing it. A progress meter rewrites its line
+	/// after a carriage return, so what `git clone --progress` prints before failing is mostly
+	/// steps of the meter, with the reason at the end.
+	var trimmedErrorWithoutProgress: String {
+		errorString
+			.split(whereSeparator: { $0 == "\n" || $0 == "\r\n" })
+			.compactMap { $0.split(separator: "\r").last }
+			.joined(separator: "\n")
+			.trimmingCharacters(in: .whitespacesAndNewlines)
+	}
 }
 
 /// Helper for running shell processes with proper pipe handling to prevent buffer overflow
@@ -43,13 +54,16 @@ public nonisolated enum ProcessRunner {
 	///   - currentDirectory: Working directory (optional)
 	///   - environment: Environment variables (optional)
 	///   - standardInput: What the process reads on its standard input (optional; the app's own otherwise)
+	///   - onErrorOutput: Gets the error stream's chunks as they arrive, in order, for following a
+	///     long command's progress. A chunk can end anywhere, also inside a character.
 	/// - Returns: ProcessResult containing exit code and captured streams
 	public static func run(
 		executableURL: URL,
 		arguments: [String],
 		currentDirectory: URL? = nil,
 		environment: [String: String]? = nil,
-		standardInput: Data? = nil
+		standardInput: Data? = nil,
+		onErrorOutput: (@Sendable (Data) -> Void)? = nil
 	) async -> ProcessResult {
 		let process = Process()
 		process.executableURL = executableURL
@@ -79,7 +93,7 @@ public nonisolated enum ProcessRunner {
 		// Each pipe is read as data arrives, so a chatty process never fills its buffer and blocks.
 		// A handle's handler calls run one at a time, in order, so the empty read that marks end of
 		// file comes after every chunk before it has been appended.
-		for (pipe, collector) in [(outputPipe, outputCollector), (errorPipe, errorCollector)] {
+		for (pipe, collector, onOutput) in [(outputPipe, outputCollector, nil), (errorPipe, errorCollector, onErrorOutput)] {
 			pipe.fileHandleForReading.readabilityHandler = { fileHandle in
 				let data = fileHandle.availableData
 				guard !data.isEmpty else {
@@ -90,6 +104,7 @@ public nonisolated enum ProcessRunner {
 				}
 
 				collector.append(data)
+				onOutput?(data)
 			}
 		}
 
@@ -198,17 +213,20 @@ public nonisolated enum ProcessRunner {
 	/// - Parameters:
 	///   - arguments: Git command arguments (e.g., ["status", "--short"])
 	///   - repositoryPath: Path to the repository
+	///   - onErrorOutput: Gets the error stream's chunks as they arrive; see `run`
 	/// - Returns: ProcessResult containing exit code and captured streams
 	public static func runGit(
 		arguments: [String],
-		at repositoryPath: String
+		at repositoryPath: String,
+		onErrorOutput: (@Sendable (Data) -> Void)? = nil
 	) async -> ProcessResult {
 		let start = ContinuousClock.now
 		let result = await run(
 			executableURL: resolvedGitExecutable.url,
 			arguments: arguments,
 			currentDirectory: URL(filePath: repositoryPath),
-			environment: EnvironmentHelper.setupEnvironment()
+			environment: EnvironmentHelper.setupEnvironment(),
+			onErrorOutput: onErrorOutput
 		)
 		GitCommandLog.record(
 			arguments: arguments,

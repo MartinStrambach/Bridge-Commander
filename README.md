@@ -6,6 +6,7 @@ A macOS application for managing Git repositories and worktrees, built with Swif
 
 ### Repository Management
 - **Smart Scanning**: Recursively scan directories for Git repositories
+- **Clone**: Clone a repository from its URL straight into the list, with progress
 - **Worktree Support**: Detect both standard repositories and git worktrees
 - **Branch Detection**: Display current branch for each repository
 - **Status Monitoring**: Track staged and unstaged changes in real-time

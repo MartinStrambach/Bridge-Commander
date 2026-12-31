@@ -13,6 +13,12 @@ public nonisolated extension SharedReaderKey where Self == AppStorageKey<String>
 		appStorage("worktreeBasePath")
 	}
 
+	/// The folder the clone dialog last cloned into. Remembered from the dialog's last use rather
+	/// than set in Settings; empty until then.
+	static var cloneParentDirectory: Self {
+		appStorage("cloneParentDirectory")
+	}
+
 	/// How a worktree created from a YouTrack ticket names its branch, with `{ticket}` and
 	/// `{summary}` placeholders. See `BranchNameFormatter.branchName(ticketId:summary:template:)`;
 	/// empty means its default.
