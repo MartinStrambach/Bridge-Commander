@@ -35,10 +35,7 @@ public extension SharedReaderKey where Self == AppStorageKey<AppSection> {
 /// that still has keyboard focus.
 public struct RootRepositoryView: View {
 	@State
-	private var store = Store(
-		initialState: RepositoryListReducer.State(),
-		reducer: { RepositoryListReducer() }
-	)
+	private var repositories = RepositoriesWindow()
 	@State
 	private var homerStore = Store(
 		initialState: HomerConsoleReducer.State(),
@@ -52,11 +49,19 @@ public struct RootRepositoryView: View {
 	@Environment(\.uiFontScale)
 	private var uiFontScale
 
+	private var store: StoreOf<RepositoryListReducer> {
+		repositories.store
+	}
+
 	public init() {}
 
 	public var body: some View {
 		ZStack {
-			RepositoryListView(store: store, sectionSwitcher: sectionSwitcher)
+			RepositoryListView(
+				store: store,
+				sectionSwitcher: sectionSwitcher,
+				terminalViewStore: repositories.terminalViewStore
+			)
 				.opacity(section == .repositories ? 1 : 0)
 				.disabled(section != .repositories)
 
@@ -86,6 +91,29 @@ public struct RootRepositoryView: View {
 	}
 }
 
+/// A window's repository store and the terminal panes it pastes into, made together so the store's
+/// `ClaudePaneClient` reaches this window's panes.
+@MainActor
+private struct RepositoriesWindow {
+	/// Every pane's shell is told where the simulator MCP server listens and which session it is,
+	/// so a `claude` started in it reaches the pane beside it (`ClaudeCodeRegistration`) and acts on
+	/// its repository's device.
+	let terminalViewStore: TerminalViewStore
+	let store: StoreOf<RepositoryListReducer>
+
+	init() {
+		let terminalViewStore = TerminalViewStore(additionalEnvironment: { session in
+			SimulatorMCPServer.shared.terminalEnvironment(sessionId: session.id, repositoryPath: session.repositoryPath)
+		})
+		self.terminalViewStore = terminalViewStore
+		self.store = Store(initialState: RepositoryListReducer.State()) {
+			RepositoryListReducer()
+		} withDependencies: {
+			$0[ClaudePaneClient.self] = .live(terminalViewStore)
+		}
+	}
+}
+
 // MARK: - Internal view
 
 @ViewAction(for: RepositoryListReducer.self)
@@ -95,13 +123,8 @@ struct RepositoryListView: View {
 	/// Stands where the window title used to; see `RootRepositoryView`.
 	let sectionSwitcher: AppSectionSwitcher
 
-	/// Every pane's shell is told where the simulator MCP server listens and which session it is,
-	/// so a `claude` started in it reaches the pane beside it (`ClaudeCodeRegistration`) and acts on
-	/// its repository's device.
-	@State
-	private var terminalViewStore = TerminalViewStore(additionalEnvironment: { session in
-		SimulatorMCPServer.shared.terminalEnvironment(sessionId: session.id, repositoryPath: session.repositoryPath)
-	})
+	let terminalViewStore: TerminalViewStore
+
 	@FocusState
 	private var isSearchFocused: Bool
 
@@ -633,6 +656,7 @@ private extension View {
 				RepositoryListReducer()
 			}
 		),
-		sectionSwitcher: AppSectionSwitcher(selection: .constant(.repositories))
+		sectionSwitcher: AppSectionSwitcher(selection: .constant(.repositories)),
+		terminalViewStore: TerminalViewStore()
 	)
 }

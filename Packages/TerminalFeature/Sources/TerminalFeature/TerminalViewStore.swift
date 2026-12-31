@@ -106,6 +106,24 @@ public final class TerminalViewStore {
 		views[sessionId]?.send(txt: "\u{03}")
 	}
 
+	/// Pastes `messages` at the prompt of the first of `sessionIds` where Claude Code is running and
+	/// has no dialog up, without pressing Return.
+	///
+	/// Each message is a paste of its own, ended with a line break. Claude Code folds a paste of
+	/// more than two line breaks into "[Pasted text #1 +3 lines]", which would hide the text the
+	/// user is meant to read before sending it; one paste per message keeps them all readable.
+	public func pasteToClaude(_ messages: [String], sessionIds: [UUID]) -> ClaudePasteOutcome {
+		let claudePanes = sessionIds.compactMap { views[$0] }.filter(\.isClaudeTakingPastes)
+		guard let pane = claudePanes.first(where: { !$0.isBlockedOnDialog }) else {
+			return claudePanes.isEmpty ? .notRunning : .blocked
+		}
+
+		for message in messages {
+			pane.pasteText(message + "\n")
+		}
+		return .pasted(sessionId: pane.sessionId)
+	}
+
 	public func killSession(sessionId: UUID) {
 		if let view = views[sessionId] {
 			view.processDelegate = nil // the shell is about to exit on purpose, not fail
@@ -137,6 +155,15 @@ public final class TerminalViewStore {
 			killSession(sessionId: id)
 		}
 	}
+}
+
+/// What came of pasting text for Claude (`TerminalViewStore.pasteToClaude(_:sessionIds:)`).
+public enum ClaudePasteOutcome: Equatable, Sendable {
+	case pasted(sessionId: UUID)
+	/// Claude is running, but with a dialog up that would take the text as its answer.
+	case blocked
+	/// None of the sessions has Claude at a prompt.
+	case notRunning
 }
 
 /// A pane as the app leaves it, for reopening it on the next launch.

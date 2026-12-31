@@ -40,6 +40,18 @@ public enum ClaudeSession {
 		return nil
 	}
 
+	/// Whether Claude Code holds the foreground of the terminal behind `ptyDescriptor`, told by its
+	/// arguments alone: unlike `id(inForegroundOf:sessionsDirectory:)` this needs no record of it.
+	static func isRunning(inForegroundOf ptyDescriptor: Int32) -> Bool {
+		guard ptyDescriptor >= 0 else {
+			return false
+		}
+
+		return PtyForegroundProcess.processes(inGroup: tcgetpgrp(ptyDescriptor)).contains { pid in
+			PtyForegroundProcess.arguments(ofProcess: pid).map(PtyForegroundProcess.isClaude) ?? false
+		}
+	}
+
 	/// The session id in a `sessions/<pid>.json` record, provided the record is the one for `pid`
 	/// and the id is one `resumeCommand` can safely type.
 	static func id(fromRecord data: Data, processId pid: pid_t) -> String? {

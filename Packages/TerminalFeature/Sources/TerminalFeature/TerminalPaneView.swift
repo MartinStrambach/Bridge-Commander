@@ -276,6 +276,20 @@ public final class TerminalPaneView: LocalProcessTerminalView {
 		}
 	}
 
+	/// Whether Claude Code is in the pane's foreground and takes a paste as one: until it turns
+	/// bracketed paste on (still starting, say), a line break in the text would act as Return.
+	var isClaudeTakingPastes: Bool {
+		let isClaude = withPtyDescriptor { _, descriptor in
+			ClaudeSession.isRunning(inForegroundOf: descriptor)
+		}
+		return isClaude == true && terminalStateSnapshot().bracketedPasteMode
+	}
+
+	/// Whether the program in the pane has a dialog up, by its own report.
+	var isBlockedOnDialog: Bool {
+		detector.isBlocked
+	}
+
 	/// Runs `body` with the shell's pid and a descriptor of the pane's pseudo-terminal, or returns
 	/// `nil` once that has closed.
 	///

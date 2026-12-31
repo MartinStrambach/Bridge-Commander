@@ -146,6 +146,16 @@ final class ProgramStatusDetector {
 		report != nil && !isReportLeftBehind
 	}
 
+	/// Whether the program in the pane says it has a dialog up (a permission prompt, a question, a
+	/// login), which would take whatever is pasted as an answer.
+	var isBlocked: Bool {
+		guard isReportStanding, case .blocked = report?.state else {
+			return false
+		}
+
+		return true
+	}
+
 	private var derivedStatus: TerminalSessionStatus {
 		guard let report, !isReportLeftBehind else {
 			return .active
