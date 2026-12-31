@@ -141,8 +141,9 @@ public nonisolated struct PullRequestDetails: Equatable, Sendable {
 	public let unresolvedDiscussionsCount: Int?
 	/// Review sign-off state. `nil` when the provider did not report it.
 	public let approvals: ApprovalStatus?
-	/// Whether the MR/PR conflicts with its base branch. `false` when not reported.
-	public let hasConflicts: Bool
+	/// Whether the MR/PR conflicts with its base branch. `nil` when not reported, as while the host
+	/// is still working it out after a push to either branch.
+	public let hasConflicts: Bool?
 	/// Merge train state of an open GitLab MR; `nil` when it is not queued for one.
 	public let mergeTrain: MergeTrainStatus?
 	/// The last commit of the PR/MR itself, not the merge or squash commit it became. A local
@@ -160,7 +161,7 @@ public nonisolated struct PullRequestDetails: Equatable, Sendable {
 		pipeline: PipelineStatus? = nil,
 		unresolvedDiscussionsCount: Int? = nil,
 		approvals: ApprovalStatus? = nil,
-		hasConflicts: Bool = false,
+		hasConflicts: Bool? = nil,
 		mergeTrain: MergeTrainStatus? = nil,
 		headCommit: String? = nil,
 		autoMerge: AutoMerge? = nil

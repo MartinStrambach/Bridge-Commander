@@ -192,7 +192,9 @@ extension GitLabService {
 		guard !token.isEmpty else {
 			throw GitHostingError.missingToken
 		}
-		guard let url = cancelAutoMergeURL(projectPath: projectPath, iid: iid) else {
+		guard
+			let url = mergeRequestURL(projectPath: projectPath, iid: iid)?.appending(component: "cancel_auto_merge")
+		else {
 			throw GitHostingError.invalidURL
 		}
 
@@ -206,8 +208,8 @@ extension GitLabService {
 		}
 	}
 
-	/// The project is one path component, its slashes escaped.
-	static func cancelAutoMergeURL(projectPath: String, iid: String) -> URL? {
+	/// The MR's address in the REST API. The project is one path component, its slashes escaped.
+	static func mergeRequestURL(projectPath: String, iid: String) -> URL? {
 		let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
 		guard
 			let project = projectPath.addingPercentEncoding(withAllowedCharacters: allowed),
@@ -215,7 +217,7 @@ extension GitLabService {
 		else {
 			return nil
 		}
-		return URL(string: "https://gitlab.com/api/v4/projects/\(project)/merge_requests/\(iid)/cancel_auto_merge")
+		return URL(string: "https://gitlab.com/api/v4/projects/\(project)/merge_requests/\(iid)")
 	}
 }
 

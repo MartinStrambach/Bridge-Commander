@@ -92,7 +92,7 @@ extension RepositoryRowView {
 					provider: store.prProvider,
 					isMergeTrain: store.pipelineIsMergeTrain,
 					mergeTrain: store.prMergeTrain,
-					hasConflicts: store.prHasConflicts
+					hasConflicts: store.prHasConflicts == true
 				)
 				PopUpMenuAction(button.tooltip, systemImage: button.systemImageName) {
 					openInBrowser(url)

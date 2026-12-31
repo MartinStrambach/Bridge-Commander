@@ -371,9 +371,13 @@ nonisolated struct GitHubPullRequestResponse: Decodable {
 				.map { PipelineStatus(state: $0, url: url + "/checks") }
 		}
 
-		/// GitHub works this out after each push and says `UNKNOWN` meanwhile, which is not a conflict.
-		var hasConflicts: Bool {
-			mergeable?.uppercased() == "CONFLICTING"
+		/// GitHub works this out after each push and says `UNKNOWN` meanwhile, which is `nil` here.
+		var hasConflicts: Bool? {
+			switch mergeable?.uppercased() {
+			case "CONFLICTING": true
+			case "MERGEABLE": false
+			default: nil
+			}
 		}
 
 		/// Number of unresolved threads among the fetched page (first 100). `nil` when missing.

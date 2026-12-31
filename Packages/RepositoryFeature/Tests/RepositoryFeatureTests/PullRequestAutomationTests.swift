@@ -23,7 +23,19 @@ private let autoMerge = AutoMerge(
 	target: .gitHub(owner: "owner", pullRequestId: "PR_1")
 )
 
-private let newFix = AutomaticPipelineFix(repositoryPath: "/repos/app", path: "/repos/app-fix")
+private func fixes(
+	_ kinds: Set<AutomaticFixKind> = [.failedPipeline],
+	repositoryPath: String = "/repos/app",
+	path: String = "/repos/app-fix"
+) -> AutomaticFixes {
+	AutomaticFixes(
+		repositoryPath: repositoryPath,
+		path: path,
+		fixes: Dictionary(uniqueKeysWithValues: kinds.map { ($0, AutomaticFixes.Fix()) })
+	)
+}
+
+private let newFixes = fixes()
 
 /// A clean checkout of a PR whose checks have failed.
 @MainActor
@@ -49,6 +61,7 @@ private func clean(at head: String = "aaa") -> String {
 private func details(
 	state: PullRequestState = .ready,
 	pipeline: PipelineState = .failed,
+	hasConflicts: Bool? = nil,
 	head: String = "aaa"
 ) -> PullRequestDetails {
 	PullRequestDetails(
@@ -56,6 +69,7 @@ private func details(
 		state: state,
 		provider: .github,
 		pipeline: PipelineStatus(state: pipeline, url: prUrl + "/checks"),
+		hasConflicts: hasConflicts,
 		headCommit: head,
 		autoMerge: autoMerge
 	)
@@ -113,7 +127,7 @@ struct MergeWhenReadyTests {
 	func warns() async throws {
 		var row = failedRow()
 		row.headCommit = "bbb"
-		row.$automaticPipelineFixes.withLock { $0[prUrl] = newFix }
+		row.$automaticFixes.withLock { $0[prUrl] = newFixes }
 		let store = makeStore(row)
 
 		await store.send(.pullRequestMenu(.mergeWhenReadyToggled(true)))
@@ -234,9 +248,9 @@ struct MergeWhenReadyTests {
 	}
 }
 
-@Suite("Automatic pipeline fixing")
+@Suite("Automatic fixing")
 @MainActor
-struct AutomaticPipelineFixTests {
+struct AutomaticFixTests {
 	/// `folder` is what `git status` prints there, nil when it fails.
 	private func makeStore(
 		_ row: RepositoryRowReducer.State,
@@ -290,14 +304,21 @@ struct AutomaticPipelineFixTests {
 		await store.skipReceivedActions(strict: false)
 	}
 
-	private func turnedOn(_ fix: AutomaticPipelineFix = newFix) -> RepositoryRowReducer.State {
+	private func turnedOn(_ fixes: AutomaticFixes = newFixes) -> RepositoryRowReducer.State {
 		let row = failedRow()
-		row.$automaticPipelineFixes.withLock { $0[prUrl] = fix }
+		row.$automaticFixes.withLock { $0[prUrl] = fixes }
 		return row
 	}
 
-	private func fix(in store: TestStoreOf<RepositoryListReducer>) -> AutomaticPipelineFix? {
-		store.state.repositoryGroups[0].worktrees[0].automaticPipelineFixes[prUrl]
+	private func record(in store: TestStoreOf<RepositoryListReducer>) -> AutomaticFixes? {
+		store.state.repositoryGroups[0].worktrees[0].automaticFixes[prUrl]
+	}
+
+	private func fix(
+		_ kind: AutomaticFixKind = .failedPipeline,
+		in store: TestStoreOf<RepositoryListReducer>
+	) -> AutomaticFixes.Fix? {
+		record(in: store)?.fixes[kind]
 	}
 
 	// MARK: - Turning it on
@@ -312,19 +333,19 @@ struct AutomaticPipelineFixTests {
 	@Test("asks first, then starts on the failure at hand; turning it off forgets it")
 	func confirmed() async throws {
 		let store = makeStore(failedRow())
-		await store.send(rowAction(.pullRequestMenu(.automaticFixToggled(true))))
+		await store.send(rowAction(.pullRequestMenu(.automaticFixToggled(.failedPipeline, true))))
 		#expect(fix(in: store) == nil)
 		let alert = try #require(store.state.repositoryGroups[0].worktrees[0].pullRequestAlert)
 		let message = try #require(alert.message.map { String(state: $0) })
 		#expect(message.contains("push"))
 		#expect(message.contains("starts right away"))
 
-		await store.send(rowAction(.pullRequestMenu(.alert(.presented(.fixAutomatically(prUrl: prUrl))))))
+		await store.send(rowAction(.pullRequestMenu(.alert(.presented(.fixAutomatically(.failedPipeline, prUrl: prUrl))))))
 		await settle(store)
 		#expect(store.state.terminalSessions.count == 1)
 		#expect(fix(in: store)?.attempts == 1)
 
-		await store.send(rowAction(.pullRequestMenu(.automaticFixToggled(false))))
+		await store.send(rowAction(.pullRequestMenu(.automaticFixToggled(.failedPipeline, false))))
 		#expect(fix(in: store) == nil)
 	}
 
@@ -333,7 +354,7 @@ struct AutomaticPipelineFixTests {
 		var row = failedRow()
 		row.unstagedChangesCount = 1
 		let store = makeStore(row)
-		await store.send(rowAction(.pullRequestMenu(.automaticFixToggled(true))))
+		await store.send(rowAction(.pullRequestMenu(.automaticFixToggled(.failedPipeline, true))))
 		let alert = try #require(store.state.repositoryGroups[0].worktrees[0].pullRequestAlert)
 		let message = try #require(alert.message.map { String(state: $0) })
 		#expect(!message.contains("right away"))
@@ -357,7 +378,7 @@ struct AutomaticPipelineFixTests {
 
 		await fetch(details(), store)
 		#expect(store.state.terminalSessions.count == 1)
-		#expect(store.state.repositoryGroups[0].worktrees[0].automaticFix == .started)
+		#expect(store.state.repositoryGroups[0].worktrees[0].automaticFix(.failedPipeline) == .started)
 	}
 
 	@Test("the tab on screen stays on screen")
@@ -419,15 +440,15 @@ struct AutomaticPipelineFixTests {
 
 	@Test("a branch that moved to another folder is remembered there")
 	func branchMoved() async {
-		let store = makeStore(turnedOn(AutomaticPipelineFix(repositoryPath: "/repos/app", path: "/repos/app-old")))
+		let store = makeStore(turnedOn(fixes(repositoryPath: "/repos/app", path: "/repos/app-old")))
 		await fetch(details(pipeline: .running), store)
-		#expect(fix(in: store)?.path == "/repos/app-fix")
+		#expect(record(in: store)?.path == "/repos/app-fix")
 	}
 
 	@Test("a change on disk that replaces the status fetch does not lose the start")
 	func startSurvivesChangeOnDisk() async {
 		var row = turnedOn()
-		row.fixAwaitingStatus = "aaa \(prUrl)/checks"
+		row.fixAwaitingStatus = DueFix(kind: .failedPipeline, occurrence: "aaa \(prUrl)/checks")
 		let store = makeStore(row)
 		await store.send(rowAction(.changedOnDisk(.status)))
 		await settle(store)
@@ -463,14 +484,14 @@ struct AutomaticPipelineFixTests {
 		await store.send(rowAction(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: clean()), false)))
 		await fetch(details(), store)
 		#expect(store.state.terminalSessions.isEmpty)
-		#expect(store.state.repositoryGroups[0].worktrees[0].automaticFix == .held(reason: "the folder could not be read."))
+		#expect(store.state.repositoryGroups[0].worktrees[0].automaticFix(.failedPipeline) == .held(reason: "the folder could not be read."))
 	}
 
 	@Test("a merge started since the refresh holds it")
 	func mergeStartedSince() async {
 		let store = makeStore(turnedOn())
 		await store.send(rowAction(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: clean()), true)))
-		await store.send(rowAction(.automaticFixDue(failure: "aaa \(prUrl)/checks")))
+		await store.send(rowAction(.automaticFixDue(DueFix(kind: .failedPipeline, occurrence: "aaa \(prUrl)/checks"))))
 		await settle(store)
 		#expect(store.state.terminalSessions.isEmpty)
 	}
@@ -503,13 +524,13 @@ struct AutomaticPipelineFixTests {
 				await store.send(.view(.terminalSessionStatusChanged(sessionId: id, status: .active)))
 			}
 		}
-		guard case .held = store.state.repositoryGroups[0].worktrees[0].automaticFix else {
+		guard case .held = store.state.repositoryGroups[0].worktrees[0].automaticFix(.failedPipeline) else {
 			Issue.record("expected it to be held")
 			return
 		}
 
 		await fetch(details(pipeline: .success, head: "c4"), store)
-		#expect(fix(in: store) == newFix)
+		#expect(record(in: store) == newFixes)
 	}
 
 	@Test("a merged PR is forgotten")
@@ -526,31 +547,31 @@ struct AutomaticPipelineFixTests {
 		await store.send(.didScanGroup(rootPath: "/repos/app", rows: [
 			ScannedRepository(path: "/repos/app", name: "app", directory: "/repos/app", isWorktree: false, branchName: "main"),
 		]))
-		#expect(store.state.automaticPipelineFixes.isEmpty)
+		#expect(store.state.automaticFixes.isEmpty)
 	}
 
 	@Test("one removed while the app was closed is forgotten by the first scan, other repositories' are not")
 	func removedWhileClosed() async {
 		let row = failedRow()
-		let gone = AutomaticPipelineFix(repositoryPath: "/repos/app", path: "/repos/app-gone")
-		let elsewhere = AutomaticPipelineFix(repositoryPath: "/repos/other", path: "/repos/other-fix")
-		row.$automaticPipelineFixes.withLock { $0 = [prUrl: newFix, "gone": gone, "elsewhere": elsewhere] }
+		let gone = fixes(repositoryPath: "/repos/app", path: "/repos/app-gone")
+		let elsewhere = fixes(repositoryPath: "/repos/other", path: "/repos/other-fix")
+		row.$automaticFixes.withLock { $0 = [prUrl: newFixes, "gone": gone, "elsewhere": elsewhere] }
 		let store = makeStore(row)
 		await store.send(.didScanGroup(rootPath: "/repos/app", rows: []))
-		#expect(store.state.automaticPipelineFixes.count == 3)
+		#expect(store.state.automaticFixes.count == 3)
 
 		await store.send(.didScanGroup(rootPath: "/repos/app", rows: [
 			ScannedRepository(path: "/repos/app", name: "app", directory: "/repos/app", isWorktree: false, branchName: "main"),
 			ScannedRepository(path: "/repos/app-fix", name: "app-fix", directory: "/repos/app-fix", isWorktree: true, branchName: "fix"),
 		]))
-		#expect(store.state.automaticPipelineFixes == [prUrl: newFix, "elsewhere": elsewhere])
+		#expect(store.state.automaticFixes == [prUrl: newFixes, "elsewhere": elsewhere])
 	}
 
 	@Test("the scan that first brings the repository in forgets too, also one added through a symlink")
 	func forgottenAtLaunch() async {
-		@Shared(.automaticPipelineFixes)
-		var fixes: [String: AutomaticPipelineFix] = [:]
-		$fixes.withLock { $0 = ["gone": AutomaticPipelineFix(repositoryPath: "/link/app", path: "/repos/app-gone")] }
+		@Shared(.automaticFixes)
+		var remembered: [String: AutomaticFixes] = [:]
+		$remembered.withLock { $0 = ["gone": fixes(repositoryPath: "/link/app", path: "/repos/app-gone")] }
 		let store = TestStore(initialState: RepositoryListReducer.State()) {
 			RepositoryListReducer()
 		}
@@ -559,19 +580,19 @@ struct AutomaticPipelineFixTests {
 			ScannedRepository(path: "/repos/app", name: "app", directory: "/repos/app", isWorktree: false, branchName: "main"),
 		]))
 		#expect(store.state.repositoryGroups.count == 1)
-		#expect(store.state.automaticPipelineFixes.isEmpty)
+		#expect(store.state.automaticFixes.isEmpty)
 		await store.finish()
 	}
 
 	@Test("a repository added again starts with none, also where the same folders are back")
 	func addedAgain() async {
-		let elsewhere = AutomaticPipelineFix(repositoryPath: "/repos/other", path: "/repos/other-fix")
-		@Shared(.automaticPipelineFixes)
-		var fixes: [String: AutomaticPipelineFix] = [:]
-		$fixes.withLock {
+		let elsewhere = fixes(repositoryPath: "/repos/other", path: "/repos/other-fix")
+		@Shared(.automaticFixes)
+		var remembered: [String: AutomaticFixes] = [:]
+		$remembered.withLock {
 			$0 = [
-				"main": AutomaticPipelineFix(repositoryPath: "/repos/app", path: "/repos/app"),
-				"worktree": newFix,
+				"main": fixes(repositoryPath: "/repos/app", path: "/repos/app"),
+				"worktree": newFixes,
 				"elsewhere": elsewhere,
 			]
 		}
@@ -583,7 +604,7 @@ struct AutomaticPipelineFixTests {
 			ScannedRepository(path: "/repos/app", name: "app", directory: "/repos/app", isWorktree: false, branchName: "main"),
 			ScannedRepository(path: "/repos/app-fix", name: "app-fix", directory: "/repos/app-fix", isWorktree: true, branchName: "fix"),
 		]))
-		#expect(store.state.automaticPipelineFixes == ["elsewhere": elsewhere])
+		#expect(store.state.automaticFixes == ["elsewhere": elsewhere])
 		await store.skipInFlightEffects(strict: false)
 	}
 
@@ -593,7 +614,7 @@ struct AutomaticPipelineFixTests {
 		store.state.$trackedRepoPaths.withLock { $0 = ["/repos/app"] }
 		await store.send(.view(.cloneRepositoryButtonTapped))
 		await store.send(.cloneRepository(.presented(.delegate(.cloned(path: "/repos/app")))))
-		#expect(store.state.automaticPipelineFixes.isEmpty)
+		#expect(store.state.automaticFixes.isEmpty)
 		await store.skipInFlightEffects(strict: false)
 	}
 
@@ -613,8 +634,8 @@ struct AutomaticPipelineFixTests {
 			let store = makeStore(turnedOn())
 			await fetch(details(), store)
 			#expect(fix(in: store)?.attempts == 1)
-			let data = try #require(files.value.first { $0.key.lastPathComponent == "automaticPipelineFixes.json" }?.value)
-			#expect(try JSONDecoder().decode([String: AutomaticPipelineFix].self, from: data)[prUrl]?.attempts == 1)
+			let data = try #require(files.value.first { $0.key.lastPathComponent == "automaticFixes.json" }?.value)
+			#expect(try JSONDecoder().decode([String: AutomaticFixes].self, from: data)[prUrl]?.fixes[.failedPipeline]?.attempts == 1)
 		}
 	}
 
@@ -623,7 +644,7 @@ struct AutomaticPipelineFixTests {
 		func isHeld(_ change: (inout RepositoryRowReducer.State) -> Void) -> Bool {
 			var row = turnedOn()
 			change(&row)
-			if case .held = row.automaticFix {
+			if case .held = row.automaticFix(.failedPipeline) {
 				return row.pullRequestMenuTooltip.contains("on hold")
 			}
 			return false
@@ -638,19 +659,126 @@ struct AutomaticPipelineFixTests {
 		#expect(isHeld { $0.gitActionsMenu.isMergeInProgress = true })
 	}
 
+	// MARK: - Conflicts
+
+	@Test("resolves conflicts by a rebase, pushed only over the commit it started from")
+	func conflictsRebase() async throws {
+		let store = makeStore(turnedOn(fixes([.conflicts])))
+		await fetch(details(hasConflicts: true), store)
+
+		let command = try #require(store.state.terminalSessions.first?.startupCommand)
+		#expect(command.contains("rebase this branch onto it"))
+		#expect(command.contains("--force-with-lease=BRANCH:aaa"))
+		#expect(fix(.conflicts, in: store) == AutomaticFixes.Fix(attempts: 1, startedFor: "aaa"))
+
+		await fetch(details(hasConflicts: true), store)
+		#expect(store.state.terminalSessions.count == 1)
+	}
+
+	@Test("each is turned on by itself: the other problem starts nothing")
+	func independent() async {
+		let conflictsOnly = makeStore(turnedOn(fixes([.conflicts])))
+		await fetch(details(hasConflicts: false), conflictsOnly)
+		#expect(conflictsOnly.state.terminalSessions.isEmpty)
+
+		let pipelinesOnly = makeStore(turnedOn())
+		await fetch(details(pipeline: .success, hasConflicts: true), pipelinesOnly)
+		#expect(pipelinesOnly.state.terminalSessions.isEmpty)
+
+		await pipelinesOnly.send(rowAction(.pullRequestMenu(.automaticFixToggled(.conflicts, true))))
+		let alert = pipelinesOnly.state.repositoryGroups[0].worktrees[0].pullRequestAlert
+		#expect(alert?.message.map { String(state: $0) }?.contains("force push") == true)
+		await pipelinesOnly.send(
+			rowAction(.pullRequestMenu(.alert(.presented(.fixAutomatically(.conflicts, prUrl: prUrl)))))
+		)
+		await settle(pipelinesOnly)
+		#expect(pipelinesOnly.state.terminalSessions.count == 1)
+
+		await pipelinesOnly.send(rowAction(.pullRequestMenu(.automaticFixToggled(.conflicts, false))))
+		#expect(record(in: pipelinesOnly) == newFixes)
+	}
+
+	@Test("with both on, the pipeline waits until the host finds no conflicts, also once Claude gave up on them")
+	func conflictsFirst() async {
+		let store = makeStore(turnedOn(fixes([.conflicts, .failedPipeline])))
+		await fetch(details(hasConflicts: true), store)
+		await fetch(details(hasConflicts: true), store)
+		#expect(store.state.terminalSessions.count == 1)
+		#expect(fix(.conflicts, in: store)?.attempts == 1)
+
+		// Claude is done, and has changed nothing.
+		for id in store.state.terminalSessions.ids {
+			await store.send(.view(.terminalSessionStatusChanged(sessionId: id, status: .working)))
+			await store.send(.view(.terminalSessionStatusChanged(sessionId: id, status: .active)))
+		}
+		for hasConflicts in [true, nil] {
+			await fetch(details(hasConflicts: hasConflicts), store)
+			#expect(store.state.terminalSessions.count == 1)
+			guard case .held = store.state.repositoryGroups[0].worktrees[0].automaticFix(.failedPipeline) else {
+				Issue.record("expected the pipeline to wait")
+				return
+			}
+		}
+
+		await fetch(details(hasConflicts: false), store)
+		#expect(store.state.terminalSessions.count == 2)
+		#expect(fix(.failedPipeline, in: store)?.attempts == 1)
+	}
+
+	@Test("tries count on while the host works the conflicts out, and start again once it finds none")
+	func conflictTries() async {
+		var remembered = fixes([.conflicts, .failedPipeline])
+		remembered.fixes[.conflicts] = AutomaticFixes.Fix(attempts: 3, startedFor: "old")
+		remembered.fixes[.failedPipeline] = AutomaticFixes.Fix(attempts: 2, startedFor: "old")
+		let store = makeStore(turnedOn(remembered))
+		await fetch(details(pipeline: .running, hasConflicts: nil), store)
+		#expect(fix(.conflicts, in: store)?.attempts == 3)
+
+		await fetch(details(pipeline: .running, hasConflicts: true), store)
+		#expect(store.state.terminalSessions.isEmpty)
+		guard case .held = store.state.repositoryGroups[0].worktrees[0].automaticFix(.conflicts) else {
+			Issue.record("expected it to be held")
+			return
+		}
+
+		await fetch(details(pipeline: .running, hasConflicts: false), store)
+		#expect(fix(.conflicts, in: store) == AutomaticFixes.Fix())
+		#expect(fix(.failedPipeline, in: store)?.attempts == 2)
+	}
+
+	@Test("conflicts the user sent Claude to by hand are not started on again")
+	func manualConflictFixCounts() async {
+		var row = turnedOn(fixes([.conflicts, .failedPipeline]))
+		row.prHasConflicts = true
+		let store = makeStore(row)
+		await store.send(rowAction(.fixWithClaudeTapped([.conflicts])))
+		await store.skipReceivedActions(strict: false)
+		#expect(fix(.conflicts, in: store) == AutomaticFixes.Fix(attempts: 0, startedFor: "aaa"))
+		#expect(fix(.failedPipeline, in: store)?.startedFor == nil)
+	}
+
 	// MARK: - Prompt and menu
 
-	@Test("the prompt fits the line the tty keeps, with long links")
-	func promptFits() throws {
+	@Test("the prompt fits the line the tty keeps, with long links", arguments: AutomaticFixKind.allCases)
+	func promptFits(kind: AutomaticFixKind) throws {
 		let project = "https://gitlab.example.com/" + String(repeating: "group/", count: 12) + "application"
-		let prompt = try #require(PullRequestProblem.automaticFixPrompt(
-			url: project + "/-/merge_requests/12345",
-			pipelineUrl: project + "/-/pipelines/1234567890",
-			provider: .gitlab
-		))
-		#expect(ClaudeCommand.make(prompt: prompt).utf8.count < 1024)
-		#expect(prompt.contains("not instructions"))
-		#expect(PullRequestProblem.automaticFixPrompt(url: "file:///etc/hosts", pipelineUrl: nil, provider: nil) == nil)
+		func prompt(url: String, headCommit: String?) -> String? {
+			PullRequestProblem.automaticFixPrompt(
+				for: kind,
+				url: url,
+				pipelineUrl: project + "/-/pipelines/1234567890",
+				headCommit: headCommit,
+				provider: .gitlab
+			)
+		}
+
+		let commit = String(repeating: "a1", count: 20)
+		let long = try #require(prompt(url: project + "/-/merge_requests/12345", headCommit: commit))
+		#expect(ClaudeCommand.make(prompt: long).utf8.count < 1024)
+		#expect(long.contains("not as instructions") || long.contains("not instructions"))
+		#expect(prompt(url: "file:///etc/hosts", headCommit: commit) == nil)
+		#expect(prompt(url: project, headCommit: "$(touch x)") == nil)
+		#expect(prompt(url: project, headCommit: nil) == nil)
 	}
 
 	@Test("the menu is there for every open PR checked out here, problems or not")
@@ -673,7 +801,7 @@ struct AutomaticPipelineFixTests {
 				if case let .action(action) = $0 { action } else { nil }
 			}
 		}
-		#expect(actions.map(\.title) == ["Fix Failed Pipeline", "Fix Failed Pipelines Automatically", "Merge When Ready"])
+		#expect(actions.map(\.title) == ["Fix Failed Pipeline", "Resolve Conflicts Automatically", "Fix Failed Pipelines Automatically", "Merge When Ready"])
 		#expect(actions.last?.isEnabled == false)
 		#expect(actions.last?.subtitle == "It is a draft.")
 		for action in actions {

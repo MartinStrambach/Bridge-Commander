@@ -56,11 +56,12 @@ struct AutoMergeTests {
 	func gitHubChecks() throws {
 		let failed = try #require(gitHub(#""state": "OPEN", "mergeable": "CONFLICTING", "statusCheckRollup": {"state": "FAILURE"}"#).pullRequest)
 		#expect(failed.pipelineStatus == PipelineStatus(state: .failed, url: "https://github.com/o/r/pull/7/checks"))
-		#expect(failed.hasConflicts)
+		#expect(failed.hasConflicts == true)
 
 		let unknown = try #require(gitHub(#""state": "OPEN", "mergeable": "UNKNOWN", "statusCheckRollup": null"#).pullRequest)
 		#expect(unknown.pipelineStatus == nil)
-		#expect(!unknown.hasConflicts)
+		#expect(unknown.hasConflicts == nil)
+		#expect(try gitHub(#""state": "OPEN", "mergeable": "MERGEABLE""#).pullRequest?.hasConflicts == false)
 	}
 
 	@Test("GitHub: every rollup state", arguments: [
@@ -151,10 +152,11 @@ struct AutoMergeTests {
 		])
 	}
 
-	@Test("the project stays one component of the cancel address")
-	func cancelURL() {
+	@Test("the project stays one component of the REST address, also with more appended")
+	func mergeRequestURL() {
+		let url = GitLabService.mergeRequestURL(projectPath: "g/sub group/p?x", iid: "7")
 		#expect(
-			GitLabService.cancelAutoMergeURL(projectPath: "g/sub group/p?x", iid: "7")?.absoluteString
+			url?.appending(component: "cancel_auto_merge").absoluteString
 				== "https://gitlab.com/api/v4/projects/g%2Fsub%20group%2Fp%3Fx/merge_requests/7/cancel_auto_merge"
 		)
 	}

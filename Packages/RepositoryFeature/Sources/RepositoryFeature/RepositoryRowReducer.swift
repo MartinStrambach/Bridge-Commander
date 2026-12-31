@@ -57,8 +57,9 @@ struct RepositoryRowReducer {
 		var pipelineIsMergeTrain = false
 		/// The open MR's place on a GitLab merge train, shown in the pipeline badge's tooltip.
 		var prMergeTrain: MergeTrainStatus?
-		/// Whether the open MR conflicts with its target branch; tints the pipeline badge.
-		var prHasConflicts = false
+		/// Whether the open PR/MR conflicts with its target branch; tints the pipeline badge. Nil while
+		/// the host has not worked it out, as after every push.
+		var prHasConflicts: Bool?
 		/// "Merge when ready" of the open PR/MR; nil when it cannot be told.
 		var prAutoMerge: AutoMerge?
 		/// The PRs/MRs whose "merge when ready" the host is being asked to change, by address.
@@ -94,9 +95,9 @@ struct RepositoryRowReducer {
 		/// A status fetch for `onAppear`/`refresh` is under way. A change on disk cancels it and
 		/// fetches again, and that fetch must then still do what the refresh would have.
 		var isRefreshingStatus = false
-		/// The failed pipeline to start Claude on once the status fetch under way lands
+		/// What to start Claude on once the status fetch under way lands
 		/// (`startAutomaticFixIfDue`). Here so that a fetch replacing that one still does it.
-		var fixAwaitingStatus: String?
+		var fixAwaitingStatus: DueFix?
 		/// The last `git status` failed, so what the row says of the folder is from an earlier one.
 		var isStatusOutdated = false
 		/// The stash moved in the same change on disk as something `git status` must read. The stash
@@ -131,8 +132,8 @@ struct RepositoryRowReducer {
 		@Presents
 		var pullRequestAlert: AlertState<PullRequestMenuAction.Alert>?
 
-		@Shared(.automaticPipelineFixes)
-		var automaticPipelineFixes: [String: AutomaticPipelineFix] = [:]
+		@Shared(.automaticFixes)
+		var automaticFixes: [String: AutomaticFixes] = [:]
 
 		var isChangingAutoMerge: Bool {
 			prUrl.map(autoMergeChanges.contains) == true
@@ -216,7 +217,7 @@ struct RepositoryRowReducer {
 			}
 
 			var problems: [PullRequestProblem] = []
-			if prHasConflicts {
+			if prHasConflicts == true {
 				problems.append(.conflicts)
 			}
 			if pipelineState == .failed {
@@ -346,9 +347,9 @@ struct RepositoryRowReducer {
 		case openTerminalForRepo
 		case fixWithClaudeTapped([PullRequestProblem.Kind])
 		case pullRequestMenu(PullRequestMenuAction)
-		/// The list starts Claude on this failure in a background tab, if it still is
-		/// `State.automaticFix` and no Claude is at work here.
-		case automaticFixDue(failure: String)
+		/// The list starts Claude on this in a background tab, if it still is due
+		/// (`State.automaticFix`) and no Claude is at work here.
+		case automaticFixDue(DueFix)
 		/// The host refused a change to a PR/MR. The list says so: this row may be off screen, or
 		/// behind another repository's terminal, by the time the answer comes.
 		case pullRequestChangeFailed(title: String, message: String)
@@ -454,8 +455,8 @@ struct RepositoryRowReducer {
 					return .none
 				}
 
-				if problems.contains(where: { $0.kind == .failedPipeline }) {
-					state.recordFixStarted(automatically: false)
+				for kind in AutomaticFixKind.allCases where problems.contains(where: { $0.kind == kind.problem }) {
+					state.recordFixStarted(kind, automatically: false)
 				}
 				return .send(.runInNewTerminalTab(command: ClaudeCommand.make(prompt: prompt)))
 
@@ -551,7 +552,7 @@ struct RepositoryRowReducer {
 				state.pipelineUrl = details?.pipeline?.url
 				state.pipelineIsMergeTrain = details?.pipeline?.isMergeTrain == true
 				state.prMergeTrain = details?.state.isOpen == true ? details?.mergeTrain : nil
-				state.prHasConflicts = details?.state.isOpen == true && details?.hasConflicts == true
+				state.prHasConflicts = details?.state.isOpen == true ? details?.hasConflicts : nil
 				// Merged/closed PRs hide the badge — their discussions are no longer actionable.
 				state.prUnresolvedDiscussions = details?.state.isOpen == true
 					? details?.unresolvedDiscussionsCount
@@ -746,7 +747,7 @@ struct RepositoryRowReducer {
 			state.pipelineUrl = nil
 			state.pipelineIsMergeTrain = false
 			state.prMergeTrain = nil
-			state.prHasConflicts = false
+			state.prHasConflicts = nil
 			state.prAutoMerge = nil
 			state.prUnresolvedDiscussions = nil
 			state.prApprovals = nil
@@ -834,7 +835,7 @@ struct RepositoryRowReducer {
 	) -> EffectOf<RepositoryRowReducer> {
 		let reportsAsRefresh = !afterChangeOnDisk || state.isRefreshingStatus
 		state.isRefreshingStatus = reportsAsRefresh
-		return .run { [path = state.path, failure = state.fixAwaitingStatus] send in
+		return .run { [path = state.path, fix = state.fixAwaitingStatus] send in
 			let info = await gitClient.getCurrentBranch(at: path)
 			let isMerge = GitMergeDetector.isGitOperationInProgress(at: path)
 			await send(
@@ -842,8 +843,8 @@ struct RepositoryRowReducer {
 					? .didFetchStatus(info, isMerge)
 					: .didFetchStatusAfterChangeOnDisk(info, isMerge)
 			)
-			if let failure {
-				await send(.automaticFixDue(failure: failure))
+			if let fix {
+				await send(.automaticFixDue(fix))
 			}
 		}
 		.cancellable(id: CancelID.statusFetch(state.path), cancelInFlight: true)

@@ -4,7 +4,7 @@ import GitHosting
 import SwiftUI
 
 /// What can be done about the branch's open PR/MR: have Claude fix what keeps it from merging, now
-/// or whenever its pipeline fails, and have the host merge it once it is ready.
+/// or whenever it comes up, and have the host merge it once it is ready.
 ///
 /// Drawn like the icon buttons beside it, in the row and in the terminal panel's toolbar; callers
 /// hide it unless `showsPullRequestMenu`. Every entry that sets something going names it before the
@@ -41,14 +41,16 @@ struct PullRequestMenu: View {
 					store.send(.fixWithClaudeTapped(problems.map(\.kind)))
 				}
 			}
-			let isAutomatic = store.automaticFix != .off
-			PopUpMenuAction(
-				"Fix Failed Pipelines Automatically",
-				subtitle: store.automaticFix.explanation,
-				systemImage: "arrow.trianglehead.2.clockwise.rotate.90",
-				isOn: isAutomatic
-			) {
-				store.send(.pullRequestMenu(.automaticFixToggled(!isAutomatic)))
+			for kind in AutomaticFixKind.allCases {
+				let status = store.state.automaticFix(kind)
+				PopUpMenuAction(
+					kind.menuTitle,
+					subtitle: status.explanation,
+					systemImage: "arrow.trianglehead.2.clockwise.rotate.90",
+					isOn: status != .off
+				) {
+					store.send(.pullRequestMenu(.automaticFixToggled(kind, status == .off)))
+				}
 			}
 		}
 		if let autoMerge = store.prAutoMerge {

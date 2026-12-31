@@ -91,8 +91,8 @@ struct RepositoryListReducer {
 		fileprivate(set) var terminalNotificationSource = TerminalNotificationSource.default
 
 		/// Changed by the rows; here so that every change is saved at once.
-		@Shared(.automaticPipelineFixes)
-		fileprivate(set) var automaticPipelineFixes: [String: AutomaticPipelineFix] = [:]
+		@Shared(.automaticFixes)
+		fileprivate(set) var automaticFixes: [String: AutomaticFixes] = [:]
 
 		@Presents
 		var alert: AlertState<Action.Alert>?
@@ -163,8 +163,8 @@ struct RepositoryListReducer {
 		case terminalNotificationTapped(sessionId: UUID)
 		/// Notes from a staging panel are now at the prompt of this tab.
 		case diffNotesPasted(sessionId: UUID)
-		/// No pane of the folder has a dialog up, so Claude can be started on the failed pipeline.
-		case automaticFixPanesChecked(path: String, failure: String)
+		/// No pane of the folder has a dialog up, so Claude can be started on the fix.
+		case automaticFixPanesChecked(path: String, DueFix)
 		/// A simulator MCP tool call touched a device.
 		case simulatorActivityReported(SimulatorActivity)
 		case didReceiveSystemEventsPermission(Bool)
@@ -812,23 +812,23 @@ struct RepositoryListReducer {
 				openOneTimeTab(for: path, command: command, in: &state)
 				return .none
 
-			case let .repositoryGroups(.element(id: groupId, action: .header(.automaticFixDue(failure)))):
+			case let .repositoryGroups(.element(id: groupId, action: .header(.automaticFixDue(fix)))):
 				guard let path = state.repositoryGroups[id: groupId]?.header.path else {
 					return .none
 				}
 
-				return checkPanesBeforeFix(of: failure, for: path, in: state)
+				return checkPanesBefore(fix, for: path, in: state)
 
-			case let .repositoryGroups(.element(_, .worktrees(.element(id: path, .automaticFixDue(failure))))):
-				return checkPanesBeforeFix(of: failure, for: path, in: state)
+			case let .repositoryGroups(.element(_, .worktrees(.element(id: path, .automaticFixDue(fix))))):
+				return checkPanesBefore(fix, for: path, in: state)
 
 			case let .repositoryGroups(.element(_, .header(.pullRequestChangeFailed(title, message)))),
 			     let .repositoryGroups(.element(_, .worktrees(.element(_, .pullRequestChangeFailed(title, message))))):
 				state.alert = .okAlert(title: title, message: message)
 				return .none
 
-			case let .automaticFixPanesChecked(path, failure):
-				startAutomaticFix(of: failure, for: path, now: date.now, in: &state)
+			case let .automaticFixPanesChecked(path, fix):
+				startAutomaticFix(fix, for: path, now: date.now, in: &state)
 				return .none
 
 			case let .repositoryGroups(.element(id: groupId, action: .worktrees(.element(id: worktreePath, .worktreeDeleted)))):
@@ -1572,12 +1572,12 @@ struct RepositoryListReducer {
 				TerminalLayoutReducer()
 			}
 			// File storage holds back a write made within a second of the last one, on a timer that
-			// does not fire at quit. Claude would then be started on the same failure again.
-			.onChange(of: \.automaticPipelineFixes) { _, state in
-				.run { [fixes = state.$automaticPipelineFixes] _ in
+			// does not fire at quit. Claude would then be started on the same problem again.
+			.onChange(of: \.automaticFixes) { _, state in
+				.run { [fixes = state.$automaticFixes] _ in
 					try await fixes.save()
 				} catch: { error, _ in
-					ActivityLog.shared.record(error, context: "Saving the automatic pipeline fixes")
+					ActivityLog.shared.record(error, context: "Saving the automatic pull request fixes")
 				}
 			}
 	}
@@ -1585,8 +1585,8 @@ struct RepositoryListReducer {
 	/// Asks the panes whether a program in the folder waits on a dialog, such as a Claude in the
 	/// middle of its work asking for a permission. A session's status says only that it waits, as
 	/// after a finished turn.
-	private func checkPanesBeforeFix(
-		of failure: String,
+	private func checkPanesBefore(
+		_ fix: DueFix,
 		for path: String,
 		in state: State
 	) -> EffectOf<RepositoryListReducer> {
@@ -1596,7 +1596,7 @@ struct RepositoryListReducer {
 				return
 			}
 
-			await send(.automaticFixPanesChecked(path: path, failure: failure))
+			await send(.automaticFixPanesChecked(path: path, fix))
 		}
 	}
 
@@ -1962,18 +1962,18 @@ private func forgetAutomaticFixes(
 	keeping paths: Set<String>,
 	state: RepositoryListReducer.State
 ) {
-	guard state.automaticPipelineFixes.values.contains(where: { $0.isGone(from: rootPath, with: paths) }) else {
+	guard state.automaticFixes.values.contains(where: { $0.isGone(from: rootPath, with: paths) }) else {
 		return
 	}
 
-	state.$automaticPipelineFixes.withLock {
+	state.$automaticFixes.withLock {
 		$0 = $0.filter { !$0.value.isGone(from: rootPath, with: paths) }
 	}
 }
 
-/// Starts Claude on the row's failed pipeline, if it is still due and no Claude is at work in the
-/// folder, where two would undo each other's changes. The next refresh asks again.
-private func startAutomaticFix(of failure: String, for path: String, now: Date, in state: inout RepositoryListReducer.State) {
+/// Starts Claude on the row's conflicts or failed pipeline, if that is still due and no Claude is at
+/// work in the folder, where two would undo each other's changes. The next refresh asks again.
+private func startAutomaticFix(_ fix: DueFix, for path: String, now: Date, in state: inout RepositoryListReducer.State) {
 	let isBusy = state.terminalSessions.contains { session in
 		session.repositoryPath == path && (
 			session.status == .working
@@ -1984,17 +1984,19 @@ private func startAutomaticFix(of failure: String, for path: String, now: Date, 
 	guard
 		!isBusy,
 		let row = findRowState(for: path, in: state),
-		row.automaticFix == .due(failure: failure),
+		row.automaticFix(fix.kind) == .due(fix),
 		let prompt = PullRequestProblem.automaticFixPrompt(
+			for: fix.kind,
 			url: row.prUrl ?? "",
 			pipelineUrl: row.pipelineUrl,
+			headCommit: row.prHeadCommit,
 			provider: row.prProvider
 		)
 	else {
 		return
 	}
 
-	row.recordFixStarted(automatically: true)
+	row.recordFixStarted(fix.kind, automatically: true)
 	openOneTimeTab(for: path, command: ClaudeCommand.make(prompt: prompt), inBackground: true, in: &state)
 }
 

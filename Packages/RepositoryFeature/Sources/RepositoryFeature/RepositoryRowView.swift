@@ -597,7 +597,7 @@ struct RepositoryRowView: View {
 					provider: store.prProvider,
 					isMergeTrain: store.pipelineIsMergeTrain,
 					mergeTrain: store.prMergeTrain,
-					hasConflicts: store.prHasConflicts
+					hasConflicts: store.prHasConflicts == true
 				)
 			}
 
