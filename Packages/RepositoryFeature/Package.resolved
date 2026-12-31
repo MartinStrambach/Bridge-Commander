@@ -150,8 +150,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/migueldeicaza/SwiftTerm",
       "state" : {
-        "revision" : "2ac12e98beadedc67cd56e622285a38f369075b8",
-        "version" : "1.99.6"
+        "revision" : "4e2b1d2a1f839d541c09868b84978a22144ccbd1",
+        "version" : "1.99.7"
       }
     }
   ],

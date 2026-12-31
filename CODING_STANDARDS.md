@@ -149,8 +149,8 @@ judgement those cannot make.
 ## Terminals
 
 - **A terminal session ends through `TerminalViewStore.killSession` or
-  `killSessions(notIn:)`**, which send SIGHUP. Dropping the pane leaves the PTY open, and
-  SwiftTerm's `terminate()` sends SIGTERM, which interactive zsh ignores.
+  `killSessions(notIn:)`**, which send SIGHUP. SwiftTerm's `terminate()` sends SIGTERM,
+  which interactive zsh ignores, and dropping the pane kills zsh before it can hang up its jobs.
   [`Packages/TerminalFeature/README.md`](Packages/TerminalFeature/README.md).
 - **A pane is resized or re-fonted only when something actually changed, and only the visible
   one.** Each resize is a reflow plus a SIGWINCH, and repeated reflows garble Claude Code's
