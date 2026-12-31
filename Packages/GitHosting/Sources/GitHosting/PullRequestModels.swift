@@ -151,8 +151,8 @@ public nonisolated struct PullRequestDetails: Equatable, Sendable {
 	/// not report it.
 	public let headCommit: String?
 	/// "Merge when ready" of an open PR/MR; `nil` when it is not open or the provider did not
-	/// report enough to switch it.
-	public let autoMerge: AutoMerge?
+	/// report enough to switch it. Writable so that a change can show before the next fetch.
+	public var autoMerge: AutoMerge?
 
 	public init(
 		url: String,

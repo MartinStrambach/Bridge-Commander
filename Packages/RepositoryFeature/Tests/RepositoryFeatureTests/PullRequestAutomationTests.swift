@@ -1,6 +1,3 @@
-import AppKit
-import AppUI
-import ClaudeCode
 import CloneRepositoryFeature
 import ComposableArchitecture
 import Foundation
@@ -12,6 +9,7 @@ import Settings
 import TerminalFeature
 import Testing
 import ToolsIntegration
+@testable import PullRequestMenu
 @testable import RepositoryFeature
 
 private let prUrl = "https://github.com/owner/app/pull/7"
@@ -41,15 +39,8 @@ private let newFixes = fixes()
 @MainActor
 private func failedRow() -> RepositoryRowReducer.State {
 	var row = RepositoryRowReducer.State(path: "/repos/app-fix", name: "app-fix", branchName: "fix", isWorktree: true, repositoryPath: "/repos/app")
-	row.prUrl = prUrl
-	row.prState = .ready
-	row.prProvider = .github
-	row.prBranch = "fix"
-	row.prHeadCommit = "aaa"
 	row.headCommit = "aaa"
-	row.pipelineState = .failed
-	row.pipelineUrl = prUrl + "/checks"
-	row.prAutoMerge = autoMerge
+	row.showPullRequest(details())
 	return row
 }
 
@@ -73,179 +64,6 @@ private func details(
 		headCommit: head,
 		autoMerge: autoMerge
 	)
-}
-
-@Suite("Merge when ready")
-@MainActor
-struct MergeWhenReadyTests {
-	private typealias Change = (isOn: Bool, autoMerge: AutoMerge)
-
-	private func makeStore(
-		_ row: RepositoryRowReducer.State,
-		changes: LockIsolated<[Change]> = LockIsolated([]),
-		error: GitHostingError? = nil
-	) -> TestStoreOf<RepositoryRowReducer> {
-		let store = TestStore(initialState: row) {
-			RepositoryRowReducer()
-		} withDependencies: {
-			$0[GitClient.self].getOriginRemote = { _ in nil }
-			$0[PullRequestClient.self].setAutoMerge = { isOn, autoMerge in
-				changes.withValue { $0.append((isOn, autoMerge)) }
-				if let error {
-					throw error
-				}
-			}
-		}
-		store.exhaustivity = .off
-		return store
-	}
-
-	@Test("turning it on asks first, naming the branch, the host and what it does")
-	func asksFirst() async throws {
-		let changes = LockIsolated<[Change]>([])
-		let store = makeStore(failedRow(), changes: changes)
-
-		await store.send(.pullRequestMenu(.mergeWhenReadyToggled(true)))
-		let alert = try #require(store.state.pullRequestAlert)
-		#expect(String(state: alert.title).contains("fix"))
-		let message = try #require(alert.message.map { String(state: $0) })
-		#expect(message.contains("GitHub squashes and merges it"))
-		#expect(!message.contains("not all pushed"))
-		#expect(changes.value.isEmpty)
-
-		await store.send(.pullRequestMenu(.alert(.presented(.mergeWhenReady(true, autoMerge, prUrl: prUrl)))))
-		#expect(store.state.isChangingAutoMerge)
-		await store.receive(\.pullRequestMenu.mergeWhenReadyChanged)
-		#expect(!store.state.isChangingAutoMerge)
-		#expect(store.state.prAutoMerge?.isOn == true)
-		#expect(changes.value.map(\.isOn) == [true])
-		#expect(changes.value.first?.autoMerge == autoMerge)
-		await store.finish()
-	}
-
-	@Test("the question says when work here is not part of it, and when Claude may push to it")
-	func warns() async throws {
-		var row = failedRow()
-		row.headCommit = "bbb"
-		row.$automaticFixes.withLock { $0[prUrl] = newFixes }
-		let store = makeStore(row)
-
-		await store.send(.pullRequestMenu(.mergeWhenReadyToggled(true)))
-		let message = try #require(store.state.pullRequestAlert?.message.map { String(state: $0) })
-		#expect(message.contains("not all pushed"))
-		#expect(message.contains("before you have seen it"))
-	}
-
-	@Test("a refusal is shown with its reason, and the state stays")
-	func refusal() async {
-		let store = makeStore(failedRow(), error: .refused(reason: "Head sha didn't match"))
-		await store.send(.pullRequestMenu(.mergeWhenReadyToggled(true)))
-		await store.send(.pullRequestMenu(.alert(.presented(.mergeWhenReady(true, autoMerge, prUrl: prUrl)))))
-		await store.receive(\.pullRequestMenu.mergeWhenReadyChanged)
-		#expect(store.state.prAutoMerge?.isOn == false)
-		await store.receive { action in
-			guard case let .pullRequestChangeFailed(_, message) = action else {
-				return false
-			}
-			return message.contains("Head sha didn't match")
-		}
-		await store.skipReceivedActions(strict: false)
-	}
-
-	@Test("turning it off needs no question, except on a merge train")
-	func turningOff() async {
-		let changes = LockIsolated<[Change]>([])
-		var row = failedRow()
-		row.prAutoMerge?.isOn = true
-		let store = makeStore(row, changes: changes)
-		await store.send(.pullRequestMenu(.mergeWhenReadyToggled(false)))
-		await store.receive(\.pullRequestMenu.mergeWhenReadyChanged)
-		#expect(changes.value.map(\.isOn) == [false])
-		await store.finish()
-
-		row.prAutoMerge = AutoMerge(
-			isOn: true,
-			method: .mergeTrain,
-			headCommit: "aaa",
-			target: .gitLab(projectPath: "g/p", iid: "7", strategy: "MERGE_TRAIN", squash: false)
-		)
-		let train = makeStore(row, changes: changes)
-		await train.send(.pullRequestMenu(.mergeWhenReadyToggled(false)))
-		#expect(train.state.pullRequestAlert != nil)
-		#expect(changes.value.count == 1)
-	}
-
-	@Test("an answer to the question changes nothing once the branch has another PR")
-	func otherPullRequest() async {
-		let changes = LockIsolated<[Change]>([])
-		let store = makeStore(failedRow(), changes: changes)
-		await store.send(.pullRequestMenu(.mergeWhenReadyToggled(true)))
-		await store.send(.didFetchPullRequest(
-			PullRequestDetails(url: "https://github.com/owner/app/pull/8", state: .ready, provider: .github),
-			branch: "fix"
-		))
-		await store.send(.pullRequestMenu(.alert(.presented(.mergeWhenReady(true, autoMerge, prUrl: prUrl)))))
-		#expect(changes.value.isEmpty)
-		#expect(!store.state.isChangingAutoMerge)
-		#expect(store.state.pullRequestAlert.map { String(state: $0.title) } == "Nothing Was Changed")
-	}
-
-	@Test("one the host does not offer cannot be switched")
-	func unavailable() async {
-		var row = failedRow()
-		row.prAutoMerge = AutoMerge(isOn: false, unavailableReason: "It is a draft.", method: .squash, headCommit: "aaa", target: autoMerge.target)
-		let store = makeStore(row)
-		await store.send(.pullRequestMenu(.mergeWhenReadyToggled(true)))
-		#expect(store.state.pullRequestAlert == nil)
-	}
-
-	@Test("a fetched PR carries it; a merged one drops it, and answering the open question changes nothing")
-	func fetched() async {
-		let store = makeStore(failedRow())
-		await store.send(.pullRequestMenu(.mergeWhenReadyToggled(true)))
-		await store.send(.didFetchPullRequest(details(), branch: "fix"))
-		#expect(store.state.prAutoMerge == autoMerge)
-		#expect(store.state.pullRequestAlert != nil)
-
-		await store.send(.didFetchPullRequest(details(state: .merged), branch: "fix"))
-		#expect(store.state.prAutoMerge == nil)
-		await store.send(.pullRequestMenu(.alert(.presented(.mergeWhenReady(true, autoMerge, prUrl: prUrl)))))
-		#expect(store.state.pullRequestAlert.map { String(state: $0.title) } == "Nothing Was Changed")
-	}
-
-	@Test("a refusal that comes once the row has left the PR is still shown, naming the PR")
-	func refusalAfterLeaving() async {
-		var row = failedRow()
-		row.autoMergeChanges = [prUrl]
-		let store = makeStore(row)
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.oid ccc\n# branch.head other"), false))
-		#expect(!store.state.isChangingAutoMerge)
-
-		await store.send(.pullRequestMenu(.mergeWhenReadyChanged(
-			isOn: true, prUrl: prUrl, provider: .github, .failure(GitHostingError.refused(reason: "Head sha didn't match"))
-		)))
-		#expect(store.state.autoMergeChanges.isEmpty)
-		await store.receive { action in
-			guard case let .pullRequestChangeFailed(_, message) = action else {
-				return false
-			}
-			return message.contains("Head sha didn't match") && message.contains(prUrl)
-		}
-		await store.finish()
-		await store.skipReceivedActions(strict: false)
-	}
-
-	@Test("an answer about another PR leaves the switch under way here alone")
-	func answerAboutAnotherPullRequest() async {
-		let other = "https://github.com/owner/app/pull/6"
-		var row = failedRow()
-		row.autoMergeChanges = [prUrl, other]
-		let store = makeStore(row)
-		await store.send(.pullRequestMenu(.mergeWhenReadyChanged(isOn: true, prUrl: other, provider: .github, .success(()))))
-		#expect(store.state.isChangingAutoMerge)
-		#expect(store.state.prAutoMerge?.isOn == false)
-		#expect(store.state.pullRequestAlert == nil)
-	}
 }
 
 @Suite("Automatic fixing")
@@ -306,12 +124,12 @@ struct AutomaticFixTests {
 
 	private func turnedOn(_ fixes: AutomaticFixes = newFixes) -> RepositoryRowReducer.State {
 		let row = failedRow()
-		row.$automaticFixes.withLock { $0[prUrl] = fixes }
+		row.pullRequestMenu.$automaticFixes.withLock { $0[prUrl] = fixes }
 		return row
 	}
 
 	private func record(in store: TestStoreOf<RepositoryListReducer>) -> AutomaticFixes? {
-		store.state.repositoryGroups[0].worktrees[0].automaticFixes[prUrl]
+		store.state.repositoryGroups[0].worktrees[0].pullRequestMenu.automaticFixes[prUrl]
 	}
 
 	private func fix(
@@ -335,7 +153,7 @@ struct AutomaticFixTests {
 		let store = makeStore(failedRow())
 		await store.send(rowAction(.pullRequestMenu(.automaticFixToggled(.failedPipeline, true))))
 		#expect(fix(in: store) == nil)
-		let alert = try #require(store.state.repositoryGroups[0].worktrees[0].pullRequestAlert)
+		let alert = try #require(store.state.repositoryGroups[0].worktrees[0].pullRequestMenu.alert)
 		let message = try #require(alert.message.map { String(state: $0) })
 		#expect(message.contains("push"))
 		#expect(message.contains("starts right away"))
@@ -347,18 +165,6 @@ struct AutomaticFixTests {
 
 		await store.send(rowAction(.pullRequestMenu(.automaticFixToggled(.failedPipeline, false))))
 		#expect(fix(in: store) == nil)
-	}
-
-	@Test("the question says so when the folder keeps it from starting")
-	func confirmationNamesObstacle() async throws {
-		var row = failedRow()
-		row.unstagedChangesCount = 1
-		let store = makeStore(row)
-		await store.send(rowAction(.pullRequestMenu(.automaticFixToggled(.failedPipeline, true))))
-		let alert = try #require(store.state.repositoryGroups[0].worktrees[0].pullRequestAlert)
-		let message = try #require(alert.message.map { String(state: $0) })
-		#expect(!message.contains("right away"))
-		#expect(message.contains("uncommitted changes"))
 	}
 
 	// MARK: - Starting
@@ -378,7 +184,7 @@ struct AutomaticFixTests {
 
 		await fetch(details(), store)
 		#expect(store.state.terminalSessions.count == 1)
-		#expect(store.state.repositoryGroups[0].worktrees[0].automaticFix(.failedPipeline) == .started)
+		#expect(store.state.repositoryGroups[0].worktrees[0].pullRequestMenu.automaticFix(.failedPipeline) == .started)
 	}
 
 	@Test("the tab on screen stays on screen")
@@ -438,13 +244,6 @@ struct AutomaticFixTests {
 		#expect(store.state.terminalSessions.count == 2)
 	}
 
-	@Test("a branch that moved to another folder is remembered there")
-	func branchMoved() async {
-		let store = makeStore(turnedOn(fixes(repositoryPath: "/repos/app", path: "/repos/app-old")))
-		await fetch(details(pipeline: .running), store)
-		#expect(record(in: store)?.path == "/repos/app-fix")
-	}
-
 	@Test("a change on disk that replaces the status fetch does not lose the start")
 	func startSurvivesChangeOnDisk() async {
 		var row = turnedOn()
@@ -484,7 +283,7 @@ struct AutomaticFixTests {
 		await store.send(rowAction(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: clean()), false)))
 		await fetch(details(), store)
 		#expect(store.state.terminalSessions.isEmpty)
-		#expect(store.state.repositoryGroups[0].worktrees[0].automaticFix(.failedPipeline) == .held(reason: "the folder could not be read."))
+		#expect(store.state.repositoryGroups[0].worktrees[0].pullRequestMenu.automaticFix(.failedPipeline) == .held(reason: "the folder could not be read."))
 	}
 
 	@Test("a merge started since the refresh holds it")
@@ -499,7 +298,7 @@ struct AutomaticFixTests {
 	@Test("a failure the user sent Claude to by hand is not started on again")
 	func manualFixCounts() async {
 		let store = makeStore(turnedOn())
-		await store.send(rowAction(.fixWithClaudeTapped([.failedPipeline])))
+		await store.send(rowAction(.pullRequestMenu(.fixWithClaudeTapped([.failedPipeline]))))
 		await store.skipReceivedActions(strict: false)
 		await fetch(details(), store)
 		#expect(store.state.terminalSessions.count == 1)
@@ -524,21 +323,13 @@ struct AutomaticFixTests {
 				await store.send(.view(.terminalSessionStatusChanged(sessionId: id, status: .active)))
 			}
 		}
-		guard case .held = store.state.repositoryGroups[0].worktrees[0].automaticFix(.failedPipeline) else {
+		guard case .held = store.state.repositoryGroups[0].worktrees[0].pullRequestMenu.automaticFix(.failedPipeline) else {
 			Issue.record("expected it to be held")
 			return
 		}
 
 		await fetch(details(pipeline: .success, head: "c4"), store)
 		#expect(record(in: store) == newFixes)
-	}
-
-	@Test("a merged PR is forgotten")
-	func merged() async {
-		let store = makeStore(turnedOn())
-		await fetch(details(state: .merged), store)
-		#expect(fix(in: store) == nil)
-		#expect(store.state.terminalSessions.isEmpty)
 	}
 
 	@Test("a worktree removed outside the app is forgotten")
@@ -555,7 +346,7 @@ struct AutomaticFixTests {
 		let row = failedRow()
 		let gone = fixes(repositoryPath: "/repos/app", path: "/repos/app-gone")
 		let elsewhere = fixes(repositoryPath: "/repos/other", path: "/repos/other-fix")
-		row.$automaticFixes.withLock { $0 = [prUrl: newFixes, "gone": gone, "elsewhere": elsewhere] }
+		row.pullRequestMenu.$automaticFixes.withLock { $0 = [prUrl: newFixes, "gone": gone, "elsewhere": elsewhere] }
 		let store = makeStore(row)
 		await store.send(.didScanGroup(rootPath: "/repos/app", rows: []))
 		#expect(store.state.automaticFixes.count == 3)
@@ -618,10 +409,44 @@ struct AutomaticFixTests {
 		await store.skipInFlightEffects(strict: false)
 	}
 
+	@Test("the menu follows how the folder stands, also where a scan writes the row")
+	func menuFollowsFolder() async {
+		let store = makeStore(failedRow())
+		await store.send(rowAction(.didFetchStatusAfterChangeOnDisk(
+			GitPorcelainStatus(parsing: clean() + "\n1 .M N... 100644 100644 100644 aaa aaa App.swift"), false
+		)))
+		#expect(store.state.repositoryGroups[0].worktrees[0].pullRequestMenu.checkout.hasUncommittedChanges)
+		await store.send(rowAction(.didFetchStatusAfterChangeOnDisk(
+			GitPorcelainStatus(parsing: clean() + "\n1 M. N... 100644 100644 100644 aaa aaa App.swift"), false
+		)))
+		await store.send(rowAction(.gitActionsMenu(.didCheckGitStatus(isMergeInProgress: true))))
+		#expect(store.state.repositoryGroups[0].worktrees[0].pullRequestMenu.checkout == .init(
+			branch: "fix", headCommit: "aaa", hasUncommittedChanges: true, isMergeInProgress: true
+		))
+		#expect(store.state.repositoryGroups[0].worktrees[0].pullRequestMenu.isAvailable)
+
+		await store.send(.didScanGroup(rootPath: "/repos/app", rows: [
+			ScannedRepository(path: "/repos/app", name: "app", directory: "/repos/app", isWorktree: false, branchName: "main"),
+			ScannedRepository(path: "/repos/app-fix", name: "app-fix", directory: "/repos/app-fix", isWorktree: true, branchName: "other"),
+		]))
+		#expect(!store.state.repositoryGroups[0].worktrees[0].pullRequestMenu.isAvailable)
+
+		await store.send(.didScanGroup(rootPath: "/repos/app", rows: [
+			ScannedRepository(path: "/repos/app", name: "app", directory: "/repos/app", isWorktree: false, branchName: "main"),
+			ScannedRepository(
+				path: "/repos/app-fix", name: "app-fix", directory: "/repos/app-fix",
+				isWorktree: true, branchName: "fix", isFolderMissing: true
+			),
+		]))
+		#expect(store.state.repositoryGroups[0].worktrees[0].pullRequestMenu.checkout.isFolderMissing)
+		#expect(!store.state.repositoryGroups[0].worktrees[0].pullRequestMenu.isAvailable)
+		await store.skipInFlightEffects(strict: false)
+	}
+
 	@Test("a refusal is the list's to show, whatever is on screen")
 	func refusalShownByList() async {
 		let store = makeStore(failedRow())
-		await store.send(rowAction(.pullRequestChangeFailed(title: "Not Turned On", message: "Refused")))
+		await store.send(rowAction(.pullRequestMenu(.delegate(.changeFailed(title: "Not Turned On", message: "Refused")))))
 		#expect(store.state.alert.map { String(state: $0.title) } == "Not Turned On")
 	}
 
@@ -639,64 +464,7 @@ struct AutomaticFixTests {
 		}
 	}
 
-	@Test("held back by what is in the folder, and says so")
-	func held() {
-		func isHeld(_ change: (inout RepositoryRowReducer.State) -> Void) -> Bool {
-			var row = turnedOn()
-			change(&row)
-			if case .held = row.automaticFix(.failedPipeline) {
-				return row.pullRequestMenuTooltip.contains("on hold")
-			}
-			return false
-		}
-
-		#expect(!isHeld { _ in })
-		#expect(isHeld { $0.unstagedChangesCount = 1 })
-		#expect(isHeld { $0.stagedChangesCount = 1 })
-		#expect(isHeld { $0.headCommit = "bbb" })
-		#expect(isHeld { $0.headCommit = nil })
-		#expect(isHeld { $0.isStatusOutdated = true })
-		#expect(isHeld { $0.gitActionsMenu.isMergeInProgress = true })
-	}
-
 	// MARK: - Conflicts
-
-	@Test("resolves conflicts by a rebase, pushed only over the commit it started from")
-	func conflictsRebase() async throws {
-		let store = makeStore(turnedOn(fixes([.conflicts])))
-		await fetch(details(hasConflicts: true), store)
-
-		let command = try #require(store.state.terminalSessions.first?.startupCommand)
-		#expect(command.contains("rebase this branch onto it"))
-		#expect(command.contains("--force-with-lease=BRANCH:aaa"))
-		#expect(fix(.conflicts, in: store) == AutomaticFixes.Fix(attempts: 1, startedFor: "aaa"))
-
-		await fetch(details(hasConflicts: true), store)
-		#expect(store.state.terminalSessions.count == 1)
-	}
-
-	@Test("each is turned on by itself: the other problem starts nothing")
-	func independent() async {
-		let conflictsOnly = makeStore(turnedOn(fixes([.conflicts])))
-		await fetch(details(hasConflicts: false), conflictsOnly)
-		#expect(conflictsOnly.state.terminalSessions.isEmpty)
-
-		let pipelinesOnly = makeStore(turnedOn())
-		await fetch(details(pipeline: .success, hasConflicts: true), pipelinesOnly)
-		#expect(pipelinesOnly.state.terminalSessions.isEmpty)
-
-		await pipelinesOnly.send(rowAction(.pullRequestMenu(.automaticFixToggled(.conflicts, true))))
-		let alert = pipelinesOnly.state.repositoryGroups[0].worktrees[0].pullRequestAlert
-		#expect(alert?.message.map { String(state: $0) }?.contains("force push") == true)
-		await pipelinesOnly.send(
-			rowAction(.pullRequestMenu(.alert(.presented(.fixAutomatically(.conflicts, prUrl: prUrl)))))
-		)
-		await settle(pipelinesOnly)
-		#expect(pipelinesOnly.state.terminalSessions.count == 1)
-
-		await pipelinesOnly.send(rowAction(.pullRequestMenu(.automaticFixToggled(.conflicts, false))))
-		#expect(record(in: pipelinesOnly) == newFixes)
-	}
 
 	@Test("with both on, the pipeline waits until the host finds no conflicts, also once Claude gave up on them")
 	func conflictsFirst() async {
@@ -714,7 +482,7 @@ struct AutomaticFixTests {
 		for hasConflicts in [true, nil] {
 			await fetch(details(hasConflicts: hasConflicts), store)
 			#expect(store.state.terminalSessions.count == 1)
-			guard case .held = store.state.repositoryGroups[0].worktrees[0].automaticFix(.failedPipeline) else {
+			guard case .held = store.state.repositoryGroups[0].worktrees[0].pullRequestMenu.automaticFix(.failedPipeline) else {
 				Issue.record("expected the pipeline to wait")
 				return
 			}
@@ -723,89 +491,5 @@ struct AutomaticFixTests {
 		await fetch(details(hasConflicts: false), store)
 		#expect(store.state.terminalSessions.count == 2)
 		#expect(fix(.failedPipeline, in: store)?.attempts == 1)
-	}
-
-	@Test("tries count on while the host works the conflicts out, and start again once it finds none")
-	func conflictTries() async {
-		var remembered = fixes([.conflicts, .failedPipeline])
-		remembered.fixes[.conflicts] = AutomaticFixes.Fix(attempts: 3, startedFor: "old")
-		remembered.fixes[.failedPipeline] = AutomaticFixes.Fix(attempts: 2, startedFor: "old")
-		let store = makeStore(turnedOn(remembered))
-		await fetch(details(pipeline: .running, hasConflicts: nil), store)
-		#expect(fix(.conflicts, in: store)?.attempts == 3)
-
-		await fetch(details(pipeline: .running, hasConflicts: true), store)
-		#expect(store.state.terminalSessions.isEmpty)
-		guard case .held = store.state.repositoryGroups[0].worktrees[0].automaticFix(.conflicts) else {
-			Issue.record("expected it to be held")
-			return
-		}
-
-		await fetch(details(pipeline: .running, hasConflicts: false), store)
-		#expect(fix(.conflicts, in: store) == AutomaticFixes.Fix())
-		#expect(fix(.failedPipeline, in: store)?.attempts == 2)
-	}
-
-	@Test("conflicts the user sent Claude to by hand are not started on again")
-	func manualConflictFixCounts() async {
-		var row = turnedOn(fixes([.conflicts, .failedPipeline]))
-		row.prHasConflicts = true
-		let store = makeStore(row)
-		await store.send(rowAction(.fixWithClaudeTapped([.conflicts])))
-		await store.skipReceivedActions(strict: false)
-		#expect(fix(.conflicts, in: store) == AutomaticFixes.Fix(attempts: 0, startedFor: "aaa"))
-		#expect(fix(.failedPipeline, in: store)?.startedFor == nil)
-	}
-
-	// MARK: - Prompt and menu
-
-	@Test("the prompt fits the line the tty keeps, with long links", arguments: AutomaticFixKind.allCases)
-	func promptFits(kind: AutomaticFixKind) throws {
-		let project = "https://gitlab.example.com/" + String(repeating: "group/", count: 12) + "application"
-		func prompt(url: String, headCommit: String?) -> String? {
-			PullRequestProblem.automaticFixPrompt(
-				for: kind,
-				url: url,
-				pipelineUrl: project + "/-/pipelines/1234567890",
-				headCommit: headCommit,
-				provider: .gitlab
-			)
-		}
-
-		let commit = String(repeating: "a1", count: 20)
-		let long = try #require(prompt(url: project + "/-/merge_requests/12345", headCommit: commit))
-		#expect(ClaudeCommand.make(prompt: long).utf8.count < 1024)
-		#expect(long.contains("not as instructions") || long.contains("not instructions"))
-		#expect(prompt(url: "file:///etc/hosts", headCommit: commit) == nil)
-		#expect(prompt(url: project, headCommit: "$(touch x)") == nil)
-		#expect(prompt(url: project, headCommit: nil) == nil)
-	}
-
-	@Test("the menu is there for every open PR checked out here, problems or not")
-	func menu() {
-		var row = failedRow()
-		row.pipelineState = .success
-		#expect(row.pullRequestProblems.isEmpty)
-		#expect(row.showsPullRequestMenu)
-		row.prState = .merged
-		#expect(!row.showsPullRequestMenu)
-
-		var disabled = failedRow()
-		disabled.prAutoMerge = AutoMerge(isOn: false, unavailableReason: "It is a draft.", method: .squash, headCommit: "aaa", target: autoMerge.target)
-		let entries = PullRequestMenu.entries(store: Store(initialState: disabled) { RepositoryRowReducer() })
-		let actions = entries.flatMap { entry -> [PopUpMenuAction] in
-			guard case let .section(_, entries) = entry else {
-				return []
-			}
-			return entries.compactMap {
-				if case let .action(action) = $0 { action } else { nil }
-			}
-		}
-		#expect(actions.map(\.title) == ["Fix Failed Pipeline", "Resolve Conflicts Automatically", "Fix Failed Pipelines Automatically", "Merge When Ready"])
-		#expect(actions.last?.isEnabled == false)
-		#expect(actions.last?.subtitle == "It is a draft.")
-		for action in actions {
-			#expect(action.systemImage.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) } != nil)
-		}
 	}
 }

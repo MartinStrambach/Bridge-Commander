@@ -2,6 +2,7 @@ import ComposableArchitecture
 import Foundation
 import GitCore
 import GitHosting
+import Observation
 import Settings
 import TerminalFeature
 import Testing
@@ -16,10 +17,10 @@ struct MergedWorktreeCleanupPresentationTests {
 
 	private func pullRequestRow(_ state: PullRequestState?, merged: String? = "aaa", local: String? = "aaa") -> RepositoryRowReducer.State {
 		var row = RepositoryRowReducer.State(path: "/wt/a", name: "a", branchName: "a")
-		row.prState = state
-		row.prHeadCommit = merged
-		row.prBranch = "a"
 		row.headCommit = local
+		if let state {
+			row.showPullRequest(PullRequestDetails(url: "", state: state, provider: .github, headCommit: merged))
+		}
 		return row
 	}
 
@@ -46,6 +47,35 @@ struct MergedWorktreeCleanupPresentationTests {
 		var row = pullRequestRow(.merged)
 		row.deleteWorktreeButton.isRemoving = true
 		#expect(!row.isMergedAndUnchanged)
+	}
+
+	@Test("a pipeline that changes does not evaluate the group's header again, a merge does")
+	func headerObservesOnlyMerges() {
+		let store = Store(initialState: Self.group([Self.row("a")])) {
+			RepoGroupReducer()
+		}
+		func fetch(_ state: PullRequestState, _ pipeline: PipelineState) {
+			store.send(.worktrees(.element(id: "/wt/a", action: .didFetchPullRequest(
+				PullRequestDetails(
+					url: "https://github.com/o/app/pull/1",
+					state: state,
+					provider: .github,
+					pipeline: PipelineStatus(state: pipeline, url: "https://github.com/o/app/pull/1/checks")
+				),
+				branch: "a"
+			))))
+		}
+		func isEvaluatedAgain(by change: () -> Void) -> Bool {
+			let isNotified = LockIsolated(false)
+			withObservationTracking { _ = store.state.mergedWorktreeCount } onChange: { isNotified.setValue(true) }
+			change()
+			return isNotified.value
+		}
+
+		fetch(.ready, .running)
+		#expect(!isEvaluatedAgain { fetch(.ready, .success) })
+		#expect(isEvaluatedAgain { fetch(.merged, .success) })
+		#expect(store.state.mergedWorktreeCount == 1)
 	}
 
 	// MARK: - What the sheet starts from
@@ -156,11 +186,10 @@ struct MergedWorktreeCleanupPresentationTests {
 
 	private static func mergedRow(pullRequestBranch: String) -> RepositoryRowReducer.State {
 		var row = row("a")
-		row.prState = .merged
-		row.prUrl = "https://github.com/o/app/pull/1"
-		row.prProvider = .github
-		row.prHeadCommit = "a"
-		row.prBranch = pullRequestBranch
+		row.showPullRequest(
+			PullRequestDetails(url: "https://github.com/o/app/pull/1", state: .merged, provider: .github, headCommit: "a"),
+			of: pullRequestBranch
+		)
 		return row
 	}
 

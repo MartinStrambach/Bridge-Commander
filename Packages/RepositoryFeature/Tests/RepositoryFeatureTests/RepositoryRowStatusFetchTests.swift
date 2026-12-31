@@ -2,6 +2,7 @@ import ComposableArchitecture
 import GitActionsMenu
 import GitCore
 import GitHosting
+import PullRequestMenu
 import Testing
 import ToolsIntegration
 @testable import RepositoryFeature
@@ -22,6 +23,7 @@ struct RepositoryRowStatusFetchTests {
 		row.unpushedCommitCount = 3
 		row.commitsBehindCount = 4
 		row.hasRemoteBranch = true
+		row.updatePullRequestMenu()
 		let store = TestStore(initialState: row) {
 			RepositoryRowReducer()
 		}
@@ -30,6 +32,7 @@ struct RepositoryRowStatusFetchTests {
 		// saved file), fails here. Only the merge flag is forwarded to the menu.
 		await store.send(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: "", didSucceed: false), false)) {
 			$0.isStatusOutdated = true
+			$0.pullRequestMenu.checkout.isOutdated = true
 		}
 		await store.receive(\.gitActionsMenu.didCheckGitStatus)
 	}
@@ -89,8 +92,7 @@ struct RepositoryRowStatusFetchTests {
 	@Test("a failed status with no remote to be found keeps the known PR")
 	func failedRefreshWithoutRemoteKeepsPullRequest() async {
 		var row = makeRow(branchName: "feature")
-		row.prUrl = "https://github.com/o/app/pull/1"
-		row.prState = .ready
+		row.showPullRequest(PullRequestDetails(url: "https://github.com/o/app/pull/1", state: .ready, provider: .github))
 		let store = makeStore(row, remote: nil)
 
 		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "", didSucceed: false), false))
@@ -226,8 +228,7 @@ struct RepositoryRowStatusFetchTests {
 	])
 	func defaultBranchSkipsPullRequestLookup(branch: String, configured: String) async {
 		var row = makeRow(branchName: "feature", defaultBranch: configured)
-		row.prUrl = "https://github.com/o/app/pull/1"
-		row.prState = .ready
+		row.showPullRequest(PullRequestDetails(url: "https://github.com/o/app/pull/1", state: .ready, provider: .github))
 		let store = TestStore(initialState: row) {
 			RepositoryRowReducer()
 		}
@@ -285,8 +286,7 @@ struct RepositoryRowStatusFetchTests {
 	@Test("checking out a commit drops the branch and its PR")
 	func detachingClearsBranchAndPullRequest() async {
 		var row = makeRow(branchName: "feature")
-		row.prUrl = "https://github.com/o/app/pull/1"
-		row.prState = .ready
+		row.showPullRequest(PullRequestDetails(url: "https://github.com/o/app/pull/1", state: .ready, provider: .github))
 		let store = TestStore(initialState: row) {
 			RepositoryRowReducer()
 		}

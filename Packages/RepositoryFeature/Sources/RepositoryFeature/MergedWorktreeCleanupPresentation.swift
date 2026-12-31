@@ -2,6 +2,7 @@ import ComposableArchitecture
 import Foundation
 import GitCore
 import GitHosting
+import PullRequestMenu
 import WorktreeRemovalFeature
 
 // What the list knows about merged worktrees: the count on a group's "merged" chip, and what the
@@ -10,7 +11,7 @@ import WorktreeRemovalFeature
 extension RepositoryRowReducer.State {
 	/// Whether the row's PR/MR is merged, and is that of the branch the row is on now.
 	var isPullRequestMerged: Bool {
-		prState == .merged && prBranch != nil && prBranch == branchName
+		pullRequestMenu.mergedBranch != nil && pullRequestMenu.mergedBranch == branchName
 	}
 
 	/// Whether the row counts toward its group's "merged" chip: its PR/MR is merged and nothing

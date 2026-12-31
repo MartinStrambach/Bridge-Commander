@@ -1,6 +1,7 @@
 import ComposableArchitecture
 import GitCore
 import GitHosting
+import PullRequestMenu
 import Testing
 @testable import RepositoryFeature
 
@@ -95,9 +96,7 @@ struct RepositoryRowPullRequestTests {
 	@MainActor
 	func mergedAndClosedHideCount() async {
 		for state in [PullRequestState.merged, .closed] {
-			var row = makeRow()
-			row.prUnresolvedDiscussions = 3
-			let store = makeStore(state: row)
+			let store = makeStore(state: makePopulatedRow())
 
 			await store.send(.didFetchPullRequest(PullRequestDetails(
 				url: "https://gitlab.com/g/app/-/merge_requests/7",
@@ -114,15 +113,7 @@ struct RepositoryRowPullRequestTests {
 	@Test("no PR clears all fields")
 	@MainActor
 	func missingPullRequestClearsState() async {
-		var row = makeRow()
-		row.prUrl = "https://gitlab.com/g/app/-/merge_requests/7"
-		row.prState = .ready
-		row.prProvider = .gitlab
-		row.pipelineState = .running
-		row.pipelineUrl = "https://gitlab.com/g/app/-/pipelines/42"
-		row.prUnresolvedDiscussions = 3
-		row.prApprovals = ApprovalStatus(decision: .approved, approvedBy: [Self.astrid])
-		let store = makeStore(state: row)
+		let store = makeStore(state: makePopulatedRow())
 
 		await store.send(.didFetchPullRequest(nil, branch: "LS-1234_feature"))
 
@@ -136,15 +127,30 @@ struct RepositoryRowPullRequestTests {
 		#expect(store.state.approvalSlot == nil)
 	}
 
+	@Test("the menu asking for it fetches the PR again")
+	@MainActor
+	func menuRefetches() async {
+		let store = TestStore(initialState: makePopulatedRow()) {
+			RepositoryRowReducer()
+		} withDependencies: {
+			$0[GitClient.self].getOriginRemote = { _ in nil }
+		}
+		store.exhaustivity = .off
+
+		await store.send(.pullRequestMenu(.delegate(.pullRequestOutdated)))
+		await store.receive(\.didFetchPullRequest)
+	}
+
 	private func makePopulatedRow() -> RepositoryRowReducer.State {
 		var row = makeRow()
-		row.prUrl = "https://gitlab.com/g/app/-/merge_requests/7"
-		row.prState = .ready
-		row.prProvider = .gitlab
-		row.pipelineState = .running
-		row.pipelineUrl = "https://gitlab.com/g/app/-/pipelines/42"
-		row.prUnresolvedDiscussions = 3
-		row.prApprovals = ApprovalStatus(decision: .approved, approvedBy: [Self.astrid])
+		row.showPullRequest(PullRequestDetails(
+			url: "https://gitlab.com/g/app/-/merge_requests/7",
+			state: .ready,
+			provider: .gitlab,
+			pipeline: PipelineStatus(state: .running, url: "https://gitlab.com/g/app/-/pipelines/42"),
+			unresolvedDiscussionsCount: 3,
+			approvals: ApprovalStatus(decision: .approved, approvedBy: [Self.astrid])
+		))
 		return row
 	}
 
@@ -366,9 +372,7 @@ struct RepositoryRowPullRequestTests {
 	@MainActor
 	func mergedAndClosedHideApprovals() async {
 		for state in [PullRequestState.merged, .closed] {
-			var row = makeRow()
-			row.prApprovals = ApprovalStatus(decision: .approved, approvedBy: [Self.astrid])
-			let store = makeStore(state: row)
+			let store = makeStore(state: makePopulatedRow())
 
 			await sendPullRequest(
 				state: state,

@@ -5,6 +5,7 @@ import CreateWorktreeFeature
 import GitActionsMenu
 import GitGraphFeature
 import GitHosting
+import PullRequestMenu
 import Settings
 import StagingFeature
 import SwiftUI
@@ -142,7 +143,7 @@ struct RepositoryRowView: View {
 					maxHeight: .infinity
 				)
 		}
-		.pullRequestMenuPresentations(store: store)
+		.pullRequestMenuPresentations(store: store.scope(\.pullRequestMenu, action: \.pullRequestMenu))
 		.sheet(item: $store.scope(\.$gitGraph, action: \.gitGraph)) { graphStore in
 			GitGraphView(store: graphStore)
 				// Roomier than the graph alone needs: the selected commit's diff opens in a
@@ -602,8 +603,8 @@ struct RepositoryRowView: View {
 			}
 
 		case .fixWithClaude:
-			if store.showsPullRequestMenu {
-				PullRequestMenu(store: store)
+			if store.pullRequestMenu.isAvailable {
+				PullRequestMenuView(store: store.scope(\.pullRequestMenu, action: \.pullRequestMenu))
 			}
 
 		case .approval:

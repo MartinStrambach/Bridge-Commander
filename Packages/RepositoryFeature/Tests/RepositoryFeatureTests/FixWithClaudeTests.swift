@@ -1,115 +1,20 @@
-import ClaudeCode
 import ComposableArchitecture
 import Foundation
 import GitCore
 import GitHosting
+import PullRequestMenu
 import Settings
 import TerminalFeature
 import Testing
 import ToolsIntegration
 @testable import RepositoryFeature
 
-// "Fix with Claude": which problems of a PR/MR it offers, what Claude is asked, and the tab it
-// is asked in.
+// "Fix with Claude": the tab Claude is asked in. What it is asked is the PullRequestMenu package's.
 @Suite("Fix with Claude")
 @MainActor
 struct FixWithClaudeTests {
 	private let mergeRequest = "https://gitlab.example/group/app/-/merge_requests/7"
 	private let pipeline = "https://gitlab.example/group/app/-/pipelines/42"
-
-	// MARK: - Problems
-
-	@Test("an open MR offers its conflicts, failed pipeline and discussions")
-	func offersEveryProblem() {
-		#expect(row().pullRequestProblems == [
-			.conflicts,
-			.failedPipeline(url: pipeline),
-			.unresolvedDiscussions(3),
-		])
-	}
-
-	@Test("nothing is offered without a problem")
-	func healthyPullRequest() {
-		var row = row()
-		row.prHasConflicts = false
-		row.pipelineState = .running
-		row.prUnresolvedDiscussions = 0
-		#expect(row.pullRequestProblems.isEmpty)
-
-		row.prUnresolvedDiscussions = nil
-		#expect(row.pullRequestProblems.isEmpty)
-	}
-
-	@Test("a merged MR, one of the branch the row just left, and a missing folder offer nothing")
-	func offersNothing() {
-		var merged = row()
-		merged.prState = .merged
-		#expect(merged.pullRequestProblems.isEmpty)
-
-		var switched = row()
-		switched.branchName = "other"
-		#expect(switched.pullRequestProblems.isEmpty)
-
-		var missing = row()
-		missing.isFolderMissing = true
-		#expect(missing.pullRequestProblems.isEmpty)
-	}
-
-	// MARK: - Prompt
-
-	@Test("the prompt names the MR, only the problems asked about, and the host's tool")
-	func promptNamesWhatWasAsked() throws {
-		let gitLab = try #require(
-			[PullRequestProblem.failedPipeline(url: pipeline)].claudePrompt(url: mergeRequest, provider: .gitlab)
-		)
-		#expect(gitLab.contains("merge request \(mergeRequest) "))
-		#expect(gitLab.contains("pipeline \(pipeline) failed"))
-		#expect(gitLab.contains("glab"))
-		#expect(!gitLab.contains("conflicts"))
-		#expect(!gitLab.contains("review discussions"))
-
-		let gitHub = try #require(
-			[PullRequestProblem.unresolvedDiscussions(1)]
-				.claudePrompt(url: "https://github.com/owner/app/pull/7", provider: .github)
-		)
-		#expect(gitHub.contains("pull request https://github.com/owner/app/pull/7 "))
-		#expect(gitHub.contains("Use gh "))
-		#expect(gitHub.contains("Do not push"))
-	}
-
-	@Test("asking for everything, with long links, still fits the line the tty keeps")
-	func promptFitsTheTerminalLine() throws {
-		let project = "https://gitlab.example.com/" + String(repeating: "group/", count: 12) + "application"
-		let prompt = try #require(
-			[
-				PullRequestProblem.conflicts,
-				.failedPipeline(url: project + "/-/pipelines/1234567890"),
-				.unresolvedDiscussions(120),
-			].claudePrompt(url: project + "/-/merge_requests/12345", provider: .gitlab)
-		)
-		#expect(ClaudeCommand.make(prompt: prompt).utf8.count < 1024)
-	}
-
-	@Test("a link cannot press keys, run a command or be anything but a web link")
-	func hostileLinks() throws {
-		let link = "https://gitlab.example/a'$(touch x)`id`&\u{3}\n\u{1B}[A"
-		let prompt = try #require([PullRequestProblem.conflicts].claudePrompt(url: link, provider: .gitlab))
-		#expect(!prompt.unicodeScalars.contains { $0.properties.generalCategory == .control })
-
-		// Read back by a real shell, the command is still `claude` with one argument.
-		let shell = Process()
-		let output = Pipe()
-		shell.executableURL = URL(filePath: "/bin/zsh")
-		shell.arguments = ["-fc", "claude() { print -rn -- \"$#|$1\" }; " + ClaudeCommand.make(prompt: prompt)]
-		shell.standardOutput = output
-		try shell.run()
-		let read = output.fileHandleForReading.readDataToEndOfFile()
-		shell.waitUntilExit()
-		#expect(String(decoding: read, as: UTF8.self) == "1|" + prompt)
-
-		#expect([PullRequestProblem.conflicts].claudePrompt(url: "file:///etc/hosts", provider: nil) == nil)
-		#expect([PullRequestProblem]().claudePrompt(url: mergeRequest, provider: .gitlab) == nil)
-	}
 
 	// MARK: - Tab
 
@@ -136,14 +41,10 @@ struct FixWithClaudeTests {
 	@Test("the main checkout's tab opens in it, also when the group was added by a linked worktree's path")
 	func headerOpensInItsOwnPath() async {
 		var header = RepositoryRowReducer.State(path: "/repos/alpha-main", name: "alpha", branchName: "fix")
-		header.prUrl = mergeRequest
-		header.prState = .ready
-		header.prProvider = .gitlab
-		header.prBranch = "fix"
-		header.prHasConflicts = true
+		header.showPullRequest(PullRequestDetails(url: mergeRequest, state: .ready, provider: .gitlab, hasConflicts: true))
 		let store = makeStore(header: header)
 
-		await store.send(.repositoryGroups(.element(id: "/repos/alpha", action: .header(.fixWithClaudeTapped([.conflicts])))))
+		await store.send(.repositoryGroups(.element(id: "/repos/alpha", action: .header(.pullRequestMenu(.fixWithClaudeTapped([.conflicts]))))))
 		await store.skipReceivedActions()
 
 		#expect(store.state.terminalSessions.map(\.repositoryPath) == ["/repos/alpha-main"])
@@ -152,9 +53,7 @@ struct FixWithClaudeTests {
 
 	@Test("a problem that is gone by the time it is chosen opens nothing")
 	func problemGone() async {
-		var row = row()
-		row.prHasConflicts = false
-		let store = makeStore(row: row)
+		let store = makeStore(row: row(hasConflicts: false))
 
 		await store.send(tapped([.conflicts]))
 		await store.skipReceivedActions(strict: false)
@@ -194,28 +93,28 @@ struct FixWithClaudeTests {
 
 	// MARK: - Helpers
 
-	private func row() -> RepositoryRowReducer.State {
+	private func row(hasConflicts: Bool = true) -> RepositoryRowReducer.State {
 		var row = RepositoryRowReducer.State(
 			path: "/repos/alpha-fix",
 			name: "alpha-fix",
 			branchName: "fix",
 			isWorktree: true
 		)
-		row.prUrl = mergeRequest
-		row.prState = .ready
-		row.prProvider = .gitlab
-		row.prBranch = "fix"
-		row.pipelineState = .failed
-		row.pipelineUrl = pipeline
-		row.prHasConflicts = true
-		row.prUnresolvedDiscussions = 3
+		row.showPullRequest(PullRequestDetails(
+			url: mergeRequest,
+			state: .ready,
+			provider: .gitlab,
+			pipeline: PipelineStatus(state: .failed, url: pipeline),
+			unresolvedDiscussionsCount: 3,
+			hasConflicts: hasConflicts
+		))
 		return row
 	}
 
 	private func tapped(_ kinds: [PullRequestProblem.Kind]) -> RepositoryListReducer.Action {
 		.repositoryGroups(.element(
 			id: "/repos/alpha",
-			action: .worktrees(.element(id: "/repos/alpha-fix", action: .fixWithClaudeTapped(kinds)))
+			action: .worktrees(.element(id: "/repos/alpha-fix", action: .pullRequestMenu(.fixWithClaudeTapped(kinds))))
 		))
 	}
 
