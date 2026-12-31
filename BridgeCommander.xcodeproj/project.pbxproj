@@ -33,6 +33,7 @@
 		93A44E5A2F92DBBC000EC92E /* GitHosting */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = GitHosting; path = Packages/GitHosting; sourceTree = "<group>"; };
 		93C9515E2F807809002EB9A8 /* ActionButtons */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = ActionButtons; path = Packages/ActionButtons; sourceTree = "<group>"; };
 		93D4B2C12FAB515100AE9EB8 /* StagingFeature */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = StagingFeature; path = Packages/StagingFeature; sourceTree = "<group>"; };
+		5F7F6FFD1494A494F23E0382 /* CloneRepositoryFeature */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = CloneRepositoryFeature; path = Packages/CloneRepositoryFeature; sourceTree = "<group>"; };
 		93B1A0022FF0000100AE9EB8 /* CreateWorktreeFeature */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = CreateWorktreeFeature; path = Packages/CreateWorktreeFeature; sourceTree = "<group>"; };
 		93B1A0012FF0000100AE9EB8 /* SimulatorFeature */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = SimulatorFeature; path = Packages/SimulatorFeature; sourceTree = "<group>"; };
 		93E7A1D42FB0000100AE9EB8 /* YouTrackMenu */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = YouTrackMenu; path = Packages/YouTrackMenu; sourceTree = "<group>"; };
@@ -88,6 +89,7 @@
 				93C9515E2F807809002EB9A8 /* ActionButtons */,
 				93AC71012FE0000100AE9EB8 /* ActivityLog */,
 				932CED7A2F793C71004ED67F /* AppUI */,
+				5F7F6FFD1494A494F23E0382 /* CloneRepositoryFeature */,
 				93B1A0022FF0000100AE9EB8 /* CreateWorktreeFeature */,
 				93D1FF012FF1000100AE9EB8 /* DiffModelMapping */,
 				9303DBEA2F7A967A00AE9EB8 /* GitActionsMenu */,
