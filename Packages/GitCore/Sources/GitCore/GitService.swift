@@ -12,6 +12,12 @@ public struct GitClient: Sendable {
 
 	public var getOriginRemote: @Sendable (_ at: String) async -> GitRemote? = { _ in nil }
 
+	/// Whether a merge or a rebase is under way (`GitMergeDetector.isGitOperationInProgress`).
+	public var isOperationInProgress: @Sendable (_ at: String) async -> Bool = { _ in false }
+	/// The commit a local branch points at. Readable from the repository even when the folder of the
+	/// worktree that has the branch checked out is gone.
+	public var branchCommit: @Sendable (_ at: String, _ branch: String) async -> String? = { _, _ in nil }
+
 	/// The repository's worktrees, the main checkout first, including ones still being checked out.
 	public var listWorktrees: @Sendable (_ forRepo: String) async -> [ScannedRepository] = { _ in [] }
 	/// The fork PR/MR ref each local branch was made from (`GitWorktreeCreator.pullRequestRefs`).
@@ -33,6 +39,12 @@ extension GitClient: DependencyKey {
 			},
 			getOriginRemote: { at in
 				await GitRemoteHelper.getOriginRemote(at: at)
+			},
+			isOperationInProgress: { at in
+				GitMergeDetector.isGitOperationInProgress(at: at)
+			},
+			branchCommit: { at, branch in
+				await GitLocalBranchDeleter.commit(ofBranch: branch, at: at)
 			},
 			listWorktrees: { repositoryPath in
 				await GitWorktreeScanner.listWorktrees(forRepo: repositoryPath, includingBeingCreated: true)

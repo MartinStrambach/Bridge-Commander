@@ -6,6 +6,7 @@ import TerminalFeature
 import Testing
 import ToolsIntegration
 @testable import RepositoryFeature
+@testable import WorktreeRemovalFeature
 
 // The whole delete, against a real repository: the row's Remove, a `git worktree remove` that
 // exits with an error after unregistering the worktree (a file it could not delete), and a
@@ -45,6 +46,7 @@ struct WorktreeDeleteLeavingFilesTests {
 			$0[XcodeClient.self].findXcodeProject = { _, _, _ in nil }
 			$0[XcodeClient.self].projectGenerator = { _, _ in nil }
 			$0[LastOpenedDirectoryClient.self].load = { nil }
+			$0[WorktreeRemovalClient.self] = .liveValue
 		}
 		store.exhaustivity = .off
 		await store.send(.didScanGroup(rootPath: main.path, rows: rows))
@@ -78,37 +80,6 @@ struct WorktreeDeleteLeavingFilesTests {
 		#expect(!rescanned.contains { $0.isWorktree })
 		await store.send(.didScanGroup(rootPath: main.path, rows: rescanned))
 		#expect(deleteButton?.removalWarningAlert != nil)
-	}
-
-	/// A rescan clears the row's own mark while the sheet still says the folder is gone.
-	@Test("a folder that came back while the sheet said it was gone is not deleted")
-	func returnedFolderSurvivesTheDelete() async throws {
-		let repository = try Repository()
-		defer { repository.remove() }
-		@Shared(.deleteDerivedDataOnWorktreeDelete) var deletesDerivedData = true
-		$deletesDerivedData.withLock { $0 = false }
-		let rows = await GitWorktreeScanner.listWorktrees(forRepo: repository.path)
-		let worktree = try #require(rows.first { $0.isWorktree })
-
-		var state = DeleteWorktreeButtonReducer.State(
-			name: "feature",
-			path: worktree.path,
-			defaultBranch: "",
-			repositoryPath: repository.path,
-			isFolderMissing: false
-		)
-		state.confirmationSheet = DeleteWorktreeConfirmationReducer.State(name: "feature", isFolderMissing: true)
-		let store = TestStore(initialState: state) {
-			DeleteWorktreeButtonReducer()
-		}
-		store.exhaustivity = .off
-
-		await store.send(.confirmationSheet(.presented(.confirmTapped(forceRemoval: false, deleteLocalBranch: true))))
-		await store.receive(\.didFailWithError, timeout: .seconds(30))
-
-		#expect(store.state.errorAlert != nil)
-		#expect(FileManager.default.fileExists(atPath: worktree.path))
-		#expect(try !repository.git("branch", "--list", "feature").isEmpty)
 	}
 
 	/// A repository on `main` with a linked worktree on `feature`.

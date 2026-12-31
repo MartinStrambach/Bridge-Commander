@@ -29,6 +29,10 @@ enum TicketStateSection: Int, Comparable {
 			return
 		}
 
+		self.init(ticketState: ticketState)
+	}
+
+	private init(ticketState: TicketState) {
 		switch ticketState {
 		case .open: self = .open
 		case .inProgress: self = .inProgress
@@ -40,18 +44,23 @@ enum TicketStateSection: Int, Comparable {
 		}
 	}
 
-	var title: String {
+	/// Nil for the two sections that stand for no known state.
+	private var ticketState: TicketState? {
 		switch self {
-		case .noTicket: "No ticket"
-		case .open: "Open"
-		case .inProgress: "In progress"
-		case .waitingToCodeReview: "Waiting to code review"
-		case .waitingForTesting: "Waiting for testing"
-		case .unknownState: "No state"
-		case .waitingToAcceptation: "Waiting to acceptation"
-		case .accepted: "Accepted"
-		case .done: "Done"
+		case .noTicket,
+		     .unknownState: nil
+		case .open: .open
+		case .inProgress: .inProgress
+		case .waitingToCodeReview: .waitingToCodeReview
+		case .waitingForTesting: .waitingForTesting
+		case .waitingToAcceptation: .waitingToAcceptation
+		case .accepted: .accepted
+		case .done: .done
 		}
+	}
+
+	var title: String {
+		ticketState?.title ?? (self == .noTicket ? "No ticket" : "No state")
 	}
 
 	/// The tint this state used to paint whole rows with, back when the list colored rows instead of
@@ -77,20 +86,7 @@ enum TicketStateSection: Int, Comparable {
 	/// The header's dot — the same hue as ``background`` at full strength, so the state reads even
 	/// where the tint is faint.
 	var color: Color {
-		switch self {
-		case .done: .mint
-
-		case .accepted,
-		     .waitingToAcceptation: .blue
-
-		case .inProgress: .orange
-
-		case .noTicket,
-		     .open,
-		     .unknownState,
-		     .waitingForTesting,
-		     .waitingToCodeReview: .secondary
-		}
+		ticketState?.color ?? .secondary
 	}
 
 	static func < (lhs: TicketStateSection, rhs: TicketStateSection) -> Bool {

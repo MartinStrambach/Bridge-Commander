@@ -134,6 +134,10 @@ public nonisolated struct PullRequestDetails: Equatable, Sendable {
 	public let hasConflicts: Bool
 	/// Merge train state of an open GitLab MR; `nil` when it is not queued for one.
 	public let mergeTrain: MergeTrainStatus?
+	/// The last commit of the PR/MR itself, not the merge or squash commit it became. A local
+	/// branch at this commit has nothing a merged PR/MR did not take. `nil` when the provider did
+	/// not report it.
+	public let headCommit: String?
 
 	public init(
 		url: String,
@@ -143,7 +147,8 @@ public nonisolated struct PullRequestDetails: Equatable, Sendable {
 		unresolvedDiscussionsCount: Int? = nil,
 		approvals: ApprovalStatus? = nil,
 		hasConflicts: Bool = false,
-		mergeTrain: MergeTrainStatus? = nil
+		mergeTrain: MergeTrainStatus? = nil,
+		headCommit: String? = nil
 	) {
 		self.url = url
 		self.state = state
@@ -153,5 +158,6 @@ public nonisolated struct PullRequestDetails: Equatable, Sendable {
 		self.approvals = approvals
 		self.hasConflicts = hasConflicts
 		self.mergeTrain = mergeTrain
+		self.headCommit = headCommit
 	}
 }

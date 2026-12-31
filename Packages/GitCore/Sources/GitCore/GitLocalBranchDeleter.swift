@@ -36,30 +36,24 @@ public nonisolated enum GitLocalBranchDeleter {
 			)
 		}
 
-		let branchResult = await ProcessRunner.runGit(
-			arguments: ["symbolic-ref", "--quiet", "--short", "HEAD"],
-			at: worktreePath
-		)
-		let branch = branchResult.trimmedOutput
-		guard branchResult.success, !branch.isEmpty else {
+		guard let branch = await GitPushHelper.currentBranch(at: worktreePath) else {
 			return nil
 		}
 		guard !DefaultBranchResolver.isDefaultBranch(branch, configured: defaultBranch) else {
 			return nil
 		}
 
-		let commonDirResult = await ProcessRunner.runGit(
-			arguments: ["rev-parse", "--path-format=absolute", "--git-common-dir"],
-			at: worktreePath
-		)
-		let commonDir = commonDirResult.trimmedOutput
-		guard commonDirResult.success, !commonDir.isEmpty else {
+		// Not `repositoryPath`, which is the folder the user added and may be this very worktree.
+		guard
+			let main = await GitWorktreeScanner.listWorktrees(
+				forRepo: worktreePath,
+				includingBeingCreated: true
+			).first
+		else {
 			return nil
 		}
-		// --git-common-dir points at the main repository's .git directory.
-		let mainRepositoryPath = URL(filePath: commonDir).deletingLastPathComponent().path
 
-		return ResolvedBranch(branchName: branch, mainRepositoryPath: mainRepositoryPath)
+		return ResolvedBranch(branchName: branch, mainRepositoryPath: main.path)
 	}
 
 	private static func resolveRegisteredBranch(
@@ -80,10 +74,24 @@ public nonisolated enum GitLocalBranchDeleter {
 		return ResolvedBranch(branchName: branch, mainRepositoryPath: main.path)
 	}
 
+	/// The commit a local branch points at, or nil when there is no such branch.
+	public static func commit(ofBranch branchName: String, at repositoryPath: String) async -> String? {
+		await GitWorktreeCreator.revision("refs/heads/\(branchName)^{commit}", at: repositoryPath)
+	}
+
 	/// Deletes the branch with `git branch -D`, so unmerged branches are
 	/// deleted too. Git still refuses branches checked out in another worktree.
-	/// - Throws: `GitError.branchDeletionFailed` when git refuses or fails.
-	public static func deleteBranch(_ branch: ResolvedBranch) async throws {
+	///
+	/// With `expectedCommit`, only a branch still at that commit is deleted: for a caller that
+	/// checked what the branch holds, and must not delete commits made since.
+	/// - Throws: `GitError.branchDeletionFailed` when git refuses or fails, or the branch moved.
+	public static func deleteBranch(_ branch: ResolvedBranch, onlyIfAt expectedCommit: String? = nil) async throws {
+		if let expectedCommit {
+			guard await commit(ofBranch: branch.branchName, at: branch.mainRepositoryPath) == expectedCommit else {
+				throw GitError.branchDeletionFailed("'\(branch.branchName)' has other commits now, so it was kept.")
+			}
+		}
+
 		let result = await ProcessRunner.runGit(
 			arguments: ["branch", "-D", branch.branchName],
 			at: branch.mainRepositoryPath

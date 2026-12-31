@@ -35,6 +35,7 @@ public nonisolated enum GitHubService {
 						url
 						state
 						isDraft
+						headRefOid
 						reviewDecision
 						reviewRequests(first: 1) {
 							totalCount
@@ -97,7 +98,8 @@ public nonisolated enum GitHubService {
 			state: pullRequest.mappedState,
 			provider: .github,
 			unresolvedDiscussionsCount: pullRequest.unresolvedCount,
-			approvals: pullRequest.approvalStatus
+			approvals: pullRequest.approvalStatus,
+			headCommit: pullRequest.headRefOid
 		)
 	}
 
@@ -317,6 +319,7 @@ nonisolated struct GitHubPullRequestResponse: Decodable {
 		let url: String
 		let state: String
 		let isDraft: Bool?
+		let headRefOid: String?
 		let reviewDecision: String?
 		let reviewRequests: ReviewRequests?
 		let latestOpinionatedReviews: OpinionatedReviews?

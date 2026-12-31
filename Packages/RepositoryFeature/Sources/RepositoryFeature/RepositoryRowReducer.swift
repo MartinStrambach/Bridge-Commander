@@ -9,6 +9,7 @@ import GitHosting
 import Settings
 import StagingFeature
 import ToolsIntegration
+import WorktreeRemovalFeature
 import YouTrackMenu
 
 // MARK: - Repository Row Reducer
@@ -31,6 +32,9 @@ struct RepositoryRowReducer {
 		/// The commit a detached HEAD points at, from the last status read.
 		var detachedHead: String?
 
+		/// The commit HEAD points at, from the last status read; nil until one succeeds.
+		var headCommit: String?
+
 		var unstagedChangesCount: Int
 		var stagedChangesCount: Int
 
@@ -40,6 +44,12 @@ struct RepositoryRowReducer {
 		var prUrl: String?
 		var prState: PullRequestState?
 		var prProvider: PullRequestProvider?
+		/// The PR's own last commit (`PullRequestDetails.headCommit`). PRs are looked up by branch
+		/// name, so a merged one says nothing about commits the branch has beyond this.
+		var prHeadCommit: String?
+		/// The branch the PR fields answer for. A scan can write a new `branchName` before its PR is
+		/// looked up (`mergeGroupRows`), and until then the fields are the previous branch's.
+		var prBranch: String?
 		var pipelineState: PipelineState?
 		var pipelineUrl: String?
 		/// Whether the pipeline is a merge train's rather than the MR's own; changes its badge.
@@ -462,6 +472,8 @@ struct RepositoryRowReducer {
 				state.prUrl = details?.url
 				state.prState = details?.state
 				state.prProvider = details?.provider
+				state.prHeadCommit = details?.headCommit
+				state.prBranch = branch
 				state.pipelineState = details?.pipeline?.state
 				state.pipelineUrl = details?.pipeline?.url
 				state.pipelineIsMergeTrain = details?.pipeline?.isMergeTrain == true
@@ -651,6 +663,8 @@ struct RepositoryRowReducer {
 			state.prUrl = nil
 			state.prState = nil
 			state.prProvider = nil
+			state.prHeadCommit = nil
+			state.prBranch = nil
 			state.pipelineState = nil
 			state.pipelineUrl = nil
 			state.pipelineIsMergeTrain = false
@@ -663,6 +677,7 @@ struct RepositoryRowReducer {
 		}
 		state.branchName = branch
 		state.detachedHead = status.isDetached ? status.headOid : nil
+		state.headCommit = status.headOid
 		let newTicketId = state.ticketIdRegex.isEmpty
 			? nil
 			: GitBranchDetector.extractTicketId(from: branch ?? state.name, pattern: state.ticketIdRegex)
@@ -836,33 +851,11 @@ struct RepositoryRowReducer {
 				// and surface the reason on the row.
 				print("Failed to fetch PR details for \(branchName): \(error)")
 				await send(.didFetchPullRequestFailed(
-					fetchErrorMessage(for: error, host: remote.host),
+					GitHostingError.fetchFailureMessage(for: error, host: remote.host),
 					branch: branchName
 				))
 			}
 		}
 		.cancellable(id: CancelID.pullRequestFetch(state.path), cancelInFlight: true)
-	}
-
-	/// Condenses a provider fetch error into row-tooltip text; the raw error still
-	/// goes to the console above.
-	private func fetchErrorMessage(for error: Error, host: String) -> String {
-		let subject = host.lowercased() == "gitlab.com" ? "GitLab MR" : "GitHub PR"
-		switch error {
-		case GitHostingError.httpFailure(statusCode: 401):
-			return "\(subject) fetch failed: HTTP 401 — check your token in Settings"
-
-		case let GitHostingError.httpFailure(statusCode):
-			return "\(subject) fetch failed: HTTP \(statusCode)"
-
-		case let GitHostingError.unauthenticated(reason?):
-			return "\(subject) fetch failed: the token can't access this project — \(reason)"
-
-		case GitHostingError.unauthenticated:
-			return "\(subject) fetch failed: the token can't access this project — check its type and scope in Settings"
-
-		default:
-			return "\(subject) fetch failed: \(error.localizedDescription)"
-		}
 	}
 }

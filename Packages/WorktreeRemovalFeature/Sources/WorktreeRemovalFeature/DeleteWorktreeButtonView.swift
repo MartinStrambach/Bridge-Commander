@@ -2,11 +2,15 @@ import ComposableArchitecture
 import SwiftUI
 import AppUI
 
-struct DeleteWorktreeButtonView: View {
+public struct DeleteWorktreeButtonView: View {
 	@Bindable
 	var store: StoreOf<DeleteWorktreeButtonReducer>
 
-	var body: some View {
+	public init(store: StoreOf<DeleteWorktreeButtonReducer>) {
+		self.store = store
+	}
+
+	public var body: some View {
 		ActionButton(
 			icon: .systemImage("trash"),
 			tooltip: "Remove worktree",

@@ -7,6 +7,7 @@ import HomerUI
 import Settings
 import SimulatorFeature
 import TerminalFeature
+import WorktreeRemovalFeature
 
 // MARK: - Public entry point
 
@@ -183,6 +184,9 @@ struct RepositoryListView: View {
 			terminalViewStore.killSessions(notIn: Set(ids))
 		}
 		.alert($store.scope(\.$alert, action: \.alert))
+		.sheet(item: $store.scope(\.$mergedCleanup, action: \.mergedCleanup)) { cleanupStore in
+			MergedWorktreeCleanupView(store: cleanupStore)
+		}
 	}
 
 	@ViewBuilder
