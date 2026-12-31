@@ -18,13 +18,14 @@ BridgeCommander/          # App entry point (BridgeCommanderApp.swift), Sparkle 
 Packages/
   ActivityLog/            # Shareable log of git commands, network requests and errors (Settings ▸ Activity Log)
   KeychainStorage/        # Secrets (access tokens) in the login Keychain, as `@Shared(.keychain(…))` keys
+  ClaudeCode/             # What the app knows about the Claude Code CLI: its commands, process, files (no dependencies)
   ProcessExecution/       # Shelling out to external processes (ProcessRunner)
   GitCore/                # Git operations and models
   GitHosting/             # GitHub/GitLab pull request + pipeline services
   AppUI/                  # Shared UI components and diff viewer (no GitCore dependency)
   DiffModelMapping/       # GitCore diff models → AppUI's, for the features that render diffs
   Settings/               # Settings state, view, and app-wide keys
-  ToolsIntegration/       # Xcode, YouTrack, Android Studio, Terminal, Claude Code
+  ToolsIntegration/       # Xcode, YouTrack, Android Studio, Terminal
   TerminalFeature/        # Embedded terminal (session, view, store)
   ActionButtons/          # Row tool buttons and generator menus (Android Studio, Xcode, Claude Code, Tuist, XcodeGen)
   GitActionsMenu/         # Git actions menu (push/pull/fetch/stash/merge/checkout default/discard/abort)

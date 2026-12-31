@@ -1,0 +1,15 @@
+# ClaudeCode
+
+What the app knows about the Claude Code CLI: how to start it, recognise it and find its files.
+
+Design notes and gotchas for this package. Project-wide conventions are in the root `CLAUDE.md`.
+
+## Notes
+
+- The package depends on nothing, so TerminalFeature and SimulatorFeature can use it. It holds facts about the CLI only. What a feature does with Claude stays in that feature: the row's button (ActionButtons), Fix with Claude (RepositoryFeature), diff notes (StagingFeature), the prompts' wording (whoever asks), the MCP server's registration (SimulatorFeature), reading a pty's foreground processes (TerminalFeature)
+- `ClaudeCommand.make(prompt:)`: `claude`, or `claude '<prompt>'` single-quoted for the shell it is typed into. The text reaches the shell as key presses, which quotes do not hold back, so each run of control characters becomes a space: a line break would submit the line early, a tab complete, and a Ctrl-C in a ticket's or PR's title drop the line and run what follows it
+- `ClaudeCommand.resume(sessionId:)`: `claude --resume <id>`, for a UUID only
+- `ClaudeConfig`: the sessions directory and `.claude.json`, both moved by `CLAUDE_CONFIG_DIR`. A `~` in it is not expanded, because Claude Code does not expand it: it makes a folder called `~` in its working directory (checked on Claude Code 2.1.358, 2026-12-31). `URL(fileURLWithPath:)` does expand a leading one (macOS 27.3.1, 2026-12-31), so a path that is not absolute is first put after the current directory
+- `ClaudeSessionRecord` reads `sessions/<pid>.json`, which is undocumented: any surprise in it reads as "no session"
+- `ClaudeProcess.isClaude(arguments:)` goes by the argument vector, since the native install's executable is named after its version
+- `ClaudeQuoteGutter` strips the bar Claude draws beside a blockquote from copied text (TerminalFeature README)

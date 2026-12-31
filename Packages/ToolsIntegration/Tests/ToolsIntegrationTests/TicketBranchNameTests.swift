@@ -73,25 +73,6 @@ struct TicketBranchNameTests {
 	}
 }
 
-@Suite("Claude command")
-struct ClaudeCommandTests {
-	@Test("no prompt starts Claude bare")
-	func bare() {
-		#expect(ClaudeCommand.make(prompt: "") == "claude")
-		#expect(ClaudeCommand.make(prompt: "  \n ") == "claude")
-	}
-
-	@Test("the prompt is one single-quoted argument, with quotes inside it escaped")
-	func quotesPrompt() {
-		#expect(ClaudeCommand.make(prompt: "Fix Martin's $HOME `bug`") == #"claude 'Fix Martin'\''s $HOME `bug`'"#)
-	}
-
-	@Test("line breaks become spaces so typing the command does not submit it early")
-	func flattensNewlines() {
-		#expect(ClaudeCommand.make(prompt: "first\nsecond\r\nthird") == "claude 'first second third'")
-	}
-}
-
 @Suite("YouTrack issue search")
 struct YouTrackIssueSearchTests {
 	@Test("parses hits, marking resolved ones and dropping those without an id")

@@ -1,4 +1,5 @@
 import AppKit
+import ClaudeCode
 import Foundation
 import SwiftTerm
 import Synchronization

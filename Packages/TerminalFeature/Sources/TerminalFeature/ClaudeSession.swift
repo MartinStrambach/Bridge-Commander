@@ -1,14 +1,9 @@
+import ClaudeCode
 import Darwin
 import Foundation
 
-/// Finds the Claude Code conversation running in a pane, and builds the command that resumes it.
-///
-/// Claude Code keeps a record of every running interactive process at
-/// `<config dir>/sessions/<pid>.json`, holding the `sessionId` of the conversation it is in (the
-/// name of its transcript under `projects/`, and what `claude --resume` takes), and removes it
-/// when the process exits. The file is Claude Code's own, not a documented interface, so anything
-/// unexpected in it reads as "no session" rather than failing.
-public enum ClaudeSession {
+/// Finds the Claude Code running in a pane, and the conversation it is in.
+enum ClaudeSession {
 	/// The conversation Claude Code is in, if it holds the foreground of the terminal behind
 	/// `ptyDescriptor`.
 	///
@@ -18,22 +13,13 @@ public enum ClaudeSession {
 	/// whatever later reused its pid.
 	static func id(
 		inForegroundOf ptyDescriptor: Int32,
-		sessionsDirectory: URL = defaultSessionsDirectory
+		sessionsDirectory: URL = ClaudeConfig.sessionsDirectory()
 	) -> String? {
-		guard ptyDescriptor >= 0 else {
-			return nil
-		}
-
-		for pid in PtyForegroundProcess.processes(inGroup: tcgetpgrp(ptyDescriptor)) {
-			guard
-				let arguments = PtyForegroundProcess.arguments(ofProcess: pid),
-				PtyForegroundProcess.isClaude(arguments: arguments),
-				let data = try? Data(contentsOf: sessionsDirectory.appending(component: "\(pid).json"))
-			else {
-				continue
-			}
-
-			if let id = id(fromRecord: data, processId: pid) {
+		for pid in processes(inForegroundOf: ptyDescriptor) {
+			if
+				let data = try? Data(contentsOf: sessionsDirectory.appending(component: "\(pid).json")),
+				let id = ClaudeSessionRecord.sessionId(from: data, processId: pid)
+			{
 				return id
 			}
 		}
@@ -43,53 +29,14 @@ public enum ClaudeSession {
 	/// Whether Claude Code holds the foreground of the terminal behind `ptyDescriptor`, told by its
 	/// arguments alone: unlike `id(inForegroundOf:sessionsDirectory:)` this needs no record of it.
 	static func isRunning(inForegroundOf ptyDescriptor: Int32) -> Bool {
-		guard ptyDescriptor >= 0 else {
-			return false
-		}
-
-		return PtyForegroundProcess.processes(inGroup: tcgetpgrp(ptyDescriptor)).contains { pid in
-			PtyForegroundProcess.arguments(ofProcess: pid).map(PtyForegroundProcess.isClaude) ?? false
-		}
+		processes(inForegroundOf: ptyDescriptor).contains { _ in true }
 	}
 
-	/// The session id in a `sessions/<pid>.json` record, provided the record is the one for `pid`
-	/// and the id is one `resumeCommand` can safely type.
-	static func id(fromRecord data: Data, processId pid: pid_t) -> String? {
-		struct Record: Decodable {
-			let pid: Int32
-			let sessionId: String
+	/// The foreground processes that are Claude Code. Lazy, so a caller that needs one stops there.
+	private static func processes(inForegroundOf ptyDescriptor: Int32) -> some Sequence<pid_t> {
+		let group = ptyDescriptor >= 0 ? tcgetpgrp(ptyDescriptor) : -1
+		return PtyForegroundProcess.processes(inGroup: group).lazy.filter { pid in
+			PtyForegroundProcess.arguments(ofProcess: pid).map(ClaudeProcess.isClaude) ?? false
 		}
-
-		guard
-			let record = try? JSONDecoder().decode(Record.self, from: data),
-			record.pid == pid,
-			isWellFormed(record.sessionId)
-		else {
-			return nil
-		}
-
-		return record.sessionId
-	}
-
-	/// What a reopened tab types to pick the conversation back up.
-	public static func resumeCommand(sessionId: String) -> String? {
-		isWellFormed(sessionId) ? "claude --resume \(sessionId)" : nil
-	}
-
-	/// Session ids are UUIDs. Anything else is refused rather than quoted: the id is typed into a
-	/// shell, and it comes from a file this app does not own.
-	private static func isWellFormed(_ sessionId: String) -> Bool {
-		UUID(uuidString: sessionId) != nil
-	}
-
-	/// Claude Code's config directory: `CLAUDE_CONFIG_DIR` when set, otherwise `~/.claude`. Read
-	/// from this app's environment — a value exported only from the user's shell profile is not
-	/// seen here, and the default is assumed.
-	static var defaultSessionsDirectory: URL {
-		let configured = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"] ?? ""
-		let configDirectory = configured.isEmpty
-			? URL(fileURLWithPath: NSHomeDirectory()).appending(component: ".claude")
-			: URL(fileURLWithPath: (configured as NSString).expandingTildeInPath)
-		return configDirectory.appending(component: "sessions")
 	}
 }

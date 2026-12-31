@@ -1,4 +1,5 @@
 import AppUI
+import ClaudeCode
 import ComposableArchitecture
 import Foundation
 import Settings
@@ -56,7 +57,7 @@ public struct ClaudeCodeButtonReducer {
 							at: targetPath,
 							app: app,
 							behavior: behavior,
-							command: "claude"
+							command: ClaudeCommand.make()
 						)
 						await send(.didLaunchClaudeCode)
 					}

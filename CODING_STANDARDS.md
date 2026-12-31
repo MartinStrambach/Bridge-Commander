@@ -141,10 +141,11 @@ judgement those cannot make.
   backtick, quotes and `&`.
   [`Packages/GitCore/README.md`](Packages/GitCore/README.md),
   [`Packages/ToolsIntegration/README.md`](Packages/ToolsIntegration/README.md).
-- **Text typed into a shell is quoted for it**, line breaks flattened, and anything taken from
-  a file before being typed is validated to its expected shape (`ClaudeCommand.make(prompt:)`;
-  a restored Claude session id is accepted only as a UUID).
-  [`Packages/RepositoryFeature/README.md`](Packages/RepositoryFeature/README.md).
+- **Text typed into a shell is quoted for it**, control characters made spaces (typed,
+  each is a key press that quotes do not hold back), and anything taken from a file before
+  being typed is validated to its expected shape (`ClaudeCommand.make(prompt:)`; a restored
+  Claude session id is accepted only as a UUID).
+  [`Packages/ClaudeCode/README.md`](Packages/ClaudeCode/README.md).
 
 ## Terminals
 
