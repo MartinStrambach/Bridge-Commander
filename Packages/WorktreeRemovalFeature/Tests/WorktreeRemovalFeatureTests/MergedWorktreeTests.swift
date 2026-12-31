@@ -1,7 +1,6 @@
-import GitCore
 import GitHosting
 import Testing
-@testable import RepositoryFeature
+@testable import WorktreeRemovalFeature
 
 @Suite("Which merged worktrees are safe to remove")
 struct MergedWorktreeTests {
@@ -68,41 +67,5 @@ struct MergedWorktreeTests {
 			provider: .gitlab
 		)
 		#expect(mergeRequest.pullRequestLabel == "MR !7")
-	}
-
-	// MARK: - The header's count
-
-	private func row(_ state: PullRequestState?, merged: String? = "aaa", local: String? = "aaa") -> RepositoryRowReducer.State {
-		var row = RepositoryRowReducer.State(path: "/wt/a", name: "a", branchName: "a")
-		row.prState = state
-		row.prHeadCommit = merged
-		row.prBranch = "a"
-		row.headCommit = local
-		return row
-	}
-
-	@Test("only merged PRs count, and not a branch known to have moved on")
-	func countedRows() {
-		#expect(row(.merged).isMergedAndUnchanged)
-		#expect(row(.merged, local: nil).isMergedAndUnchanged)
-		#expect(row(.merged, merged: nil).isMergedAndUnchanged)
-		#expect(!row(.merged, local: "bbb").isMergedAndUnchanged)
-		#expect(!row(.closed).isMergedAndUnchanged)
-		#expect(!row(.ready).isMergedAndUnchanged)
-		#expect(!row(nil).isMergedAndUnchanged)
-	}
-
-	@Test("the merged PR of the branch the row was on before does not count")
-	func previousBranchPullRequest() {
-		var row = row(.merged, local: nil)
-		row.branchName = "b"
-		#expect(!row.isMergedAndUnchanged)
-	}
-
-	@Test("a row being deleted already is not counted")
-	func deletingRow() {
-		var row = row(.merged)
-		row.deleteWorktreeButton.isRemoving = true
-		#expect(!row.isMergedAndUnchanged)
 	}
 }

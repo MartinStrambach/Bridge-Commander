@@ -8,7 +8,7 @@ import ToolsIntegration
 /// PRs are looked up by branch name, so "merged" alone does not say the branch holds only merged
 /// commits: the name may have been used again, or a commit made after the merge. The branch goes
 /// with `git branch -D`, which asks nothing. Hence the comparison of the two commits.
-struct MergedWorktree: Equatable, Identifiable, Sendable {
+public struct MergedWorktree: Equatable, Identifiable, Sendable {
 	/// A reason not to remove the worktree without looking at it first.
 	enum Obstacle: Equatable, Sendable {
 		/// `git status` failed, or the branch could not be read.
@@ -45,7 +45,7 @@ struct MergedWorktree: Equatable, Identifiable, Sendable {
 		}
 	}
 
-	enum Outcome: Equatable, Sendable {
+	public enum Outcome: Equatable, Sendable {
 		/// Gone; `warnings` are the parts of the cleanup that failed.
 		case removed(warnings: [String])
 		/// Still there.
@@ -71,7 +71,7 @@ struct MergedWorktree: Equatable, Identifiable, Sendable {
 	var isSelected = false
 	var outcome: Outcome?
 
-	var id: String {
+	public var id: String {
 		path
 	}
 
@@ -116,33 +116,5 @@ struct MergedWorktree: Equatable, Identifiable, Sendable {
 	var pullRequestLabel: String {
 		let number = URL(string: pullRequestURL)?.lastPathComponent ?? ""
 		return provider == .gitlab ? "MR !\(number)" : "PR #\(number)"
-	}
-}
-
-extension RepositoryRowReducer.State {
-	/// Whether the row's PR/MR is merged, and is that of the branch the row is on now.
-	var isPullRequestMerged: Bool {
-		prState == .merged && prBranch != nil && prBranch == branchName
-	}
-
-	/// Whether the row counts toward its group's "merged" chip: its PR/MR is merged and nothing
-	/// known says the branch has moved on since. A row whose commit is not read yet counts; the
-	/// sheet reads it.
-	var isMergedAndUnchanged: Bool {
-		// In this order, so a row without a merged PR does not have the group's header observe its
-		// commit, which changes with every one the user makes.
-		guard isPullRequestMerged, !deleteWorktreeButton.holdsRowAfterRemoval else {
-			return false
-		}
-		guard let prHeadCommit, let headCommit else {
-			return true
-		}
-		return prHeadCommit == headCommit
-	}
-}
-
-extension RepoGroupReducer.State {
-	var mergedWorktreeCount: Int {
-		worktrees.count(where: \.isMergedAndUnchanged)
 	}
 }

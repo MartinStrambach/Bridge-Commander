@@ -4,17 +4,17 @@ import AppUI
 import Settings
 
 @Reducer
-struct DeleteWorktreeButtonReducer {
+public struct DeleteWorktreeButtonReducer {
 	@ObservableState
-	struct State: Equatable {
+	public struct State: Equatable {
 		let name: String
 		let path: String
 		let defaultBranch: String
 		/// The group's repository, where git runs once the worktree's own folder is gone.
-		var repositoryPath: String?
+		public var repositoryPath: String?
 		/// See `ScannedRepository.isFolderMissing`.
-		var isFolderMissing = false
-		var isRemoving: Bool = false
+		public var isFolderMissing = false
+		public internal(set) var isRemoving: Bool = false
 		@Shared(.deleteDerivedDataOnWorktreeDelete)
 		var deleteDerivedDataOnWorktreeDelete = true
 		@Presents
@@ -29,12 +29,26 @@ struct DeleteWorktreeButtonReducer {
 		/// and the watcher rescans within the second: a row taken then leaves the delete's result
 		/// with nowhere to go, and takes the warning alert, which hangs off the row, with it. Not
 		/// for an error: git refused, so the worktree is still there and still scanned.
-		var holdsRowAfterRemoval: Bool {
+		public var holdsRowAfterRemoval: Bool {
 			isRemoving || removalWarningAlert != nil
+		}
+
+		public init(
+			name: String,
+			path: String,
+			defaultBranch: String,
+			repositoryPath: String? = nil,
+			isFolderMissing: Bool = false
+		) {
+			self.name = name
+			self.path = path
+			self.defaultBranch = defaultBranch
+			self.repositoryPath = repositoryPath
+			self.isFolderMissing = isFolderMissing
 		}
 	}
 
-	enum Action {
+	public enum Action {
 		case showConfirmation
 		case derivedDataChecked(found: Bool)
 		case confirmationSheet(PresentationAction<DeleteWorktreeConfirmationReducer.Action>)
@@ -44,14 +58,16 @@ struct DeleteWorktreeButtonReducer {
 		case didRemoveSuccessfullyWithWarning(String)
 		case didFailWithError(String)
 
-		enum ErrorAlert: Equatable {}
-		enum RemovalWarningAlert: Equatable {}
+		public enum ErrorAlert: Equatable {}
+		public enum RemovalWarningAlert: Equatable {}
 	}
 
 	@Dependency(WorktreeRemovalClient.self)
 	private var worktreeRemovalClient
 
-	var body: some Reducer<State, Action> {
+	public init() {}
+
+	public var body: some Reducer<State, Action> {
 		Reduce { state, action in
 			switch action {
 			case .showConfirmation:

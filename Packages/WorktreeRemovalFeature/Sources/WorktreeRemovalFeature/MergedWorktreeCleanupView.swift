@@ -5,10 +5,14 @@ import Settings
 import SwiftUI
 import ToolsIntegration
 
-struct MergedWorktreeCleanupView: View {
+public struct MergedWorktreeCleanupView: View {
 	let store: StoreOf<MergedWorktreeCleanupReducer>
 
-	var body: some View {
+	public init(store: StoreOf<MergedWorktreeCleanupReducer>) {
+		self.store = store
+	}
+
+	public var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
 			header
 				.padding(20)
@@ -199,11 +203,10 @@ private struct MergedWorktreeRow: View {
 			.frame(maxWidth: .infinity, alignment: .leading)
 
 			if let ticketState = worktree.ticketState {
-				let section = TicketStateSection(ticketState: ticketState)
 				RowChip(
 					systemImage: "ticket.fill",
-					text: section.title,
-					color: section.color,
+					text: ticketState.title,
+					color: ticketState.color,
 					help: worktree.ticketId
 				)
 			}
@@ -294,13 +297,12 @@ private struct MergedWorktreeRow: View {
 		return worktree
 	}
 	var state = MergedWorktreeCleanupReducer.State(
-		group: RepoGroupReducer.State(
-			id: "/projects/app",
-			isCollapsed: false,
-			header: RepositoryRowReducer.State(path: "/projects/app", name: "app", branchName: "main", isWorktree: false),
-			worktrees: [],
-			settings: .init()
-		),
+		groupId: "/projects/app",
+		repositoryPath: "/projects/app",
+		repositoryName: "app",
+		defaultBranch: "main",
+		youtrackBaseURL: "",
+		targets: [],
 		workingPaths: []
 	)
 	state.phase = .choosing

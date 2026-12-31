@@ -10,6 +10,7 @@ import StagingFeature
 import SwiftUI
 import TerminalFeature
 import ToolsIntegration
+import WorktreeRemovalFeature
 import YouTrackMenu
 
 struct RepositoryRowView: View {

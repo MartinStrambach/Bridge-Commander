@@ -2,11 +2,8 @@ import ComposableArchitecture
 import Foundation
 import GitCore
 import GitHosting
-import Settings
-import TerminalFeature
 import Testing
-import ToolsIntegration
-@testable import RepositoryFeature
+@testable import WorktreeRemovalFeature
 
 @Suite("Cleaning up merged worktrees")
 @MainActor
@@ -40,17 +37,14 @@ struct MergedWorktreeCleanupTests {
 		#expect(store.state.worktrees[id: "/wt/d"]?.obstacles == [.uncommittedChanges(1)])
 	}
 
-	@Test("a merged PR the row knows is not asked for again, but its worktree is read afresh")
+	@Test("a PR already known as merged is not asked for again, but its worktree is read afresh")
 	func knownMergeIsNotFetched() async {
-		var known = Self.row("a")
-		known.prState = .merged
-		known.prUrl = "https://github.com/o/app/pull/1"
-		known.prProvider = .github
-		known.prHeadCommit = "a"
-		known.prBranch = "a"
-		known.headCommit = "a"
+		let known = Self.target(
+			"a",
+			knownMerge: .init(url: "https://github.com/o/app/pull/1", provider: .github, commit: "a")
+		)
 		// No `fetchDetails`: calling it fails the test.
-		let store = makeStore(rows: [known]) {
+		let store = makeStore(targets: [known]) {
 			$0[GitClient.self].getCurrentBranch = { _ in Self.status(branch: "a", commit: "newer") }
 		}
 
@@ -59,24 +53,6 @@ struct MergedWorktreeCleanupTests {
 
 		#expect(store.state.worktrees[id: "/wt/a"]?.obstacles == [.otherCommits])
 		#expect(store.state.selectedCount == 0)
-	}
-
-	@Test("a merged PR of the branch the row was on before is not taken for this one's")
-	func previousBranchMergeIsNotKnown() async {
-		var row = Self.row("a")
-		row.prState = .merged
-		row.prUrl = "https://github.com/o/app/pull/1"
-		row.prProvider = .github
-		row.prHeadCommit = "a"
-		row.prBranch = "previous"
-		let store = makeStore(rows: [row]) {
-			$0[PullRequestClient.self].fetchDetails = { _, _ in Self.pullRequest(.ready, head: "a") }
-		}
-
-		await store.send(.task)
-		await store.receive(\.checkFinished)
-
-		#expect(store.state.worktrees.isEmpty)
 	}
 
 	@Test("a worktree that has another branch checked out by now is left out")
@@ -94,9 +70,7 @@ struct MergedWorktreeCleanupTests {
 
 	@Test("a missing folder's branch is read from the repository")
 	func missingFolder() async {
-		var row = Self.row("a")
-		row.isFolderMissing = true
-		let store = makeStore(rows: [row]) {
+		let store = makeStore(targets: [Self.target("a", isFolderMissing: true)]) {
 			$0[PullRequestClient.self].fetchDetails = { _, _ in Self.pullRequest(.merged, head: "a") }
 			$0[GitClient.self].branchCommit = { path, branch in path == "/repo" ? branch : nil }
 		}
@@ -118,32 +92,6 @@ struct MergedWorktreeCleanupTests {
 
 		#expect(store.state.checkErrors.count == 1)
 		#expect(store.state.worktrees.isEmpty)
-	}
-
-	@Test("the default branch, a detached HEAD and a row being deleted are not checked")
-	func targets() {
-		var deleting = Self.row("deleting")
-		deleting.deleteWorktreeButton.isRemoving = true
-		let detached = RepositoryRowReducer.State(path: "/wt/detached", name: "detached", branchName: nil)
-		let state = MergedWorktreeCleanupReducer.State(
-			group: Self.group([Self.row("main"), detached, deleting, Self.row("a")]),
-			workingPaths: []
-		)
-		#expect(state.targets.map(\.branchName) == ["a"])
-	}
-
-	@Test("git runs in the main checkout, also when the group was added as one of its worktrees")
-	func mainCheckout() {
-		let group = RepoGroupReducer.State(
-			id: "/wt/a",
-			isCollapsed: false,
-			header: RepositoryRowReducer.State(path: "/repo", name: "repo", branchName: "main", isWorktree: false),
-			worktrees: [Self.row("a")],
-			settings: RepoGroupSettings()
-		)
-		let state = MergedWorktreeCleanupReducer.State(group: group, workingPaths: [])
-		#expect(state.repositoryPath == "/repo")
-		#expect(state.groupId == "/wt/a")
 	}
 
 	// MARK: - Selecting
@@ -258,52 +206,6 @@ struct MergedWorktreeCleanupTests {
 		#expect(interrupted.state.worktrees[id: "/wt/b"]?.outcome == nil)
 	}
 
-	// MARK: - In the list
-
-	@Test("the chip opens the sheet; a removed worktree's tabs close, a kept one's stay")
-	func terminalsFollowTheRemoval() async throws {
-		let removedTab = TerminalSession(repositoryPath: "/wt/a")
-		let keptTab = TerminalSession(repositoryPath: "/wt/b")
-		var initialState = RepositoryListReducer.State()
-		initialState.repositoryGroups = [Self.group([Self.row("a"), Self.row("b")])]
-		initialState.terminalSessions = [removedTab, keptTab]
-		initialState.terminalSessions[id: keptTab.id]?.status = .working
-		let store = TestStore(initialState: initialState) {
-			RepositoryListReducer()
-		} withDependencies: {
-			$0.dismiss = DismissEffect {}
-			$0[WorktreeRemovalClient.self].remove = { removal in
-				guard removal.path == "/wt/a" else {
-					throw GitError.worktreeRemovalFailed("refused")
-				}
-
-				return []
-			}
-			$0[TerminalNotificationClient.self].remove = { _ in }
-		}
-		store.exhaustivity = .off
-
-		await store.send(.repositoryGroups(.element(id: "/repo", action: .cleanUpMergedTapped)))
-		#expect(store.state.mergedCleanup?.workingPaths == ["/wt/b"])
-		await store.send(.mergedCleanup(.presented(.checked(.merged(Self.merged("a"))))))
-		await store.send(.mergedCleanup(.presented(.checked(.merged(Self.merged("b"))))))
-		await store.send(.mergedCleanup(.presented(.checkFinished)))
-		#expect(store.state.mergedCleanup?.worktrees.map(\.isSelected) == [true, false])
-
-		// Its turn over, Claude no longer stands in the way.
-		await store.send(.view(.terminalSessionStatusChanged(sessionId: keptTab.id, status: .active)))
-		await store.send(.mergedCleanup(.presented(.selectionChanged(id: "/wt/b", isSelected: true))))
-		let scansBefore = store.state.latestScanRequests["/repo"] ?? 0
-		await store.send(.mergedCleanup(.presented(.removeTapped)))
-		await store.receive(\.mergedCleanup.presented.removalEnded)
-		await store.receive(\.mergedCleanup.presented.removalEnded)
-
-		#expect(store.state.terminalSessions.map(\.id) == [keptTab.id])
-		#expect(store.state.latestScanRequests["/repo"] == scansBefore + 1)
-		#expect(store.state.mergedCleanup?.phase == .finished)
-		await store.skipInFlightEffects()
-	}
-
 	// MARK: - Helpers
 
 	private nonisolated static func branch(at path: String) -> String {
@@ -322,17 +224,29 @@ struct MergedWorktreeCleanupTests {
 		PullRequestDetails(url: "https://github.com/o/app/pull/1", state: state, provider: .github, headCommit: head)
 	}
 
-	private static func row(_ branch: String) -> RepositoryRowReducer.State {
-		RepositoryRowReducer.State(path: "/wt/\(branch)", name: branch, branchName: branch)
+	private static func target(
+		_ branch: String,
+		isFolderMissing: Bool = false,
+		knownMerge: MergedWorktreeCleanupReducer.Target.Merge? = nil
+	) -> MergedWorktreeCleanupReducer.Target {
+		MergedWorktreeCleanupReducer.Target(
+			path: "/wt/\(branch)",
+			title: branch,
+			branchName: branch,
+			isFolderMissing: isFolderMissing,
+			knownMerge: knownMerge
+		)
 	}
 
-	private static func group(_ rows: [RepositoryRowReducer.State]) -> RepoGroupReducer.State {
-		RepoGroupReducer.State(
-			id: "/repo",
-			isCollapsed: false,
-			header: RepositoryRowReducer.State(path: "/repo", name: "repo", branchName: "main", isWorktree: false),
-			worktrees: IdentifiedArray(uniqueElements: rows),
-			settings: RepoGroupSettings()
+	private static func state(targets: [MergedWorktreeCleanupReducer.Target]) -> MergedWorktreeCleanupReducer.State {
+		MergedWorktreeCleanupReducer.State(
+			groupId: "/repo",
+			repositoryPath: "/repo",
+			repositoryName: "repo",
+			defaultBranch: "",
+			youtrackBaseURL: "",
+			targets: targets,
+			workingPaths: []
 		)
 	}
 
@@ -355,7 +269,7 @@ struct MergedWorktreeCleanupTests {
 		choosing worktrees: [MergedWorktree],
 		phase: MergedWorktreeCleanupReducer.State.Phase = .choosing
 	) -> MergedWorktreeCleanupReducer.State {
-		var state = MergedWorktreeCleanupReducer.State(group: group([]), workingPaths: [])
+		var state = state(targets: [])
 		state.phase = phase
 		state.worktrees = IdentifiedArray(uniqueElements: worktrees)
 		if phase != .choosing {
@@ -382,16 +296,14 @@ struct MergedWorktreeCleanupTests {
 		worktrees: [String],
 		dependencies: (inout DependencyValues) -> Void
 	) -> TestStoreOf<MergedWorktreeCleanupReducer> {
-		makeStore(rows: worktrees.map(Self.row), dependencies: dependencies)
+		makeStore(targets: worktrees.map { Self.target($0) }, dependencies: dependencies)
 	}
 
 	private func makeStore(
-		rows: [RepositoryRowReducer.State],
+		targets: [MergedWorktreeCleanupReducer.Target],
 		dependencies: (inout DependencyValues) -> Void
 	) -> TestStoreOf<MergedWorktreeCleanupReducer> {
-		let store = TestStore(
-			initialState: MergedWorktreeCleanupReducer.State(group: Self.group(rows), workingPaths: [])
-		) {
+		let store = TestStore(initialState: Self.state(targets: targets)) {
 			MergedWorktreeCleanupReducer()
 		} withDependencies: {
 			$0[GitClient.self].getOriginRemote = { _ in Self.remote }

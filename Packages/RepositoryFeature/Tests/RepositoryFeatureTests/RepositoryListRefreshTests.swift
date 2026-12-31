@@ -6,6 +6,7 @@ import GitHosting
 import Testing
 import ToolsIntegration
 @testable import RepositoryFeature
+@testable import WorktreeRemovalFeature
 
 // Covers the effects in RepositoryListReducer that route refreshes to child rows:
 // the staggered full-refresh sequence, the debounced re-sort after a YouTrack burst,

@@ -13,6 +13,7 @@ import SimulatorFeature
 import SwiftUI
 import TerminalFeature
 import ToolsIntegration
+import WorktreeRemovalFeature
 
 enum SortMode: String, Equatable {
 	case state = "State"
@@ -88,7 +89,9 @@ struct RepositoryListReducer {
 		@Presents
 		var alert: AlertState<Action.Alert>?
 
-		/// The cleanup sheet of one group. Not the group's own state: see `MergedWorktreeCleanupReducer`.
+		/// The cleanup sheet of one group. Not the group's own state: a group's header can leave the
+		/// screen while worktrees are removed (the Active terminals filter, once their tabs close),
+		/// which would take the summary with it.
 		@Presents
 		var mergedCleanup: MergedWorktreeCleanupReducer.State?
 

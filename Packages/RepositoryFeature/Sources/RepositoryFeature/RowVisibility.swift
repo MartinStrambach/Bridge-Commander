@@ -1,5 +1,6 @@
 import ComposableArchitecture
 import Foundation
+import WorktreeRemovalFeature
 
 /// What the list's filters reveal inside one repo group.
 ///

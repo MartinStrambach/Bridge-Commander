@@ -9,6 +9,7 @@ import StagingFeature
 import Testing
 import ToolsIntegration
 @testable import RepositoryFeature
+@testable import WorktreeRemovalFeature
 
 // What sends a row back to git: first appearance (once), a refresh (every time), each finished
 // git-menu operation, closing the staging sheet. And what a row reports up to its group —

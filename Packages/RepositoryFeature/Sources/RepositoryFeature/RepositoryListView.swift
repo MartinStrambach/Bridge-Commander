@@ -7,6 +7,7 @@ import HomerUI
 import Settings
 import SimulatorFeature
 import TerminalFeature
+import WorktreeRemovalFeature
 
 // MARK: - Public entry point
 

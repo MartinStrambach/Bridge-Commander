@@ -18,3 +18,26 @@ public nonisolated enum GitHostingError: Error {
 	/// misspelled or is not the first part of the repository's address.
 	case ownerNotFound(owner: String)
 }
+
+public nonisolated extension GitHostingError {
+	/// Why a PR/MR fetch from `host` failed, short enough for a tooltip.
+	static func fetchFailureMessage(for error: Error, host: String) -> String {
+		let subject = host.lowercased() == "gitlab.com" ? "GitLab MR" : "GitHub PR"
+		switch error {
+		case Self.httpFailure(statusCode: 401):
+			return "\(subject) fetch failed: HTTP 401 — check your token in Settings"
+
+		case let Self.httpFailure(statusCode):
+			return "\(subject) fetch failed: HTTP \(statusCode)"
+
+		case let Self.unauthenticated(reason?):
+			return "\(subject) fetch failed: the token can't access this project — \(reason)"
+
+		case Self.unauthenticated:
+			return "\(subject) fetch failed: the token can't access this project — check its type and scope in Settings"
+
+		default:
+			return "\(subject) fetch failed: \(error.localizedDescription)"
+		}
+	}
+}

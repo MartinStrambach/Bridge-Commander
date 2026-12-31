@@ -6,6 +6,7 @@ import TerminalFeature
 import Testing
 import ToolsIntegration
 @testable import RepositoryFeature
+@testable import WorktreeRemovalFeature
 
 // The header toggle passes `livePaths` into `rowVisibility(query:livePaths:)`: `nil` when the filter
 // is off, otherwise the set of repository paths that have a live terminal session. A row shows only

@@ -8,14 +8,13 @@ import ToolsIntegration
 /// The "Clean Up Merged Worktrees" sheet: checks every worktree of a group, lists those whose PR/MR
 /// is merged, and removes the ticked ones one after another.
 ///
-/// `RepositoryListReducer` presents it and acts on `removalEnded` (terminals, rescan). Presented by
-/// the list, not by the group: a group's header can leave the screen while worktrees are removed (the
-/// Active terminals filter, once their tabs close), which would take the summary with it.
+/// Whoever presents it acts on `removalEnded` (terminals, rescan), and has to stay on screen while
+/// worktrees are removed, or the summary goes with it.
 @Reducer
-struct MergedWorktreeCleanupReducer {
+public struct MergedWorktreeCleanupReducer: Sendable {
 	@ObservableState
-	struct State: Equatable {
-		enum Phase: Equatable {
+	public struct State: Equatable {
+		public enum Phase: Equatable {
 			case checking
 			case choosing
 			/// Carries the worktree being removed.
@@ -24,16 +23,17 @@ struct MergedWorktreeCleanupReducer {
 			case finished
 		}
 
-		let groupId: RepoGroupReducer.State.ID
-		/// The main checkout. Not the folder the group was added as, which can be one of the worktrees
-		/// and gone after the first removal.
-		let repositoryPath: String
+		/// The repository as the presenter knows it; not used here.
+		public let groupId: String
+		/// The main checkout. Not the folder the repository was added as, which can be one of the
+		/// worktrees and gone after the first removal.
+		public let repositoryPath: String
 		let repositoryName: String
 		let defaultBranch: String
 		let youtrackBaseURL: String
-		let targets: [Target]
+		public let targets: [Target]
 
-		var phase = Phase.checking
+		public internal(set) var phase = Phase.checking
 		var checkedCount = 0
 		/// Why some worktrees could not be checked, each reason once.
 		var checkErrors: [String] = []
@@ -43,18 +43,26 @@ struct MergedWorktreeCleanupReducer {
 		/// The worktree under way is finished, the rest are left.
 		var isStopping = false
 		/// Worktrees with a Claude in the middle of a turn, by path.
-		private(set) var workingPaths: Set<String>
+		public private(set) var workingPaths: Set<String>
 
 		@Shared(.deleteDerivedDataOnWorktreeDelete)
 		var deleteDerivedDataOnWorktreeDelete = true
 
-		init(group: RepoGroupReducer.State, workingPaths: Set<String>) {
-			self.groupId = group.id
-			self.repositoryPath = group.header.path
-			self.repositoryName = group.header.name
-			self.defaultBranch = group.header.defaultBranch
-			self.youtrackBaseURL = group.header.youtrackBaseURL
-			self.targets = group.worktrees.compactMap(Target.init(row:))
+		public init(
+			groupId: String,
+			repositoryPath: String,
+			repositoryName: String,
+			defaultBranch: String,
+			youtrackBaseURL: String,
+			targets: [Target],
+			workingPaths: Set<String>
+		) {
+			self.groupId = groupId
+			self.repositoryPath = repositoryPath
+			self.repositoryName = repositoryName
+			self.defaultBranch = defaultBranch
+			self.youtrackBaseURL = youtrackBaseURL
+			self.targets = targets
 			self.workingPaths = workingPaths
 		}
 
@@ -74,7 +82,7 @@ struct MergedWorktreeCleanupReducer {
 			worktrees.count { $0.outcome != nil }
 		}
 
-		var removedCount: Int {
+		public var removedCount: Int {
 			worktrees.count {
 				if case .removed = $0.outcome {
 					return true
@@ -85,7 +93,7 @@ struct MergedWorktreeCleanupReducer {
 
 		/// A Claude that starts working while the sheet is up unticks its worktree, one waiting its
 		/// turn included. The user can tick it again.
-		mutating func setWorkingPaths(_ paths: Set<String>) {
+		public mutating func setWorkingPaths(_ paths: Set<String>) {
 			guard paths != workingPaths else {
 				return
 			}
@@ -103,11 +111,17 @@ struct MergedWorktreeCleanupReducer {
 	}
 
 	/// A worktree to check, with what its row already knows.
-	struct Target: Equatable, Sendable {
-		struct Merge: Equatable, Sendable {
+	public struct Target: Equatable, Sendable {
+		public struct Merge: Equatable, Sendable {
 			let url: String
 			let provider: PullRequestProvider
 			let commit: String
+
+			public init(url: String, provider: PullRequestProvider, commit: String) {
+				self.url = url
+				self.provider = provider
+				self.commit = commit
+			}
 		}
 
 		let path: String
@@ -121,40 +135,32 @@ struct MergedWorktreeCleanupReducer {
 		/// PR/MR may have been merged since.
 		let knownMerge: Merge?
 
-		/// Nil for a row that cannot have a PR/MR of its own (detached HEAD, the default branch) and
-		/// for one already being removed.
-		init?(row: RepositoryRowReducer.State) {
-			guard
-				let branchName = row.branchName,
-				!DefaultBranchResolver.isDefaultBranch(branchName, configured: row.defaultBranch),
-				!row.deleteWorktreeButton.holdsRowAfterRemoval
-			else {
-				return nil
-			}
-
-			path = row.path
-			title = row.formattedBranchName
+		public init(
+			path: String,
+			title: String,
+			branchName: String,
+			isFolderMissing: Bool = false,
+			ticketId: String? = nil,
+			ticketState: TicketState? = nil,
+			knownMerge: Merge? = nil
+		) {
+			self.path = path
+			self.title = title
 			self.branchName = branchName
-			isFolderMissing = row.isFolderMissing
-			ticketId = row.ticketId
-			ticketState = row.ticketState
-			if row.isPullRequestMerged, let url = row.prUrl, let provider = row.prProvider,
-			   let commit = row.prHeadCommit {
-				knownMerge = Merge(url: url, provider: provider, commit: commit)
-			}
-			else {
-				knownMerge = nil
-			}
+			self.isFolderMissing = isFolderMissing
+			self.ticketId = ticketId
+			self.ticketState = ticketState
+			self.knownMerge = knownMerge
 		}
 	}
 
-	enum CheckResult: Equatable, Sendable {
+	public enum CheckResult: Equatable, Sendable {
 		case notMerged
 		case merged(MergedWorktree)
 		case failed(String)
 	}
 
-	enum Action {
+	public enum Action {
 		case task
 		case checked(CheckResult)
 		case checkFinished
@@ -183,7 +189,9 @@ struct MergedWorktreeCleanupReducer {
 	@Dependency(\.dismiss)
 	private var dismiss
 
-	var body: some Reducer<State, Action> {
+	public init() {}
+
+	public var body: some Reducer<State, Action> {
 		Reduce { state, action in
 			switch action {
 			case .task:
@@ -199,7 +207,7 @@ struct MergedWorktreeCleanupReducer {
 					worktree.isClaudeWorking = state.workingPaths.contains(worktree.path)
 					worktree.isSelected = worktree.isSafeToRemove
 					state.worktrees.append(worktree)
-					// Checks finish in any order; the list keeps the group's.
+					// Checks finish in any order; the list keeps the targets'.
 					let order = Dictionary(
 						state.targets.enumerated().map { ($0.element.path, $0.offset) },
 						uniquingKeysWith: { first, _ in first }
@@ -324,7 +332,7 @@ struct MergedWorktreeCleanupReducer {
 				(url, provider, mergedCommit) = (details.url, details.provider, details.headCommit)
 			}
 			catch {
-				return .failed(RepositoryRowReducer.fetchErrorMessage(for: error, host: remote.host))
+				return .failed(GitHostingError.fetchFailureMessage(for: error, host: remote.host))
 			}
 		}
 

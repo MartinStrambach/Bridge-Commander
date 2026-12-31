@@ -6,6 +6,7 @@ import TerminalFeature
 import Testing
 import ToolsIntegration
 @testable import RepositoryFeature
+@testable import WorktreeRemovalFeature
 
 // A worktree's terminals go with its row, whichever way the row went: the row's own
 // `worktreeDeleted` is not the only way out. A worktree removed in a terminal never sends it, and

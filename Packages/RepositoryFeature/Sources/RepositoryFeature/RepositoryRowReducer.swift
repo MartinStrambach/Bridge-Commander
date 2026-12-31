@@ -9,6 +9,7 @@ import GitHosting
 import Settings
 import StagingFeature
 import ToolsIntegration
+import WorktreeRemovalFeature
 import YouTrackMenu
 
 // MARK: - Repository Row Reducer
@@ -850,33 +851,11 @@ struct RepositoryRowReducer {
 				// and surface the reason on the row.
 				print("Failed to fetch PR details for \(branchName): \(error)")
 				await send(.didFetchPullRequestFailed(
-					Self.fetchErrorMessage(for: error, host: remote.host),
+					GitHostingError.fetchFailureMessage(for: error, host: remote.host),
 					branch: branchName
 				))
 			}
 		}
 		.cancellable(id: CancelID.pullRequestFetch(state.path), cancelInFlight: true)
-	}
-
-	/// Condenses a provider fetch error into row-tooltip text; the raw error still
-	/// goes to the console above.
-	static func fetchErrorMessage(for error: Error, host: String) -> String {
-		let subject = host.lowercased() == "gitlab.com" ? "GitLab MR" : "GitHub PR"
-		switch error {
-		case GitHostingError.httpFailure(statusCode: 401):
-			return "\(subject) fetch failed: HTTP 401 — check your token in Settings"
-
-		case let GitHostingError.httpFailure(statusCode):
-			return "\(subject) fetch failed: HTTP \(statusCode)"
-
-		case let GitHostingError.unauthenticated(reason?):
-			return "\(subject) fetch failed: the token can't access this project — \(reason)"
-
-		case GitHostingError.unauthenticated:
-			return "\(subject) fetch failed: the token can't access this project — check its type and scope in Settings"
-
-		default:
-			return "\(subject) fetch failed: \(error.localizedDescription)"
-		}
 	}
 }

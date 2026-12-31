@@ -43,43 +43,6 @@ struct RowCardBackground: View {
 	}
 }
 
-/// A small tinted capsule — an SF Symbol and a short text — for the counts and flags on a row
-/// (changes, worktrees, merge, no remote).
-struct RowChip: View {
-	let systemImage: String
-	let text: String
-	let color: Color
-	var help: String?
-
-	var body: some View {
-		// No tooltip modifier at all without help text: most chips have none.
-		if let help {
-			chip.help(help)
-		}
-		else {
-			chip
-		}
-	}
-
-	private var chip: some View {
-		HStack(spacing: 3) {
-			Image(systemName: systemImage)
-				.scaledFont(.caption2)
-				.fontWeight(.semibold)
-			Text(text)
-				.scaledFont(.caption)
-				.fontWeight(.medium)
-				.monospacedDigit()
-				.lineLimit(1)
-		}
-		.foregroundStyle(color)
-		.padding(.horizontal, 6)
-		.padding(.vertical, 2)
-		.background(color.badgeFill, in: Capsule())
-		.fixedSize()
-	}
-}
-
 #Preview {
 	VStack(spacing: 6) {
 		HStack {
