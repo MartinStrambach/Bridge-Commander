@@ -1604,11 +1604,7 @@ public struct SettingsView<Updates: View>: View {
 				Text("Files to copy into new worktrees")
 					.scaledFont(.subheadline)
 					.fontWeight(.semibold)
-				Text(
-					"Gitignored files copied from this repository into each new worktree. They add to those the repository's .worktreeinclude selects, and use the same .gitignore syntax. Start one with ! to leave out files this list selects; it does not affect .worktreeinclude. A folder taken whole stays whole: to leave a file out of config/, write config/* and then !config/file."
-				)
-					.scaledFont(.caption)
-					.foregroundColor(.secondary)
+				WorktreeCopyPatternsHelp()
 
 				ForEach(Array(settings.worktreeCopyPaths.enumerated()), id: \.offset) { index, path in
 					HStack {
@@ -1649,6 +1645,47 @@ public struct SettingsView<Updates: View>: View {
 				.padding(.top, 2)
 			}
 		}
+	}
+}
+
+/// How the patterns under "Files to copy into new worktrees" work, by example.
+struct WorktreeCopyPatternsHelp: View {
+	private static let examples: [LocalizedStringKey] = [
+		"`.env` – in any folder, except ignored ones such as `node_modules/`",
+		"`/.env` – only in the repository's root folder",
+		"`config/local/` – the whole folder",
+		"`vendor/**/config.json` – at any depth inside `vendor/`",
+		"`.env*`, then `!.env.test` – all of them but `.env.test`",
+		"`config/*`, then `!config/secret` – all but that file; after `config/` the `!` would do nothing",
+	]
+
+	private static let precedence: [LocalizedStringKey] = [
+		"In this list, the last pattern that matches a file wins, so put `!` patterns after the ones they narrow.",
+		"A file is copied if this list or the repository's `.worktreeinclude` selects it. A `!` here does not stop `.worktreeinclude` from copying a file, nor the other way round.",
+	]
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 6) {
+			Text("Gitignored files copied from this repository into each new worktree, one `.gitignore` pattern per line:")
+			bullets(Self.examples)
+			Text("Which pattern wins:")
+			bullets(Self.precedence)
+		}
+		.scaledFont(.caption)
+		.foregroundStyle(.secondary)
+		.fixedSize(horizontal: false, vertical: true)
+	}
+
+	private func bullets(_ lines: [LocalizedStringKey]) -> some View {
+		VStack(alignment: .leading, spacing: 2) {
+			ForEach(lines.indices, id: \.self) { index in
+				HStack(alignment: .firstTextBaseline, spacing: 4) {
+					Text(verbatim: "•")
+					Text(lines[index])
+				}
+			}
+		}
+		.padding(.leading, 6)
 	}
 }
 
