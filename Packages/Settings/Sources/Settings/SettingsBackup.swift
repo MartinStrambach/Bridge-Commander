@@ -64,6 +64,7 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 	public var terminalApp: String?
 	public var terminalOpeningBehavior: String?
 	public var claudeCodeOpeningBehavior: String?
+	public var switchesToOpenBrowserTab: Bool?
 	/// `FileOpenApplications.bundleIdentifiers`: file type to application bundle identifier.
 	public var fileOpenApplications: [String: String]?
 
@@ -130,6 +131,7 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 		terminalApp = state.terminalApp.rawValue
 		terminalOpeningBehavior = state.terminalOpeningBehavior.rawValue
 		claudeCodeOpeningBehavior = state.claudeCodeOpeningBehavior.rawValue
+		switchesToOpenBrowserTab = state.switchesToOpenBrowserTab
 		fileOpenApplications = state.fileOpenApplications.bundleIdentifiers
 
 		tuistRunMode = state.tuistRunMode.rawValue
@@ -216,6 +218,7 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 		set(\.$terminalApp, terminalApp.flatMap(TerminalApp.init(rawValue:)), in: &state)
 		set(\.$terminalOpeningBehavior, terminalOpeningBehavior.flatMap(TerminalOpeningBehavior.init(rawValue:)), in: &state)
 		set(\.$claudeCodeOpeningBehavior, claudeCodeOpeningBehavior.flatMap(TerminalOpeningBehavior.init(rawValue:)), in: &state)
+		set(\.$switchesToOpenBrowserTab, switchesToOpenBrowserTab, in: &state)
 		set(\.$fileOpenApplications, fileOpenApplications.map(FileOpenApplications.init(bundleIdentifiers:)), in: &state)
 
 		set(\.$tuistRunMode, tuistRunMode.flatMap(GeneratorRunMode.init(rawValue:)), in: &state)

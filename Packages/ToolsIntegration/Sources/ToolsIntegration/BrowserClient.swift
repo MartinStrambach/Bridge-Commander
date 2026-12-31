@@ -3,6 +3,7 @@ import Dependencies
 import DependenciesMacros
 import Foundation
 import ProcessExecution
+import Sharing
 
 /// Opens web pages in the default browser.
 @DependencyClient
@@ -10,14 +11,18 @@ public struct BrowserClient: Sendable {
 	/// Switches to the tab that already shows `url`, or opens a new one when there is none.
 	///
 	/// Finding the tab works only in browsers `ScriptableBrowser` knows and needs the user's
-	/// Automation permission for that browser. Whatever goes wrong, the page is opened.
+	/// Automation permission for that browser. Whatever goes wrong, or with the setting
+	/// (`switchesToOpenBrowserTab`) off, the page is opened.
 	public var open: @Sendable (_ url: URL) async -> Void
 }
 
 extension BrowserClient: DependencyKey {
 	public static let liveValue = BrowserClient(
 		open: { url in
-			if await switchToOpenTab(showing: url) {
+			@Shared(.switchesToOpenBrowserTab)
+			var switchesToOpenTab = true
+
+			if switchesToOpenTab, await switchToOpenTab(showing: url) {
 				return
 			}
 
