@@ -495,13 +495,13 @@ public struct CreateWorktreeButtonReducer {
 
 				state.showCreateDialog = false
 				state.isCreating = true
-				let copyPaths = state.groupSettings[state.repositoryPath]?.worktreeCopyPaths ?? []
+				let copyPatterns = state.groupSettings[state.repositoryPath]?.worktreeCopyPaths ?? []
 				let launch = Self.launch(for: state.followUp, claudePrompt: state.claudePrompt)
 				return .run { [
 					request,
 					path = state.repositoryPath,
 					worktreeBasePath = state.worktreeBasePath,
-					copyPaths,
+					copyPatterns,
 					launch
 				] send in
 					do {
@@ -509,7 +509,7 @@ public struct CreateWorktreeButtonReducer {
 							request,
 							repositoryPath: path,
 							worktreeBasePath: worktreeBasePath,
-							copyPaths: copyPaths
+							copyPatterns: copyPatterns
 						)
 						await send(.didCreateSuccessfully(
 							copyResult: copyResult,
@@ -527,15 +527,15 @@ public struct CreateWorktreeButtonReducer {
 				resetDialog(&state)
 				var lines = warnings
 				if let result = copyResult, result.hasWarnings {
-					if !result.missing.isEmpty {
+					if !result.unmatched.isEmpty {
 						if !lines.isEmpty { lines.append("") }
-						lines.append("Missing in source repository:")
-						lines.append(contentsOf: result.missing.map { "  • \($0)" })
+						lines.append("No gitignored files match:")
+						lines.append(contentsOf: result.unmatched.map { "  • \($0)" })
 					}
 					if !result.failed.isEmpty {
 						if !lines.isEmpty { lines.append("") }
 						lines.append("Failed to copy:")
-						lines.append(contentsOf: result.failed.map { "  • \($0.path) — \($0.reason)" })
+						lines.append(contentsOf: result.failureLines.map { "  \($0)" })
 					}
 				}
 				if !lines.isEmpty {
@@ -777,7 +777,7 @@ public struct CreateWorktreeButtonReducer {
 		_ request: CreationRequest,
 		repositoryPath path: String,
 		worktreeBasePath: String,
-		copyPaths: [String]
+		copyPatterns: [String]
 	) async throws -> (URL, WorktreeFileCopier.Result?) {
 		let worktreeURL = if let fork = request.fork {
 			try await GitWorktreeCreator.createWorktree(
@@ -797,9 +797,9 @@ public struct CreateWorktreeButtonReducer {
 				worktreeBasePath: worktreeBasePath
 			)
 		}
-		let copyResult: WorktreeFileCopier.Result? = copyPaths.isEmpty
+		let copyResult: WorktreeFileCopier.Result? = copyPatterns.isEmpty
 			? nil
-			: WorktreeFileCopier.copy(paths: copyPaths, from: URL(fileURLWithPath: path), to: worktreeURL)
+			: await WorktreeFileCopier.copy(patterns: copyPatterns, from: URL(fileURLWithPath: path), to: worktreeURL)
 		return (worktreeURL, copyResult)
 	}
 
@@ -830,7 +830,7 @@ public struct CreateWorktreeButtonReducer {
 			claudePrompt = state.claudePrompt.trimmingCharacters(in: .whitespacesAndNewlines),
 			path = state.repositoryPath,
 			worktreeBasePath = state.worktreeBasePath,
-			copyPaths = state.groupSettings[state.repositoryPath]?.worktreeCopyPaths ?? [],
+			copyPatterns = state.groupSettings[state.repositoryPath]?.worktreeCopyPaths ?? [],
 			youTrackClient
 		] send in
 			let ticket: YouTrackIssueSummary
@@ -865,7 +865,7 @@ public struct CreateWorktreeButtonReducer {
 					request,
 					repositoryPath: path,
 					worktreeBasePath: worktreeBasePath,
-					copyPaths: copyPaths
+					copyPatterns: copyPatterns
 				)
 			}
 			catch {

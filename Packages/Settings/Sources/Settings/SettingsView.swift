@@ -1604,13 +1604,15 @@ public struct SettingsView<Updates: View>: View {
 				Text("Files to copy into new worktrees")
 					.scaledFont(.subheadline)
 					.fontWeight(.semibold)
-				Text("Relative paths to files or directories copied from this repository into each new worktree.")
+				Text(
+					"Gitignored files copied from this repository into each new worktree. Patterns use .gitignore syntax, as in .worktreeinclude; start one with ! to leave files out. A folder taken whole stays whole: to leave a file out of config/, write config/* and then !config/file."
+				)
 					.scaledFont(.caption)
 					.foregroundColor(.secondary)
 
 				ForEach(Array(settings.worktreeCopyPaths.enumerated()), id: \.offset) { index, path in
 					HStack {
-						TextField("e.g. .env or config/local/", text: Binding(
+						TextField("e.g. .env* or config/local/", text: Binding(
 							get: { path },
 							set: { newValue in
 								var updated = settings.worktreeCopyPaths
@@ -1631,7 +1633,7 @@ public struct SettingsView<Updates: View>: View {
 							Image(systemName: "minus.circle")
 						}
 						.buttonStyle(.borderless)
-						.help("Remove path")
+						.help("Remove pattern")
 					}
 				}
 
@@ -1640,7 +1642,7 @@ public struct SettingsView<Updates: View>: View {
 					updated.append("")
 					store.send(.setGroupWorktreeCopyPaths(groupId: groupId, value: updated))
 				} label: {
-					Label("Add path", systemImage: "plus.circle")
+					Label("Add pattern", systemImage: "plus.circle")
 						.scaledFont(.caption)
 				}
 				.buttonStyle(.borderless)

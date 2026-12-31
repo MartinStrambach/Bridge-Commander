@@ -186,9 +186,9 @@ extension GitGraphReducer {
 					gitCommitActions,
 					path = state.repositoryPath,
 					basePath = state.worktreeBasePath,
-					copyPaths = state.worktreeCopyPaths
+					copyPatterns = state.worktreeCopyPaths
 				] in
-					try await .worktreeCreated(gitCommitActions.createWorktree(name, hash, path, basePath, copyPaths))
+					try await .worktreeCreated(gitCommitActions.createWorktree(name, hash, path, basePath, copyPatterns))
 				}
 			}
 
@@ -315,11 +315,11 @@ extension GitGraphReducer {
 	private static func worktreeCreatedAlert(for worktree: GitWorktreeFromCommit) -> AlertState<CommitAction.Alert> {
 		var lines = [worktree.folder.path]
 		if let copy = worktree.copyResult, copy.hasWarnings {
-			if !copy.missing.isEmpty {
-				lines += ["", "Missing in the main repository, not copied:"] + copy.missing.map { "• \($0)" }
+			if !copy.unmatched.isEmpty {
+				lines += ["", "No gitignored files in the main repository match:"] + copy.unmatched.map { "• \($0)" }
 			}
 			if !copy.failed.isEmpty {
-				lines += ["", "Failed to copy:"] + copy.failed.map { "• \($0.path) — \($0.reason)" }
+				lines += ["", "Failed to copy:"] + copy.failureLines
 			}
 		}
 

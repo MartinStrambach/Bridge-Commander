@@ -216,8 +216,8 @@ struct CommitActionTests {
 		let requested = LockIsolated<[String]>([])
 		let folder = URL(fileURLWithPath: "/tmp/trees/repo/feature")
 		let store = store {
-			$0[GitCommitActionClient.self].createWorktree = { name, startPoint, _, basePath, copyPaths in
-				requested.withValue { $0.append("\(name) \(startPoint) \(basePath) \(copyPaths)") }
+			$0[GitCommitActionClient.self].createWorktree = { name, startPoint, _, basePath, copyPatterns in
+				requested.withValue { $0.append("\(name) \(startPoint) \(basePath) \(copyPatterns)") }
 				return GitWorktreeFromCommit(folder: folder, copyResult: nil)
 			}
 		}
