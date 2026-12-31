@@ -19,12 +19,20 @@ public struct MergedWorktree: Equatable, Identifiable, Sendable {
 		case otherCommits
 		case operationInProgress
 		case uncommittedChanges(Int)
+		/// Deleted, moved, or on a drive that is not mounted; git cannot tell which.
+		case folderMissing
 		case claudeWorking
 
-		/// Whether the worktree cannot be picked at all. A working Claude is the user's to interrupt;
-		/// for the rest, git would refuse, or commits could be lost.
+		/// Whether the worktree cannot be picked at all. A working Claude is the user's to interrupt,
+		/// and only the user knows where a missing folder went; for the rest, git would refuse, or
+		/// commits could be lost.
 		var preventsRemoval: Bool {
-			self != .claudeWorking
+			switch self {
+			case .claudeWorking, .folderMissing:
+				false
+			case .mergedCommitUnknown, .operationInProgress, .otherCommits, .uncommittedChanges, .unreadable:
+				true
+			}
 		}
 
 		var explanation: String {
@@ -39,6 +47,9 @@ public struct MergedWorktree: Equatable, Identifiable, Sendable {
 				"A merge or rebase is in progress"
 			case let .uncommittedChanges(count):
 				count == 1 ? "1 uncommitted change" : "\(count) uncommitted changes"
+			case .folderMissing:
+				"Its folder is missing. If it was only moved, or its drive is not mounted, removing the worktree "
+					+ "disconnects that folder from git"
 			case .claudeWorking:
 				"Claude is working in its terminal"
 			}
@@ -55,7 +66,7 @@ public struct MergedWorktree: Equatable, Identifiable, Sendable {
 	let path: String
 	let title: String
 	let branchName: String
-	let isFolderMissing: Bool
+	var isFolderMissing: Bool
 	let pullRequestURL: String
 	let provider: PullRequestProvider
 	var ticketId: String?
@@ -95,6 +106,9 @@ public struct MergedWorktree: Equatable, Identifiable, Sendable {
 		}
 		if changeCount > 0 {
 			obstacles.append(.uncommittedChanges(changeCount))
+		}
+		if isFolderMissing {
+			obstacles.append(.folderMissing)
 		}
 		if isClaudeWorking {
 			obstacles.append(.claudeWorking)

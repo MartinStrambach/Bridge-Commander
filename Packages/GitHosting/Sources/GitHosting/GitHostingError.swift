@@ -24,6 +24,9 @@ public nonisolated extension GitHostingError {
 	static func fetchFailureMessage(for error: Error, host: String) -> String {
 		let subject = host.lowercased() == "gitlab.com" ? "GitLab MR" : "GitHub PR"
 		switch error {
+		case Self.missingToken:
+			return "\(subject) fetch failed: no token — add one in Settings"
+
 		case Self.httpFailure(statusCode: 401):
 			return "\(subject) fetch failed: HTTP 401 — check your token in Settings"
 

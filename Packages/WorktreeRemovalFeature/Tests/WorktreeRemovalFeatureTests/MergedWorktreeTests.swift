@@ -38,9 +38,12 @@ struct MergedWorktreeTests {
 		#expect(!worktree.canBeRemoved)
 	}
 
-	@Test("a working Claude leaves it to the user")
-	func workingClaude() {
-		let worktree = Self.worktree { $0.isClaudeWorking = true }
+	@Test("a working Claude or a missing folder leaves it to the user", arguments: [
+		(MergedWorktree.Obstacle.claudeWorking, worktree { $0.isClaudeWorking = true }),
+		(.folderMissing, worktree { $0.isFolderMissing = true }),
+	])
+	func leftToTheUser(obstacle: MergedWorktree.Obstacle, worktree: MergedWorktree) {
+		#expect(worktree.obstacles == [obstacle])
 		#expect(!worktree.isSafeToRemove)
 		#expect(worktree.canBeRemoved)
 	}

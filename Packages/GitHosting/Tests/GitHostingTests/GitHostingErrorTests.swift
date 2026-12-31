@@ -6,7 +6,8 @@ import Testing
 @Suite("Wording of a failed PR/MR fetch")
 struct GitHostingErrorTests {
 	@Test("names what the host answered, and points at the token when it is the token", arguments: [
-		(GitHostingError.httpFailure(statusCode: 401), "HTTP 401 — check your token in Settings"),
+		(GitHostingError.missingToken, "no token — add one in Settings"),
+		(.httpFailure(statusCode: 401), "HTTP 401 — check your token in Settings"),
 		(.httpFailure(statusCode: 500), "HTTP 500"),
 		(.unauthenticated(reason: "SSO required"), "the token can't access this project — SSO required"),
 		(

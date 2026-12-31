@@ -69,7 +69,7 @@ struct MergedWorktreeCleanupTests {
 		#expect(store.state.worktrees.isEmpty)
 	}
 
-	@Test("a missing folder's branch is read from the repository")
+	@Test("a missing folder's branch is read from the repository, and the worktree is ticked only by the user")
 	func missingFolder() async {
 		let store = makeStore(targets: [Self.target("a", isFolderMissing: true)]) {
 			$0[PullRequestClient.self].fetchDetails = { _, _ in Self.pullRequest(.merged, head: "a") }
@@ -79,7 +79,11 @@ struct MergedWorktreeCleanupTests {
 		await store.send(.task)
 		await store.receive(\.checkFinished)
 
-		#expect(store.state.worktrees[id: "/wt/a"]?.isSelected == true)
+		#expect(store.state.worktrees[id: "/wt/a"]?.obstacles == [.folderMissing])
+		#expect(store.state.selectedCount == 0)
+
+		await store.send(.selectionChanged(id: "/wt/a", isSelected: true))
+		#expect(store.state.selectedCount == 1)
 	}
 
 	@Test("a lookup that failed is reported once, not taken for an unmerged PR")
