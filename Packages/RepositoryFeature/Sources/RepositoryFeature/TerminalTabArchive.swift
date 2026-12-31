@@ -10,7 +10,8 @@ struct SavedTerminalTab: Codable, Equatable, Sendable {
 	var directory: String
 	/// The command the tab ran when it opened, typed again when it reopens. Saved as the command
 	/// itself rather than recomputed from the settings, because a relaunch restores the tabs before
-	/// the scan has found which repository group each one belongs to.
+	/// the scan has found which repository group each one belongs to. `nil` for a one-time command
+	/// (`TerminalSession.runsCommandOnce`), which must not run again.
 	var startupCommand: String?
 	/// The Claude Code conversation running in the tab, which reopening it resumes. When there is
 	/// one it is typed instead of `startupCommand`: resuming the conversation is what reopening a
@@ -49,7 +50,7 @@ struct SavedTerminalTabs: Codable, Equatable, Sendable {
 				SavedTerminalTab(
 					repositoryPath: session.repositoryPath,
 					directory: panes[session.id]?.directory ?? session.startingDirectory,
-					startupCommand: session.startupCommand,
+					startupCommand: session.runsCommandOnce ? nil : session.startupCommand,
 					claudeSessionId: panes[session.id].map(\.claudeSessionId) ?? session.resumedClaudeSessionId,
 					title: session.title,
 					tabIndex: session.tabIndex,

@@ -599,6 +599,12 @@ struct RepositoryRowView: View {
 				)
 			}
 
+		case .fixWithClaude:
+			let problems = store.pullRequestProblems
+			if !problems.isEmpty {
+				FixWithClaudeMenu(problems: problems) { store.send(.fixWithClaudeTapped($0)) }
+			}
+
 		case .approval:
 			// Review sign-off, or a draft marker
 			if let slot = store.approvalSlot,

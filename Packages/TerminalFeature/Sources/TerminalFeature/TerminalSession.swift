@@ -37,11 +37,15 @@ public struct TerminalSession: Identifiable, Equatable, Sendable {
 	/// What the shell is given once it is up: the resume of the conversation the tab had, or else
 	/// its startup command.
 	public let commandToType: String?
+	/// The startup command asks for one piece of work (Claude with a prompt) rather than setting
+	/// the tab up. The tab is reopened at the next launch without it, or the work would start again.
+	public let runsCommandOnce: Bool
 	public var tabIndex: Int
 	public var status: TerminalSessionStatus
 	/// Set while a tab opened with a startup command has yet to reach its first prompt. That prompt
 	/// is the command — Claude, typically — having started, not Claude done with something the user
-	/// asked for, so it gets no notification.
+	/// asked for, so it gets no notification. Not set for a one-time command: there the first wait
+	/// is Claude done with the work, or asking for a permission.
 	public var awaitsStartupPrompt: Bool
 	/// Set on a tab opened to run something — an app built for the simulator pane — rather than
 	/// as a shell, and shown as its name. Running it again replaces the tab, and it is not reopened
@@ -66,6 +70,7 @@ public struct TerminalSession: Identifiable, Equatable, Sendable {
 		repositoryPath: String,
 		startingDirectory: String? = nil,
 		startupCommand: String? = nil,
+		runsCommandOnce: Bool = false,
 		resumingClaudeSession claudeSessionId: String? = nil,
 		runTitle: String? = nil,
 		title: String? = nil,
@@ -79,11 +84,12 @@ public struct TerminalSession: Identifiable, Equatable, Sendable {
 		let resumeCommand = claudeSessionId.flatMap { ClaudeSession.resumeCommand(sessionId: $0) }
 		self.resumedClaudeSessionId = resumeCommand == nil ? nil : claudeSessionId
 		self.commandToType = resumeCommand ?? self.startupCommand
+		self.runsCommandOnce = runsCommandOnce
 		self.runTitle = runTitle
 		self.title = title
 		self.tabIndex = tabIndex
 		self.status = .launching
 		// A resumed Claude booting to its prompt is no more news than a fresh one.
-		self.awaitsStartupPrompt = commandToType != nil
+		self.awaitsStartupPrompt = commandToType != nil && !runsCommandOnce
 	}
 }

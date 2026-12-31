@@ -247,6 +247,13 @@ struct TerminalPanelView: View {
 				)
 			}
 
+			// Sent to the row's own store: the list opens the tab for the row that asked.
+			if let rowStore = activeRowStore, !rowStore.pullRequestProblems.isEmpty {
+				FixWithClaudeMenu(problems: rowStore.pullRequestProblems) {
+					rowStore.send(.fixWithClaudeTapped($0))
+				}
+			}
+
 			if let slot = activeRowStore?.approvalSlot,
 			   let prUrl = activeRowStore?.prUrl,
 			   let url = URL(string: prUrl) {

@@ -97,6 +97,14 @@ extension RepositoryRowView {
 				}
 			}
 
+		case .fixWithClaude:
+			let problems = store.pullRequestProblems
+			if !problems.isEmpty {
+				PopUpMenuEntry.submenu("Fix with Claude", systemImage: FixWithClaudeMenu.systemImage) {
+					FixWithClaudeMenu.entries(problems: problems) { store.send(.fixWithClaudeTapped($0)) }
+				}
+			}
+
 		case .approval:
 			if let slot = store.approvalSlot,
 			   let prUrl = store.prUrl,
@@ -201,7 +209,7 @@ extension RepositoryRowView {
 			Color.clear
 				.claudeCodePresentations(store: store.scope(\.claudeCodeButton, action: \.claudeCodeButton))
 
-		case .copyPath, .showInFinder, .share, .pullRequest, .pipeline, .approval, .ticket, .web, .terminal:
+		case .copyPath, .showInFinder, .share, .pullRequest, .pipeline, .fixWithClaude, .approval, .ticket, .web, .terminal:
 			EmptyView()
 		}
 	}

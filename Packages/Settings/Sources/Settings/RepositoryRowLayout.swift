@@ -16,6 +16,7 @@ public enum RepositoryRowItem: String, CaseIterable, Identifiable, Sendable {
 	case showInFinder
 	case pullRequest
 	case pipeline
+	case fixWithClaude
 	case approval
 	case share
 	case ticket
@@ -60,6 +61,7 @@ public enum RepositoryRowItem: String, CaseIterable, Identifiable, Sendable {
 		case .showInFinder: "Show in Finder"
 		case .pullRequest: "Pull/merge request"
 		case .pipeline: "Pipeline status"
+		case .fixWithClaude: "Fix with Claude menu"
 		case .approval: "Review approval"
 		case .share: "Share branch, ticket and PR"
 		case .ticket: "Open YouTrack ticket"
@@ -81,6 +83,7 @@ public enum RepositoryRowItem: String, CaseIterable, Identifiable, Sendable {
 		case .showInFinder: "folder"
 		case .pullRequest: "arrow.triangle.pull"
 		case .pipeline: "checkmark.circle"
+		case .fixWithClaude: "wand.and.sparkles"
 		case .approval: "person.crop.circle.badge.checkmark"
 		case .share: "square.and.arrow.up"
 		case .ticket: "ticket"

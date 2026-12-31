@@ -756,6 +756,20 @@ struct RepositoryListReducer {
 				}
 				return rescanGroup(groupId, in: &state)
 
+			// The header's own path, not the group's id: that is the folder the user added, which can
+			// be a linked worktree or a symlink.
+			case let .repositoryGroups(.element(id: groupId, action: .header(.runInNewTerminalTab(command)))):
+				guard let path = state.repositoryGroups[id: groupId]?.header.path else {
+					return .none
+				}
+
+				openOneTimeTab(for: path, command: command, in: &state)
+				return .none
+
+			case let .repositoryGroups(.element(_, .worktrees(.element(id: path, .runInNewTerminalTab(command))))):
+				openOneTimeTab(for: path, command: command, in: &state)
+				return .none
+
 			case let .repositoryGroups(.element(id: groupId, action: .worktrees(.element(id: worktreePath, .worktreeDeleted)))):
 				closeTerminalSessions(ofRemovedWorktree: worktreePath, in: &state)
 				return rescanGroup(groupId, in: &state)
@@ -1274,12 +1288,13 @@ struct RepositoryListReducer {
 				let repoPath = old.repositoryPath
 				let tabIndex = old.tabIndex
 				// A retried tab runs the command only if the tab it replaces did, so retrying a
-				// plain-shell tab does not suddenly start the command in it. A run tab runs its own
-				// command again, not the group's.
-				let newSession = if old.isRunTab {
+				// plain-shell tab does not suddenly start the command in it. A run tab, and one opened
+				// for a one-time command, runs its own command again, not the group's.
+				let newSession = if old.isRunTab || old.runsCommandOnce {
 					TerminalSession(
 						repositoryPath: repoPath,
 						startupCommand: old.startupCommand,
+						runsCommandOnce: old.runsCommandOnce,
 						runTitle: old.runTitle,
 						tabIndex: tabIndex
 					)
@@ -1805,6 +1820,31 @@ private func openTerminal(
 	state.terminalLayout?.activate(session)
 	syncTerminalButtons(for: repositoryPath, in: &state)
 	return .none
+}
+
+/// Opens a new tab that types `command` once, and shows it. Always a new one: the tabs the
+/// repository has may be in the middle of something.
+private func openOneTimeTab(
+	for repositoryPath: String,
+	command: String,
+	in state: inout RepositoryListReducer.State
+) {
+	if state.terminalLayout == nil {
+		state.terminalLayout = reopenedTerminalLayout(in: &state)
+	}
+	let maxIndex = state.terminalSessions
+		.filter { $0.repositoryPath == repositoryPath }
+		.map(\.tabIndex)
+		.max() ?? 0
+	let session = TerminalSession(
+		repositoryPath: repositoryPath,
+		startupCommand: command,
+		runsCommandOnce: true,
+		tabIndex: maxIndex + 1
+	)
+	state.terminalSessions.append(session)
+	state.terminalLayout?.activate(session)
+	syncTerminalButtons(for: repositoryPath, in: &state)
 }
 
 private func buildGroup(

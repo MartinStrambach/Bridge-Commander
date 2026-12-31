@@ -187,6 +187,29 @@ struct RepositoryRowReducer {
 			}
 		}
 
+		/// What Claude can be asked to fix about the branch's PR/MR; empty hides "Fix with Claude".
+		///
+		/// Nothing while the PR fields still answer for the previous branch, since Claude would be
+		/// told that PR is checked out here, nor for a worktree whose folder is gone. GitHub reports
+		/// neither conflicts nor a pipeline here, so its PRs only ever offer their discussions.
+		var pullRequestProblems: [PullRequestProblem] {
+			guard prUrl != nil, prState?.isOpen == true, prBranch == branchName, !isFolderMissing else {
+				return []
+			}
+
+			var problems: [PullRequestProblem] = []
+			if prHasConflicts {
+				problems.append(.conflicts)
+			}
+			if pipelineState == .failed {
+				problems.append(.failedPipeline(url: pipelineUrl))
+			}
+			if let count = prUnresolvedDiscussions, count > 0 {
+				problems.append(.unresolvedDiscussions(count))
+			}
+			return problems
+		}
+
 		init(
 			path: String,
 			name: String,
@@ -303,6 +326,9 @@ struct RepositoryRowReducer {
 		case didFetchPullRequestFailed(String, branch: String)
 		case openRepositoryDetail
 		case openTerminalForRepo
+		case fixWithClaudeTapped([PullRequestProblem.Kind])
+		/// The list opens a new terminal tab here that types `command`, once.
+		case runInNewTerminalTab(command: String)
 		case repositoryIconTapped
 		case repositoryDetail(PresentationAction<RepositoryDetail.Action>)
 		case gitGraph(PresentationAction<GitGraphReducer.Action>)
@@ -392,6 +418,18 @@ struct RepositoryRowReducer {
 					iosSubfolderPath: state.iosSubfolderPath
 				)
 				return .none
+
+			case let .fixWithClaudeTapped(kinds):
+				// Read afresh: a refresh can land while the menu is open, with other counts, or with
+				// the problem gone (and this menu with it).
+				let problems = state.pullRequestProblems.filter { kinds.contains($0.kind) }
+				guard
+					let prompt = problems.claudePrompt(url: state.prUrl ?? "", provider: state.prProvider)
+				else {
+					return .none
+				}
+
+				return .send(.runInNewTerminalTab(command: ClaudeCommand.make(prompt: prompt)))
 
 			case .repositoryIconTapped:
 				// Opening and browsing only read (`git log`/`git show`); the graph writes only
