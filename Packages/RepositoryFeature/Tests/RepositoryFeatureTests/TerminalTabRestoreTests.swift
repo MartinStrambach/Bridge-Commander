@@ -71,6 +71,24 @@ struct TerminalTabRestoreTests {
 		#expect(saved.tabs.map(\.tabIndex) == [2])
 	}
 
+	@Test("a one-time command is not saved, but the conversation it started is")
+	func oneTimeCommandIsNotSaved() {
+		let exited = TerminalSession(repositoryPath: "/repos/alpha", startupCommand: "claude 'fix'", runsCommandOnce: true)
+		let running = TerminalSession(repositoryPath: "/repos/beta", startupCommand: "claude 'fix'", runsCommandOnce: true)
+
+		let saved = SavedTerminalTabs(
+			sessions: [exited, running],
+			layout: nil,
+			panes: [
+				exited.id: TerminalPaneSnapshot(directory: "/repos/alpha"),
+				running.id: TerminalPaneSnapshot(directory: "/repos/beta", claudeSessionId: conversation),
+			]
+		)
+
+		#expect(saved.tabs.map(\.startupCommand) == [nil, nil])
+		#expect(saved.tabs.map(\.claudeSessionId) == [nil, conversation])
+	}
+
 	@Test("the save action writes the tabs open now")
 	func saveActionWritesTabs() async {
 		let alpha = TerminalSession(repositoryPath: "/repos/alpha")
