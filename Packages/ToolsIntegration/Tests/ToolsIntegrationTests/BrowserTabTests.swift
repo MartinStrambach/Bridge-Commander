@@ -64,10 +64,16 @@ struct ScriptableBrowserTests {
 		])
 	}
 
-	@Test(arguments: ScriptableBrowser.allCases)
-	func escapesTheTabURL(browser: ScriptableBrowser) {
-		let tab = BrowserTab(windowId: "12", index: 3, url: #"https://example.com/"quoted"#)
+	@Test(arguments: ScriptableBrowser.allCases, [
+		(#"https://example.com/"quoted"#, #""https://example.com/\"quoted""#),
+		(#"https://example.com/\"quoted"#, #""https://example.com/\\\"quoted""#),
+		("https://example.com/$(command)", #""https://example.com/$(command)""#),
+		("https://example.com/`command`", #""https://example.com/`command`""#),
+		("https://example.com/?a=1&b='2'", #""https://example.com/?a=1&b='2'""#),
+	])
+	func escapesTheTabURL(browser: ScriptableBrowser, url: (raw: String, literal: String)) {
+		let tab = BrowserTab(windowId: "12", index: 3, url: url.raw)
 
-		#expect(browser.activateScript(for: tab).contains(#""https://example.com/\"quoted""#))
+		#expect(browser.activateScript(for: tab).contains("is not \(url.literal) then return false"))
 	}
 }
