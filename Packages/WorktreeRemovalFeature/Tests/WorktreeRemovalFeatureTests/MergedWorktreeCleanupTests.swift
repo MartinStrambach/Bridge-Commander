@@ -3,6 +3,7 @@ import Foundation
 import GitCore
 import GitHosting
 import Testing
+import ToolsIntegration
 @testable import WorktreeRemovalFeature
 
 @Suite("Cleaning up merged worktrees")
@@ -92,6 +93,93 @@ struct MergedWorktreeCleanupTests {
 
 		#expect(store.state.checkErrors.count == 1)
 		#expect(store.state.worktrees.isEmpty)
+	}
+
+	@Test("a repository without a remote has nothing merged, and is no error")
+	func noRemote() async {
+		// No `fetchDetails`: calling it fails the test.
+		let store = makeStore(worktrees: ["a"]) {
+			$0[GitClient.self].getOriginRemote = { _ in nil }
+		}
+
+		await store.send(.task)
+		await store.receive(\.checkFinished)
+
+		#expect(store.state.checkedCount == 1)
+		#expect(store.state.worktrees.isEmpty)
+		#expect(store.state.checkErrors.isEmpty)
+	}
+
+	@Test("a ticket state the row does not know is looked up, one it knows is not")
+	func ticketStates() async {
+		@Shared(.youtrackAuthToken) var token = ""
+		$token.withLock { $0 = "token" }
+		let lookups = LockIsolated<[String]>([])
+		let store = makeStore(
+			targets: [
+				Self.target("a", ticketId: "MOB-1"),
+				Self.target("b", ticketId: "MOB-2", ticketState: .open),
+				Self.target("c"),
+			],
+			youtrackBaseURL: "https://yt.example/"
+		) {
+			Self.allMerged(&$0)
+			$0[YouTrackClient.self].fetchIssueDetails = { ticketId, baseURL, authToken in
+				lookups.withValue { $0.append("\(ticketId) \(baseURL) \(authToken)") }
+				return Self.issue(.done)
+			}
+		}
+
+		await store.send(.task)
+		await store.receive(\.checkFinished)
+
+		#expect(store.state.worktrees.map(\.ticketState) == [.done, .open, nil])
+		#expect(lookups.value == ["MOB-1 https://yt.example token"])
+	}
+
+	@Test("a ticket lookup that failed only leaves the state out")
+	func failedTicketLookup() async {
+		@Shared(.youtrackAuthToken) var token = ""
+		$token.withLock { $0 = "token" }
+		let store = makeStore(
+			targets: [Self.target("a", ticketId: "MOB-1")],
+			youtrackBaseURL: "https://yt.example"
+		) {
+			Self.allMerged(&$0)
+			$0[YouTrackClient.self].fetchIssueDetails = { _, _, _ in throw URLError(.timedOut) }
+		}
+
+		await store.send(.task)
+		await store.receive(\.checkFinished)
+
+		#expect(store.state.worktrees.map(\.ticketState) == [nil])
+		#expect(store.state.worktrees.map(\.isSelected) == [true])
+		#expect(store.state.checkErrors.isEmpty)
+	}
+
+	@Test("without a YouTrack address no ticket is looked up")
+	func ticketLookupWithoutAddress() async {
+		await expectNoTicketLookup(baseURL: "", token: "token")
+	}
+
+	// Not one test with two arguments: its cases would run at once and share the stored token.
+	@Test("without a YouTrack token no ticket is looked up")
+	func ticketLookupWithoutToken() async {
+		await expectNoTicketLookup(baseURL: "https://yt.example", token: "")
+	}
+
+	private func expectNoTicketLookup(baseURL: String, token: String) async {
+		@Shared(.youtrackAuthToken) var storedToken = ""
+		$storedToken.withLock { $0 = token }
+		// No `fetchIssueDetails`: calling it fails the test.
+		let store = makeStore(targets: [Self.target("a", ticketId: "MOB-1")], youtrackBaseURL: baseURL) {
+			Self.allMerged(&$0)
+		}
+
+		await store.send(.task)
+		await store.receive(\.checkFinished)
+
+		#expect(store.state.worktrees.map(\.ticketState) == [nil])
 	}
 
 	// MARK: - Selecting
@@ -206,7 +294,59 @@ struct MergedWorktreeCleanupTests {
 		#expect(interrupted.state.worktrees[id: "/wt/b"]?.outcome == nil)
 	}
 
+	@Test("Remove does nothing before the checks are through, or with nothing ticked")
+	func removeNeedsASelection() async {
+		var unticked = Self.merged("a")
+		unticked.isSelected = false
+		// No `remove`: calling it fails the test.
+		let checking = makeStore(choosing: [Self.merged("a")], phase: .checking)
+		await checking.send(.removeTapped)
+		#expect(checking.state.phase == .checking)
+
+		let nothingTicked = makeStore(choosing: [unticked])
+		await nothingTicked.send(.removeTapped)
+		#expect(nothingTicked.state.phase == .choosing)
+	}
+
+	// MARK: - Closing
+
+	@Test("Close is ignored while a worktree is being removed, and closes otherwise", arguments: [
+		(phase: MergedWorktreeCleanupReducer.State.Phase.checking, closes: true),
+		(phase: .choosing, closes: true),
+		(phase: .removing("/wt/a"), closes: false),
+		(phase: .finished, closes: true),
+	])
+	func close(phase: MergedWorktreeCleanupReducer.State.Phase, closes: Bool) async {
+		let isDismissed = LockIsolated(false)
+		let store = makeStore(choosing: [Self.merged("a")], phase: phase) {
+			$0.dismiss = DismissEffect { isDismissed.setValue(true) }
+		}
+
+		await store.send(.closeTapped)
+		await store.finish()
+
+		#expect(isDismissed.value == closes)
+	}
+
 	// MARK: - Helpers
+
+	/// Every target's PR/MR is merged and its worktree clean.
+	private static func allMerged(_ dependencies: inout DependencyValues) {
+		dependencies[PullRequestClient.self].fetchDetails = { _, branch in pullRequest(.merged, head: branch) }
+		dependencies[GitClient.self].getCurrentBranch = { path in status(branch: branch(at: path)) }
+	}
+
+	private nonisolated static func issue(_ state: TicketState) -> IssueDetails {
+		IssueDetails(
+			androidCR: nil,
+			iosCR: nil,
+			androidReviewerName: nil,
+			iosReviewerName: nil,
+			ticketState: state,
+			stateFieldId: nil,
+			stateTransitions: []
+		)
+	}
 
 	private nonisolated static func branch(at path: String) -> String {
 		String(path.dropFirst("/wt/".count))
@@ -227,6 +367,8 @@ struct MergedWorktreeCleanupTests {
 	private static func target(
 		_ branch: String,
 		isFolderMissing: Bool = false,
+		ticketId: String? = nil,
+		ticketState: TicketState? = nil,
 		knownMerge: MergedWorktreeCleanupReducer.Target.Merge? = nil
 	) -> MergedWorktreeCleanupReducer.Target {
 		MergedWorktreeCleanupReducer.Target(
@@ -234,17 +376,22 @@ struct MergedWorktreeCleanupTests {
 			title: branch,
 			branchName: branch,
 			isFolderMissing: isFolderMissing,
+			ticketId: ticketId,
+			ticketState: ticketState,
 			knownMerge: knownMerge
 		)
 	}
 
-	private static func state(targets: [MergedWorktreeCleanupReducer.Target]) -> MergedWorktreeCleanupReducer.State {
+	private static func state(
+		targets: [MergedWorktreeCleanupReducer.Target],
+		youtrackBaseURL: String = ""
+	) -> MergedWorktreeCleanupReducer.State {
 		MergedWorktreeCleanupReducer.State(
 			groupId: "/repo",
 			repositoryPath: "/repo",
 			repositoryName: "repo",
 			defaultBranch: "",
-			youtrackBaseURL: "",
+			youtrackBaseURL: youtrackBaseURL,
 			targets: targets,
 			workingPaths: []
 		)
@@ -301,9 +448,10 @@ struct MergedWorktreeCleanupTests {
 
 	private func makeStore(
 		targets: [MergedWorktreeCleanupReducer.Target],
+		youtrackBaseURL: String = "",
 		dependencies: (inout DependencyValues) -> Void
 	) -> TestStoreOf<MergedWorktreeCleanupReducer> {
-		let store = TestStore(initialState: Self.state(targets: targets)) {
+		let store = TestStore(initialState: Self.state(targets: targets, youtrackBaseURL: youtrackBaseURL)) {
 			MergedWorktreeCleanupReducer()
 		} withDependencies: {
 			$0[GitClient.self].getOriginRemote = { _ in Self.remote }

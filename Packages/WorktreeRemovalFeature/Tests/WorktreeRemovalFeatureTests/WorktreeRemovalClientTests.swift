@@ -3,9 +3,9 @@ import GitCore
 import Testing
 @testable import WorktreeRemovalFeature
 
-// The live removal against a real repository. DerivedData is left alone throughout, so no test
-// looks into the machine's real one.
-@Suite("Removing a worktree that was checked beforehand")
+// The live removal against a real repository. A test that deletes DerivedData passes its own
+// closure, so none looks into the machine's real one.
+@Suite("Removing a worktree")
 struct WorktreeRemovalClientTests {
 	@Test("a worktree still as it was checked goes with its branch")
 	func removesUnchangedWorktree() async throws {
@@ -120,5 +120,105 @@ struct WorktreeRemovalClientTests {
 		}
 
 		#expect(FileManager.default.fileExists(atPath: repository.worktreePath))
+	}
+
+	/// A corrupt index: git still names the branch and lists the worktree, but has no status for it.
+	@Test("a worktree whose status cannot be read is kept with its branch")
+	func keepsWorktreeWithUnreadableStatus() async throws {
+		let repository = try TestRepository()
+		defer { repository.remove() }
+		let checked = try repository.git("rev-parse", "feature")
+		let gitDirectory = try repository.git("-C", repository.worktreePath, "rev-parse", "--absolute-git-dir")
+		try Data("not an index".utf8).write(to: URL(filePath: gitDirectory + "/index"))
+
+		let error = await #expect(throws: GitError.self) {
+			try await WorktreeRemovalClient.liveValue.remove(repository.removal(at: checked))
+		}
+
+		// This check, not git's own refusal after it.
+		#expect(error?.localizedDescription.contains("could not be read") == true)
+		#expect(FileManager.default.fileExists(atPath: repository.worktreePath))
+		#expect(try !repository.git("branch", "--list", "feature").isEmpty)
+	}
+
+	// MARK: - The default branch
+
+	@Test("a worktree checked beforehand is refused when it is on the default branch")
+	func refusesDefaultBranch() async throws {
+		let repository = try TestRepository()
+		defer { repository.remove() }
+		var removal = try repository.removal(at: repository.git("rev-parse", "feature"))
+		removal.defaultBranch = "feature"
+
+		await #expect(throws: GitError.self) {
+			try await WorktreeRemovalClient.liveValue.remove(removal)
+		}
+
+		#expect(FileManager.default.fileExists(atPath: repository.worktreePath))
+		#expect(try !repository.git("branch", "--list", "feature").isEmpty)
+	}
+
+	/// The row's delete button: the worktree is the user's to remove, its branch is not.
+	@Test("a worktree on the default branch goes without its branch", arguments: [false, true])
+	func keepsDefaultBranch(force: Bool) async throws {
+		let repository = try TestRepository()
+		defer { repository.remove() }
+		let removal = WorktreeRemoval(
+			name: "feature",
+			path: repository.worktreePath,
+			repositoryPath: repository.path,
+			defaultBranch: "feature",
+			force: force,
+			deletesLocalBranch: true
+		)
+
+		let warnings = try await WorktreeRemovalClient.liveValue.remove(removal)
+
+		#expect(warnings.isEmpty)
+		#expect(!FileManager.default.fileExists(atPath: repository.worktreePath))
+		#expect(try !repository.git("branch", "--list", "feature").isEmpty)
+	}
+
+	// MARK: - DerivedData
+
+	@Test("DerivedData is deleted for the removed worktree, and only when asked", arguments: [true, false])
+	func deletesDerivedData(isAsked: Bool) async throws {
+		let repository = try TestRepository()
+		defer { repository.remove() }
+		var removal = try repository.removal(at: repository.git("rev-parse", "feature"))
+		removal.deletesDerivedData = isAsked
+
+		var deletedPaths: [String] = []
+		let warnings = try await WorktreeRemovalClient.remove(removal) { deletedPaths.append($0) }
+
+		#expect(warnings.isEmpty)
+		#expect(deletedPaths == (isAsked ? [repository.worktreePath] : []))
+	}
+
+	@Test("DerivedData that cannot be deleted is a warning: the worktree and its branch are gone")
+	func derivedDataFailureIsWarning() async throws {
+		let repository = try TestRepository()
+		defer { repository.remove() }
+		var removal = try repository.removal(at: repository.git("rev-parse", "feature"))
+		removal.deletesDerivedData = true
+
+		let warnings = try await WorktreeRemovalClient.remove(removal) { _ in throw CocoaError(.fileWriteNoPermission) }
+
+		#expect(warnings.count == 1)
+		#expect(warnings.first?.hasPrefix("DerivedData cleanup failed") == true)
+		#expect(!FileManager.default.fileExists(atPath: repository.worktreePath))
+		#expect(try repository.git("branch", "--list", "feature").isEmpty)
+	}
+
+	@Test("a refused removal leaves DerivedData alone")
+	func refusalKeepsDerivedData() async throws {
+		let repository = try TestRepository()
+		defer { repository.remove() }
+		var removal = repository.removal(at: "another commit")
+		removal.deletesDerivedData = true
+
+		await #expect(throws: GitError.self) {
+			try await WorktreeRemovalClient.remove(removal) { _ in Issue.record("DerivedData was deleted") }
+		}
 	}
 }

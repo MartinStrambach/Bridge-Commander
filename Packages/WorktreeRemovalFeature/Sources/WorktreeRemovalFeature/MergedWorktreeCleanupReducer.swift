@@ -14,7 +14,7 @@ import ToolsIntegration
 public struct MergedWorktreeCleanupReducer: Sendable {
 	@ObservableState
 	public struct State: Equatable {
-		public enum Phase: Equatable {
+		public enum Phase: Equatable, Sendable {
 			case checking
 			case choosing
 			/// Carries the worktree being removed.

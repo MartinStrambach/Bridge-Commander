@@ -16,7 +16,7 @@ struct WorktreeRemoval: Equatable, Sendable {
 	let path: String
 	/// See `ScannedRepository.isFolderMissing`: git runs here when the worktree's folder is gone.
 	let repositoryPath: String?
-	let defaultBranch: String
+	var defaultBranch: String
 	/// Remove even with uncommitted changes, which git otherwise refuses.
 	var force = false
 	var deletesLocalBranch = true
@@ -48,7 +48,13 @@ extension WorktreeRemovalClient: DependencyKey {
 
 	static let testValue = Self()
 
-	private static func remove(_ removal: WorktreeRemoval) async throws -> [String] {
+	/// `deleteDerivedData` is a parameter so that a test never reaches the machine's own DerivedData.
+	static func remove(
+		_ removal: WorktreeRemoval,
+		deleteDerivedData: (_ worktreePath: String) throws -> Void = {
+			try XcodeDerivedDataHelper.deleteDerivedData(forWorktreePath: $0)
+		}
+	) async throws -> [String] {
 		// The branch and the main repository path must be resolved while the worktree still exists;
 		// its directory is gone once removal succeeds. Resolution also applies the guardrails:
 		// detached HEAD and the default branch resolve to nil and are never deleted.
@@ -116,7 +122,7 @@ extension WorktreeRemovalClient: DependencyKey {
 		}
 		if removal.deletesDerivedData {
 			do {
-				try XcodeDerivedDataHelper.deleteDerivedData(forWorktreePath: removal.path)
+				try deleteDerivedData(removal.path)
 			}
 			catch {
 				warnings.append("DerivedData cleanup failed: \(error.localizedDescription)")
