@@ -68,6 +68,9 @@ public struct SettingsReducer {
 		@Shared(.claudeCodeOpeningBehavior)
 		public var claudeCodeOpeningBehavior = TerminalOpeningBehavior.newWindow
 
+		@Shared(.switchesToOpenBrowserTab)
+		public var switchesToOpenBrowserTab = true
+
 		@Shared(.fileOpenApplications)
 		public var fileOpenApplications = FileOpenApplications()
 
@@ -201,6 +204,7 @@ public struct SettingsReducer {
 		case setTerminalApp(TerminalApp)
 		case setTerminalOpeningBehavior(TerminalOpeningBehavior)
 		case setClaudeCodeOpeningBehavior(TerminalOpeningBehavior)
+		case setSwitchesToOpenBrowserTab(Bool)
 		case fileOpenApplicationSelected(fileType: String, application: URL)
 		case removeFileOpenApplicationButtonTapped(fileType: String)
 		case setWorktreeBasePath(String)
@@ -985,6 +989,10 @@ public struct SettingsReducer {
 
 			case let .setClaudeCodeOpeningBehavior(behavior):
 				state.$claudeCodeOpeningBehavior.withLock { $0 = behavior }
+				return .none
+
+			case let .setSwitchesToOpenBrowserTab(value):
+				state.$switchesToOpenBrowserTab.withLock { $0 = value }
 				return .none
 
 			case let .fileOpenApplicationSelected(fileType, application):

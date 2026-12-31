@@ -177,6 +177,7 @@ public struct SettingsView<Updates: View>: View {
 		case .externalApps:
 			terminalAppSection
 			claudeCodeBehaviorSection
+			browserSection
 			fileOpenApplicationsSection
 
 		case .tuist:
@@ -1106,6 +1107,21 @@ public struct SettingsView<Updates: View>: View {
 			}
 			.pickerStyle(.segmented)
 			.fixedSize()
+		}
+	}
+
+	private var browserSection: some View {
+		SettingsSection("Browser") {
+			Toggle(
+				"Switch to a tab that is already open",
+				isOn: $store.switchesToOpenBrowserTab.sending(\.setSwitchesToOpenBrowserTab)
+			)
+
+			Text(
+				"Tickets, pull and merge requests, reviews and pipelines open in the browser tab that already shows them, even if you have moved on to a page below, such as a merge request's changes. If there is none, a new tab opens. Works when Chrome or Safari is the default browser; macOS asks once for permission to control it. When off, links always go straight to the browser, though Safari may still pick a tab with exactly the same address by itself."
+			)
+			.scaledFont(.caption)
+			.foregroundColor(.secondary)
 		}
 	}
 

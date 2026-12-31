@@ -1,6 +1,7 @@
 import AppUI
 import GitHosting
 import SwiftUI
+import ToolsIntegration
 
 /// Shows the number of unresolved review discussions on the branch's MR/PR and
 /// opens it in the browser when clicked.
@@ -14,7 +15,7 @@ struct UnresolvedDiscussionsBadge: View {
 
 	var body: some View {
 		Button {
-			NSWorkspace.shared.open(url)
+			openInBrowser(url)
 		} label: {
 			HStack(spacing: 4) {
 				Image(systemName: "bubble.left.and.bubble.right.fill")

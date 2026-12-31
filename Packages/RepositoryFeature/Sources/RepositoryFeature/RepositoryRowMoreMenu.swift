@@ -6,6 +6,7 @@ import GitActionsMenu
 import GitHosting
 import Settings
 import SwiftUI
+import ToolsIntegration
 import YouTrackMenu
 
 /// The row's "⋯" menu: the action bar items the user placed in it (Settings ▸ Repository Rows).
@@ -77,7 +78,7 @@ extension RepositoryRowView {
 						+ unresolvedDiscussionsSuffix,
 					systemImage: "arrow.triangle.pull"
 				) {
-					NSWorkspace.shared.open(url)
+					openInBrowser(url)
 				}
 			}
 
@@ -93,7 +94,7 @@ extension RepositoryRowView {
 					hasConflicts: store.prHasConflicts
 				)
 				PopUpMenuAction(button.tooltip, systemImage: button.systemImageName) {
-					NSWorkspace.shared.open(url)
+					openInBrowser(url)
 				}
 			}
 
@@ -112,14 +113,14 @@ extension RepositoryRowView {
 				switch slot {
 				case .draft:
 					PopUpMenuAction("Draft — Not Ready for Review", systemImage: "pencil.and.outline") {
-						NSWorkspace.shared.open(url)
+						openInBrowser(url)
 					}
 				case let .review(status):
 					PopUpMenuAction(
 						"Review: \(ApprovalStatusButton(url: url, status: status, provider: store.prProvider).headline)",
 						systemImage: status.decision.systemImageName
 					) {
-						NSWorkspace.shared.open(url)
+						openInBrowser(url)
 					}
 				}
 			}

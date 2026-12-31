@@ -1,6 +1,7 @@
 import AppUI
 import GitHosting
 import SwiftUI
+import ToolsIntegration
 
 /// What the action bar's approval slot should render. Resolved by
 /// `RepositoryRowReducer.State.approvalSlot` so the row and the terminal header
@@ -26,7 +27,7 @@ struct ApprovalStatusButton: View {
 			tooltip: tooltip,
 			color: color
 		) {
-			NSWorkspace.shared.open(url)
+			openInBrowser(url)
 		}
 	}
 
@@ -93,7 +94,7 @@ struct DraftStatusButton: View {
 			tooltip: "Draft \(provider == .gitlab ? "merge request" : "pull request") — not ready for review",
 			color: .statusWarning
 		) {
-			NSWorkspace.shared.open(url)
+			openInBrowser(url)
 		}
 	}
 }

@@ -1,4 +1,3 @@
-import AppKit
 import ComposableArchitecture
 import Foundation
 import ToolsIntegration
@@ -17,6 +16,9 @@ struct TicketButtonReducer {
 		case openTicketButtonTapped
 	}
 
+	@Dependency(BrowserClient.self)
+	private var browserClient
+
 	var body: some Reducer<State, Action> {
 		Reduce { state, action in
 			switch action {
@@ -25,9 +27,8 @@ struct TicketButtonReducer {
 					guard let url = URL(string: ticketURL) else {
 						return
 					}
-					_ = await MainActor.run {
-						NSWorkspace.shared.open(url)
-					}
+
+					await browserClient.open(url)
 				}
 			}
 		}

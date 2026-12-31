@@ -15,6 +15,14 @@ public nonisolated extension SharedReaderKey where Self == AppStorageKey<String>
 	}
 }
 
+public nonisolated extension SharedReaderKey where Self == AppStorageKey<Bool> {
+	/// Whether `BrowserClient` looks for a tab already showing a page before opening it. On by
+	/// default. Off, the browser is never asked for its tabs, nor the user for permission to do so.
+	static var switchesToOpenBrowserTab: Self {
+		appStorage("switchesToOpenBrowserTab")
+	}
+}
+
 public nonisolated extension SharedReaderKey where Self == AppStorageKey<GeneratorRunMode> {
 	static var tuistRunMode: Self {
 		appStorage("tuistRunMode")

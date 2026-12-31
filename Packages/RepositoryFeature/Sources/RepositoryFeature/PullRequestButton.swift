@@ -1,6 +1,7 @@
 import AppUI
 import GitHosting
 import SwiftUI
+import ToolsIntegration
 
 /// Opens a pull/merge request in the browser, with a provider-aware icon
 /// (GitHub vs GitLab) and a state-aware color and tooltip.
@@ -18,7 +19,7 @@ struct PullRequestButton: View {
 			tooltip: tooltip,
 			color: color
 		) {
-			NSWorkspace.shared.open(url)
+			openInBrowser(url)
 		}
 	}
 

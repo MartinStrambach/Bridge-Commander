@@ -1,6 +1,7 @@
 import AppUI
 import GitHosting
 import SwiftUI
+import ToolsIntegration
 
 /// Opens a GitLab merge-request pipeline in the browser, with a status-aware icon and color.
 /// Mirrors `PullRequestButton`: the SF Symbol name comes from `PipelineState.systemImageName`
@@ -24,7 +25,7 @@ struct PipelineStatusButton: View {
 			tooltip: tooltip,
 			color: color
 		) {
-			NSWorkspace.shared.open(url)
+			openInBrowser(url)
 		}
 	}
 

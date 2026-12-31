@@ -185,6 +185,33 @@ struct SettingsReducerTests {
 		}
 	}
 
+	@Test("links switch to an open browser tab until the user turns it off")
+	func switchesToOpenBrowserTabDefaultsToOn() async {
+		let store = TestStore(initialState: SettingsReducer.State()) {
+			SettingsReducer()
+		}
+		#expect(store.state.switchesToOpenBrowserTab == true)
+
+		await store.send(.setSwitchesToOpenBrowserTab(false)) {
+			$0.$switchesToOpenBrowserTab.withLock { $0 = false }
+		}
+		await store.send(.setSwitchesToOpenBrowserTab(true)) {
+			$0.$switchesToOpenBrowserTab.withLock { $0 = true }
+		}
+	}
+
+	@Test("a settings backup carries the open browser tab choice")
+	func backupCarriesSwitchesToOpenBrowserTab() {
+		var state = SettingsReducer.State()
+		state.$switchesToOpenBrowserTab.withLock { $0 = false }
+		let backup = SettingsBackup(state: state, includesTokens: false, exportedAt: Date(timeIntervalSince1970: 0))
+		#expect(backup.switchesToOpenBrowserTab == false)
+
+		state.$switchesToOpenBrowserTab.withLock { $0 = true }
+		backup.apply(to: &state)
+		#expect(state.switchesToOpenBrowserTab == false)
+	}
+
 	@Test("terminal notifications come from whichever channel a program speaks until changed")
 	func terminalNotificationSourceDefaultsToAutomatic() async {
 		let store = TestStore(initialState: SettingsReducer.State()) {
