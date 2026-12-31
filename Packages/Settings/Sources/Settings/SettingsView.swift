@@ -1648,28 +1648,49 @@ public struct SettingsView<Updates: View>: View {
 	}
 }
 
-/// How the patterns under "Files to copy into new worktrees" work, by example.
+/// How the patterns under "Files to copy into new worktrees" work: a sentence, and the examples
+/// folded away until asked for.
 struct WorktreeCopyPatternsHelp: View {
+	@State
+	var isExpanded = false
+
 	private static let examples: [LocalizedStringKey] = [
 		"`.env` – in any folder, except ignored ones such as `node_modules/`",
 		"`/.env` – only in the repository's root folder",
 		"`config/local/` – the whole folder",
 		"`vendor/**/config.json` – at any depth inside `vendor/`",
-		"`.env*`, then `!.env.test` – all of them but `.env.test`",
-		"`config/*`, then `!config/secret` – all but that file; after `config/` the `!` would do nothing",
+		"`.env*`, and `!.env.test` as a separate entry below it – all of them but `.env.test`",
+		"`config/*`, and `!config/secret` as a separate entry below it – all but that file. Below `config/` the `!` would do nothing",
 	]
 
 	private static let precedence: [LocalizedStringKey] = [
-		"In this list, the last pattern that matches a file wins, so put `!` patterns after the ones they narrow.",
+		"In this list, the last pattern that matches a file wins, so put `!` entries below the ones they narrow.",
 		"A file is copied if this list or the repository's `.worktreeinclude` selects it. A `!` here does not stop `.worktreeinclude` from copying a file, nor the other way round.",
 	]
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 6) {
-			Text("Gitignored files copied from this repository into each new worktree, one `.gitignore` pattern per line:")
-			bullets(Self.examples)
-			Text("Which pattern wins:")
-			bullets(Self.precedence)
+			Text("Gitignored files copied from this repository into each new worktree, one `.gitignore` pattern per entry.")
+
+			Button {
+				withAnimation(.easeInOut(duration: 0.2)) { isExpanded.toggle() }
+			} label: {
+				HStack(spacing: 4) {
+					Image(systemName: "chevron.right")
+						.rotationEffect(.degrees(isExpanded ? 90 : 0))
+						.accessibilityHidden(true)
+					Text("Examples and precedence")
+				}
+				.contentShape(Rectangle())
+			}
+			.buttonStyle(.plain)
+			.accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+
+			if isExpanded {
+				bullets(Self.examples)
+				Text("Which pattern wins:")
+				bullets(Self.precedence)
+			}
 		}
 		.scaledFont(.caption)
 		.foregroundStyle(.secondary)
