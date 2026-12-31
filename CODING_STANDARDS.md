@@ -150,7 +150,8 @@ judgement those cannot make.
 
 - **A terminal session ends through `TerminalViewStore.killSession` or
   `killSessions(notIn:)`**, which send SIGHUP. SwiftTerm's `terminate()` sends SIGTERM,
-  which interactive zsh ignores, and dropping the pane kills zsh before it can hang up its jobs.
+  which interactive zsh ignores. A pane also hangs up in its `deinit`, but only once nothing
+  holds it any more, so that is a safety net and not a way to end a session.
   [`Packages/TerminalFeature/README.md`](Packages/TerminalFeature/README.md).
 - **A pane is resized or re-fonted only when something actually changed, and only the visible
   one.** Each resize is a reflow plus a SIGWINCH, and repeated reflows garble Claude Code's

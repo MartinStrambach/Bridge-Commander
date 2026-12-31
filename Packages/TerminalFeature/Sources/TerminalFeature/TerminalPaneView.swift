@@ -242,9 +242,9 @@ public final class TerminalPaneView: LocalProcessTerminalView {
 	/// signal on to its jobs, so a Claude Code session running in the pane goes down with it.
 	///
 	/// SwiftTerm's own ways are worse here. `terminate()` sends SIGTERM, which interactive zsh
-	/// ignores. Releasing the view does end the shell since SwiftTerm 1.99, but only once nothing
-	/// holds the view any more, and zsh, having ignored the SIGTERM sent first, is then killed half
-	/// a second later, before it can hang up its jobs itself.
+	/// ignores. Its teardown of a released view, since 1.99, does the same and follows with SIGKILL
+	/// half a second later, which would kill zsh before it can hang up its jobs itself; hence the
+	/// hangup in `deinit` as well.
 	///
 	/// Safe to call more than once and after the shell has already exited: `running` goes false
 	/// as soon as SwiftTerm reaps the child, and a pid that was never assigned is refused so the

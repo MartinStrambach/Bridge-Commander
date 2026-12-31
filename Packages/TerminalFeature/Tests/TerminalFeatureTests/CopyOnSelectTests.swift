@@ -72,6 +72,17 @@ struct CopyOnSelectTests {
 		#expect(pasteboard.string(forType: .string) == "git status")
 	}
 
+	@Test("Select All copies too")
+	func copiesOnSelectAll() {
+		let pasteboard = makePasteboard()
+		defer { pasteboard.releaseGlobally() }
+		let view = makeView(writingTo: pasteboard)
+
+		view.selectAll(nil)
+
+		#expect(pasteboard.string(forType: .string) == "git status")
+	}
+
 	@Test("a copied Claude Code quote loses its gutter")
 	func dropsTheQuoteGutter() {
 		let pasteboard = makePasteboard()
