@@ -1,6 +1,7 @@
 import AppUI
 import GitHosting
 import SwiftUI
+import ToolsIntegration
 
 /// What the action bar's approval slot should render. Resolved by
 /// `RepositoryRowReducer.State.approvalSlot` so the row and the terminal header

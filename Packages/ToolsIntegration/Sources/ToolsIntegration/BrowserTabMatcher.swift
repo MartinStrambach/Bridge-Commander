@@ -1,17 +1,11 @@
 import Foundation
 
 /// A tab open in a browser, addressed the way its AppleScript dictionary can find it again.
-public nonisolated struct BrowserTab: Equatable, Sendable {
-	public let windowId: String
+nonisolated struct BrowserTab: Equatable {
+	let windowId: String
 	/// 1-based position in the window.
-	public let index: Int
-	public let url: String
-
-	public init(windowId: String, index: Int, url: String) {
-		self.windowId = windowId
-		self.index = index
-		self.url = url
-	}
+	let index: Int
+	let url: String
 }
 
 /// Decides which open tab, if any, already shows a page.

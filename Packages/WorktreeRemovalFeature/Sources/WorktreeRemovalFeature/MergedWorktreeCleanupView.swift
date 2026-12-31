@@ -268,6 +268,10 @@ private struct MergedWorktreeRow: View {
 		let chip = RowChip(systemImage: "arrow.triangle.merge", text: worktree.pullRequestLabel, color: .purple)
 		if let url = URL(string: worktree.pullRequestURL) {
 			Link(destination: url) { chip }
+				.environment(\.openURL, OpenURLAction { url in
+					openInBrowser(url)
+					return .handled
+				})
 				.pointerStyle(.link)
 				.help(worktree.provider == .gitlab ? "Open merge request in GitLab" : "Open pull request in GitHub")
 		}

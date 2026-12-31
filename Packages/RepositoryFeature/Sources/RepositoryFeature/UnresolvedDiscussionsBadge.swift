@@ -1,6 +1,7 @@
 import AppUI
 import GitHosting
 import SwiftUI
+import ToolsIntegration
 
 /// Shows the number of unresolved review discussions on the branch's MR/PR and
 /// opens it in the browser when clicked.

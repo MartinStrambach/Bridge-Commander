@@ -6,6 +6,7 @@ import GitActionsMenu
 import GitHosting
 import Settings
 import SwiftUI
+import ToolsIntegration
 import YouTrackMenu
 
 /// The row's "⋯" menu: the action bar items the user placed in it (Settings ▸ Repository Rows).
