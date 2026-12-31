@@ -18,7 +18,7 @@ struct FileDiffViewerView: View {
 		if let diff = store.displayDiff {
 			DiffViewer(
 				diff: diff,
-				isStaged: store.fileIsStaged ?? false,
+				isStaged: store.displayIsStaged,
 				selection: Binding(
 					get: { store.selectedLineIds },
 					set: { store.send(.lineSelectionChanged($0)) }
