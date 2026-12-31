@@ -1,3 +1,4 @@
+import ActivityLog
 import AppKit
 import Dependencies
 import DependenciesMacros
@@ -22,7 +23,10 @@ extension BrowserClient: DependencyKey {
 			@Shared(.switchesToOpenBrowserTab)
 			var switchesToOpenTab = true
 
-			if switchesToOpenTab, await switchToOpenTab(showing: url) {
+			// In a task of its own, so it finishes when the caller's effect is cancelled (the
+			// terminal toolbar's ticket button goes with its panel). A script stopped halfway
+			// would read as "no such tab" and open the page a second time.
+			if switchesToOpenTab, await Task(operation: { await switchToOpenTab(showing: url) }).value {
 				return
 			}
 
@@ -36,13 +40,13 @@ extension BrowserClient: DependencyKey {
 		guard
 			let browser = await runningDefaultBrowser(for: url),
 			await PermissionChecker.requestAutomationPermission(bundleIdentifier: browser.rawValue),
-			let output = await runAppleScript(browser.listTabsScript),
+			let output = await runAppleScript(browser.listTabsScript, in: browser),
 			let tab = BrowserTabMatcher.bestMatch(for: url, in: ScriptableBrowser.parseTabs(output))
 		else {
 			return false
 		}
 
-		return await runAppleScript(browser.activateScript(for: tab)) == "true"
+		return await runAppleScript(browser.activateScript(for: tab), in: browser) == "true"
 	}
 
 	/// Only a running browser is asked for its tabs, because a script would launch it.
@@ -60,12 +64,22 @@ extension BrowserClient: DependencyKey {
 		return browser
 	}
 
-	private static func runAppleScript(_ script: String) async -> String? {
+	private static func runAppleScript(_ script: String, in browser: ScriptableBrowser) async -> String? {
 		let result = await ProcessRunner.run(
 			executableURL: URL(filePath: "/usr/bin/osascript"),
 			arguments: ["-e", script]
 		)
-		return result.success ? result.trimmedOutput : nil
+		guard result.success else {
+			// Only the error's number, which osascript prints last: its text can quote a tab's URL.
+			let errorNumber = result.trimmedError.split(separator: " ").last ?? "no error given"
+			ActivityLog.shared.record(
+				.error,
+				"Switching to an open tab in \(browser.rawValue) failed, opening the page instead: \(errorNumber)"
+			)
+			return nil
+		}
+
+		return result.trimmedOutput
 	}
 }
 
