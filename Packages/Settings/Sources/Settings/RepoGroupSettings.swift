@@ -26,7 +26,8 @@ public nonisolated struct RepoGroupSettings: Codable, Equatable, Sendable {
 	/// Controls whether the Xcode button prefers .xcworkspace, .xcodeproj, or auto-detects.
 	public var xcodeFilePreference: XcodeFilePreference = .auto
 	/// Which gitignored files to copy from the source repository into a newly created worktree:
-	/// `.gitignore` patterns, with the rules of Claude Code's `.worktreeinclude`. Empty = nothing.
+	/// `.gitignore` patterns, with the rules of Claude Code's `.worktreeinclude`. They add to what the repository's own
+	/// `.worktreeinclude` selects.
 	/// Named for the plain paths it used to hold, because it is the key in saved settings and backup files.
 	public var worktreeCopyPaths: [String] = []
 	/// When true and `webIndexPath` is non-empty, shows the Web globe button.

@@ -155,7 +155,7 @@ struct RepositoryRowActionRoutingTests {
 		let store = makeStore()
 
 		await store.send(.createWorktreeButton(.didCreateSuccessfully(
-			copyResult: nil,
+			copyResult: .init(),
 			worktreePath: "/repos/worktrees/app/fix",
 			launch: .terminal
 		)))

@@ -2,6 +2,7 @@ import Dispatch
 import Foundation
 
 public nonisolated enum WorktreeFileCopier {
+	private static let includeFileName = ".worktreeinclude"
 
 	public struct Failure: Equatable, Sendable {
 		public let path: String
@@ -10,9 +11,15 @@ public nonisolated enum WorktreeFileCopier {
 
 	public struct Result: Equatable, Sendable {
 		public let copied: [String]
-		/// Patterns no gitignored file matches.
+		/// Settings patterns no gitignored file matches.
 		public let unmatched: [String]
 		public let failed: [Failure]
+
+		public init(copied: [String] = [], unmatched: [String] = [], failed: [Failure] = []) {
+			self.copied = copied
+			self.unmatched = unmatched
+			self.failed = failed
+		}
 
 		public var hasWarnings: Bool { !unmatched.isEmpty || !failed.isEmpty }
 
@@ -23,20 +30,33 @@ public nonisolated enum WorktreeFileCopier {
 		}
 	}
 
-	/// Copies the gitignored files that `patterns` select from the source repository into the new
-	/// worktree. The patterns are the lines of a `.worktreeinclude`: `.gitignore` syntax, where a
-	/// later `!pattern` takes files back out. Nothing here is fatal: a pattern that selects nothing
-	/// and a file that cannot be copied are reported in the result.
+	/// Copies gitignored files from the source repository into the new worktree: those `patterns`,
+	/// from the settings, select and those the source repository's `.worktreeinclude` does. Both are
+	/// in `.gitignore` syntax, where a later `!pattern` takes files back out of its own list. Nothing
+	/// here is fatal: a settings pattern that selects nothing and a file that cannot be copied are
+	/// reported in the result.
 	public static func copy(patterns: [String], from sourceRepo: URL, to worktree: URL) async -> Result {
-		let match: WorktreeIncludeMatcher.Match
+		var includeFile: [String] = []
+		var unreadable: [Failure] = []
 		do {
-			match = try await WorktreeIncludeMatcher.match(patterns, at: sourceRepo.path)
+			includeFile = try readIncludeFile(in: sourceRepo)
 		}
 		catch {
+			unreadable = [.init(path: includeFileName, reason: error.localizedDescription)]
+		}
+
+		let match: WorktreeIncludeMatcher.Match
+		do {
+			match = try await WorktreeIncludeMatcher.match(
+				settings: patterns,
+				includeFile: includeFile,
+				at: sourceRepo.path
+			)
+		}
+		catch {
+			let sources = patterns + (includeFile.isEmpty ? [] : [includeFileName])
 			return Result(
-				copied: [],
-				unmatched: [],
-				failed: [.init(path: patterns.joined(separator: ", "), reason: error.localizedDescription)]
+				failed: unreadable + [.init(path: sources.joined(separator: ", "), reason: error.localizedDescription)]
 			)
 		}
 
@@ -46,7 +66,19 @@ public nonisolated enum WorktreeFileCopier {
 				continuation.resume(returning: copy(files: match.files, from: sourceRepo, to: worktree))
 			}
 		}
-		return Result(copied: copied, unmatched: match.unmatchedPatterns, failed: failed)
+		return Result(copied: copied, unmatched: match.unmatchedPatterns, failed: unreadable + failed)
+	}
+
+	/// The lines of the repository's `.worktreeinclude`, none when it has no such file.
+	private static func readIncludeFile(in repository: URL) throws -> [String] {
+		do {
+			return try String(contentsOf: repository.appendingPathComponent(includeFileName), encoding: .utf8)
+				.split(whereSeparator: \.isNewline)
+				.map(String.init)
+		}
+		catch CocoaError.fileReadNoSuchFile {
+			return []
+		}
 	}
 
 	private static func copy(

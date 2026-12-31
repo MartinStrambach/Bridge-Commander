@@ -13,7 +13,8 @@ nonisolated enum WorktreeIncludeMatcher {
 		/// Paths relative to the repository, sorted. Files, and clones nested in an ignored folder,
 		/// which git lists as the folder alone, ending in "/".
 		let files: [String]
-		/// Patterns that select nothing on their own, as they were given.
+		/// Settings patterns that select nothing on their own. The file's are left out: it is shared
+		/// by the team, and names files not everyone has.
 		let unmatchedPatterns: [String]
 	}
 
@@ -21,10 +22,17 @@ nonisolated enum WorktreeIncludeMatcher {
 	/// arguments and environment together.
 	private static let maximumPathspecBytes = 200_000
 
-	static func match(_ lines: [String], at repositoryPath: String) async throws -> Match {
-		let patterns = lines.compactMap(pattern(fromLine:))
+	/// What the settings' patterns select, and what the lines of the repository's `.worktreeinclude`
+	/// do. The two are separate lists, so a `!` in one takes nothing out of the other.
+	static func match(
+		settings: [String],
+		includeFile: [String],
+		at repositoryPath: String
+	) async throws -> Match {
+		let patterns = settings.compactMap(pattern(fromLine:))
+		let filePatterns = includeFile.compactMap(pattern(fromLine:))
 		let selecting = patterns.filter { !$0.hasPrefix("!") }
-		guard !selecting.isEmpty else {
+		guard !selecting.isEmpty || filePatterns.contains(where: { !$0.hasPrefix("!") }) else {
 			return Match(files: [], unmatchedPatterns: [])
 		}
 
@@ -32,10 +40,13 @@ nonisolated enum WorktreeIncludeMatcher {
 			["--exclude-standard", "--directory"],
 			at: repositoryPath
 		)
-		let files = try await files(matching: patterns, among: ignored, at: repositoryPath)
+		let settingsFiles = try await files(matching: patterns, among: ignored, at: repositoryPath)
+		let files = try await settingsFiles
+			.union(files(matching: filePatterns, among: ignored, at: repositoryPath))
+			.sorted()
 
 		// With one pattern, a file found is that pattern's.
-		if selecting.count == 1, !files.isEmpty {
+		if selecting.count == 1, !settingsFiles.isEmpty {
 			return Match(files: files, unmatchedPatterns: [])
 		}
 
@@ -104,7 +115,7 @@ nonisolated enum WorktreeIncludeMatcher {
 		matching patterns: [String],
 		among ignored: [String],
 		at repositoryPath: String
-	) async throws -> [String] {
+	) async throws -> Set<String> {
 		// Each path is tried only on the patterns that reach it. Given all of them, a folder one
 		// pattern opens would be open to the rest: `node_modules/.cache/` would let `.env` in.
 		// A `!` pattern only takes files out, so it always applies, in its place in the order.
@@ -121,9 +132,7 @@ nonisolated enum WorktreeIncludeMatcher {
 				)
 			}
 		}
-		return files
-			.filter { !$0.hasSuffix("/") || isClone($0, in: repositoryPath) }
-			.sorted()
+		return files.filter { !$0.hasSuffix("/") || isClone($0, in: repositoryPath) }
 	}
 
 	/// Whether a nested repository holds its own git directory. A linked worktree has a `.git` file

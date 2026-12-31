@@ -218,7 +218,7 @@ struct CommitActionTests {
 		let store = store {
 			$0[GitCommitActionClient.self].createWorktree = { name, startPoint, _, basePath, copyPatterns in
 				requested.withValue { $0.append("\(name) \(startPoint) \(basePath) \(copyPatterns)") }
-				return GitWorktreeFromCommit(folder: folder, copyResult: nil)
+				return GitWorktreeFromCommit(folder: folder, copyResult: .init())
 			}
 		}
 

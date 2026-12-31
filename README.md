@@ -15,7 +15,7 @@ A macOS application for managing Git repositories and worktrees, built with Swif
 - **Pull**: Pull latest changes from remote with one click
 - **Merge Master**: Merge main/master branch into current branch
 - **Checkout Default Branch**: Switch back to the default branch from a feature branch
-- **Create Worktree**: Create new git worktrees from any branch, with the gitignored files (such as `.env`) you choose by `.worktreeinclude` patterns copied in
+- **Create Worktree**: Create new git worktrees from any branch, with the gitignored files (such as `.env`) copied in that the repository's `.worktreeinclude` or the settings select
 - **Delete Worktree**: Remove worktrees safely
 - **Clean Up Merged Worktrees**: Remove the worktrees whose pull request is merged, all at once
 - **Push Changes**: Push commits to remote repository

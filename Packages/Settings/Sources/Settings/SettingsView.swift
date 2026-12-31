@@ -1605,7 +1605,7 @@ public struct SettingsView<Updates: View>: View {
 					.scaledFont(.subheadline)
 					.fontWeight(.semibold)
 				Text(
-					"Gitignored files copied from this repository into each new worktree. Patterns use .gitignore syntax, as in .worktreeinclude; start one with ! to leave files out. A folder taken whole stays whole: to leave a file out of config/, write config/* and then !config/file."
+					"Gitignored files copied from this repository into each new worktree. They add to those the repository's .worktreeinclude selects, and use the same .gitignore syntax. Start one with ! to leave out files this list selects; it does not affect .worktreeinclude. A folder taken whole stays whole: to leave a file out of config/, write config/* and then !config/file."
 				)
 					.scaledFont(.caption)
 					.foregroundColor(.secondary)

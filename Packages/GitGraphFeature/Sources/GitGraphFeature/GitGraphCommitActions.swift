@@ -314,7 +314,8 @@ extension GitGraphReducer {
 
 	private static func worktreeCreatedAlert(for worktree: GitWorktreeFromCommit) -> AlertState<CommitAction.Alert> {
 		var lines = [worktree.folder.path]
-		if let copy = worktree.copyResult, copy.hasWarnings {
+		let copy = worktree.copyResult
+		if copy.hasWarnings {
 			if !copy.unmatched.isEmpty {
 				lines += ["", "No gitignored files in the main repository match:"] + copy.unmatched.map { "• \($0)" }
 			}

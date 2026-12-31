@@ -41,6 +41,7 @@ final class WorktreeFileCopierTests {
 		}
 	}
 
+	/// Copies with `patterns` in the settings.
 	private func copy(_ patterns: String...) async -> WorktreeFileCopier.Result {
 		await WorktreeFileCopier.copy(patterns: patterns, from: sourceRepo, to: worktree)
 	}
@@ -124,6 +125,60 @@ final class WorktreeFileCopierTests {
 	@Test("blank lines and comments are skipped without a warning")
 	func skipsBlankLinesAndComments() async {
 		#expect(await copy("", "   ", "# .env") == .init(copied: [], unmatched: [], failed: []))
+	}
+
+	// MARK: - .worktreeinclude
+
+	@Test("the repository's .worktreeinclude selects files without any settings", arguments: ["\n", "\r\n"])
+	func includeFile(newline: String) async throws {
+		try ignore(".env*", "config/")
+		try write(".env", ".env.local", "config/a", "config/b")
+		try write(".worktreeinclude", contents: ["# Local setup", "", ".env*", "!.env.local", "config/a"]
+			.joined(separator: newline))
+
+		#expect(await copy() == .init(copied: [".env", "config/a"]))
+	}
+
+	@Test("settings add to the .worktreeinclude, each file copied once")
+	func settingsAndIncludeFile() async throws {
+		try ignore(".env", "config/")
+		try write(".env", "config/a", "config/b")
+		try write(".worktreeinclude", contents: ".env\nconfig/a")
+
+		#expect(await copy("config/").copied == [".env", "config/a", "config/b"])
+	}
+
+	@Test("a ! takes nothing out of the other list")
+	func negationStaysInItsList() async throws {
+		try ignore(".env*")
+		try write(".env", ".env.local")
+		try write(".worktreeinclude", contents: ".env*\n!.env")
+
+		#expect(await copy(".env", "!.env.local").copied == [".env", ".env.local"])
+	}
+
+	@Test("only a settings pattern that matches nothing is reported")
+	func unmatchedPatternsOfBothLists() async throws {
+		try ignore(".env")
+		try write(".env")
+		try write(".worktreeinclude", contents: ".env\nnot-everyone-has-this")
+
+		#expect(await copy("gone.txt") == .init(copied: [".env"], unmatched: ["gone.txt"]))
+	}
+
+	@Test("a .worktreeinclude that cannot be read is reported, and the settings still apply")
+	func unreadableIncludeFile() async throws {
+		try ignore(".env")
+		try write(".env")
+		try fm.createDirectory(
+			at: sourceRepo.appendingPathComponent(".worktreeinclude"),
+			withIntermediateDirectories: true
+		)
+
+		let result = await copy(".env")
+
+		#expect(result.copied == [".env"])
+		#expect(result.failed.map(\.path) == [".worktreeinclude"])
 	}
 
 	// MARK: - What is left behind
