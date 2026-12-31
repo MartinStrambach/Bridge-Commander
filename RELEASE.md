@@ -39,15 +39,17 @@ Produces a Developer ID signed, notarized, stapled `.dmg` suitable for distribut
 
 ## Version
 
+Versions are `YYYY.M.PATCH`: the year and month of the release, the month without a leading zero, and a patch number that starts at 0 each month. The first is `2027.1.0`, which follows `0.9.7`.
+
 Bump the version on `main` before releasing:
 
 ```sh
-make bump                   # patch: 0.9.2 -> 0.9.3
-make bump VERSION=0.10.0    # anything else, only when asked for
+make bump                     # the next version for today: 2027.1.0, 2027.1.1, … then 2027.2.0
+make bump VERSION=2027.1.0    # a specific one, only when asked for
 git push
 ```
 
-`make bump` sets `MARKETING_VERSION` in both configurations (`CFBundleVersion` follows it) and commits `chore: bump version to <version>`. Release a patch unless a minor or major version is asked for.
+`make bump` sets `MARKETING_VERSION` in both configurations and commits `chore: bump version to <version>`. `CURRENT_PROJECT_VERSION` (`CFBundleVersion`) is `$(MARKETING_VERSION)`, and Sparkle compares versions by it, so the version must increase with every release; `make bump` refuses a lower one. For the same reason there is no way back to `0.x` or `1.x` numbers once a `2027.x` release is out.
 
 ## Release
 
@@ -94,10 +96,6 @@ The release also carries `appcast.xml`, the Sparkle feed for this version (`scri
 The target does **not** rebuild — run `make release` first. It refuses to publish if the working tree is dirty, `HEAD` is not pushed, the DMG is missing or unstapled, the DMG was built from a different commit than `HEAD`, or a release for that version already exists.
 
 `make build-release` records the source commit in `dist/.build-revision` (gitignored); the freshness check compares it against `HEAD`. DMGs built before this file existed are treated as stale and must be rebuilt.
-
-## Version bump
-
-Edit `MARKETING_VERSION` in `BridgeCommander.xcodeproj/project.pbxproj` (bump it in both the Debug and Release configurations), then `make release`. `CURRENT_PROJECT_VERSION` (`CFBundleVersion`) is `$(MARKETING_VERSION)`. Sparkle compares versions by `CFBundleVersion`, so it must increase with every release. It used to be a constant `1`, which every release would have shared.
 
 ## Troubleshooting
 
