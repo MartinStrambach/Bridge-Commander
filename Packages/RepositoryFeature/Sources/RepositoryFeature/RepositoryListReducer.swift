@@ -321,6 +321,9 @@ struct RepositoryListReducer {
 	@Dependency(ClaudePaneClient.self)
 	private var claudePaneClient
 
+	@Dependency(RemovedWorktreeLeftoversClient.self)
+	private var removedWorktreeLeftoversClient
+
 	var body: some Reducer<State, Action> {
 		Reduce { state, action in
 			switch action {
@@ -726,7 +729,7 @@ struct RepositoryListReducer {
 				// Permission checks deliberately don't hang off the scan: refreshRepositories
 				// routes through here, so every ⌘R used to re-run them (see .checkPermissions).
 				return .merge(
-					.run { send in
+					.run { [removedWorktreeLeftoversClient] send in
 						await withTaskGroup(of: (String, Int, [ScannedRepository]).self) { group in
 							for scan in scans {
 								group.addTask {
@@ -739,6 +742,7 @@ struct RepositoryListReducer {
 							}
 						}
 						await send(.scanCompleted)
+						await removedWorktreeLeftoversClient.delete(paths)
 					}
 					.cancellable(id: CancellableId.scan, cancelInFlight: true)
 				)

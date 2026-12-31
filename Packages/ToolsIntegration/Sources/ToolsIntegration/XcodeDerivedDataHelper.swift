@@ -1,8 +1,10 @@
 import Foundation
+import ProcessExecution
 
 public nonisolated enum XcodeDerivedDataHelper {
 
-	/// Deletes Xcode DerivedData folders associated with the given worktree path.
+	/// Deletes Xcode DerivedData folders associated with the given worktree path. They are gone
+	/// from DerivedData on return, while their files are deleted in the background.
 	/// - Parameter path: The path of the worktree whose DerivedData should be removed.
 	/// - Throws: An error if any matching DerivedData folder cannot be removed.
 	public static func deleteDerivedData(forWorktreePath path: String) throws {
@@ -10,9 +12,24 @@ public nonisolated enum XcodeDerivedDataHelper {
 	}
 
 	static func deleteDerivedData(forWorktreePath path: String, in derivedDataURL: URL) throws {
-		for folderURL in derivedDataFolders(forWorktreePath: path, in: derivedDataURL) {
+		let folderURLs = derivedDataFolders(forWorktreePath: path, in: derivedDataURL)
+		trash(in: derivedDataURL).discard(folderURLs.map(\.path))
+		// Any that could not be moved.
+		for folderURL in folderURLs where FileManager.default.fileExists(atPath: folderURL.path) {
 			try removeFolder(at: folderURL)
 		}
+	}
+
+	/// Deletes, in the background, what ``deleteDerivedData(forWorktreePath:)`` left when the app
+	/// quit before all of it was deleted.
+	public static func deleteLeftovers() {
+		trash(in: DerivedDataUsageScanner.defaultDerivedDataURL).deleteLeftovers()
+	}
+
+	/// Inside DerivedData, which can be on a volume of its own, and hidden, so it is not taken for
+	/// a project's folder.
+	static func trash(in derivedDataURL: URL) -> BackgroundTrash {
+		BackgroundTrash(folder: derivedDataURL.appending(path: ".bridge-commander-trash").path)
 	}
 
 	/// Whether ``deleteDerivedData(forWorktreePath:)`` would delete anything, so a confirmation

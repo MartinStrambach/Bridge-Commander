@@ -105,6 +105,22 @@ struct XcodeDerivedDataHelperTests {
 		#expect(!FileManager.default.fileExists(atPath: second.path))
 	}
 
+	@Test("what is still being deleted is no DerivedData folder, and is gone in the end")
+	func deletesInTheBackground() async throws {
+		let derivedData = try makeDerivedDataDirectory()
+		defer { try? FileManager.default.removeItem(at: derivedData) }
+		_ = try addFolder(named: "App-abcdef", workspacePath: "\(worktreePath)/App.xcodeproj", in: derivedData)
+
+		try XcodeDerivedDataHelper.deleteDerivedData(forWorktreePath: worktreePath, in: derivedData)
+
+		#expect(XcodeDerivedDataHelper.derivedDataFolders(forWorktreePath: worktreePath, in: derivedData).isEmpty)
+		#expect(DerivedDataUsageScanner.classifyFolders(in: derivedData).isEmpty)
+		for _ in 0 ..< 200 where try !FileManager.default.contentsOfDirectory(atPath: derivedData.path).isEmpty {
+			try await Task.sleep(for: .milliseconds(50))
+		}
+		#expect(try FileManager.default.contentsOfDirectory(atPath: derivedData.path).isEmpty)
+	}
+
 	@Test("finds the folders a deletion would remove, and none for a worktree Xcode never built")
 	func findsOnlyFoldersOfTheWorktree() throws {
 		let derivedData = try makeDerivedDataDirectory()
