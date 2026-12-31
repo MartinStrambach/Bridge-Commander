@@ -6,14 +6,14 @@ import Foundation
 /// style), and wraps the quote itself, so every row on screen — continuation rows included —
 /// starts with the message indent and `▎ `. Those are real cells, and a terminal copies them like
 /// any other text: a quoted sentence selected across two rows came out as `…in\n  ▎ decision…`.
-enum ClaudeQuoteGutter {
+public enum ClaudeQuoteGutter {
 	/// The left side of Claude Code's `quote` border style, U+258E LEFT ONE QUARTER BLOCK.
 	static let bar: Character = "\u{258E}"
 
 	/// Strips the gutter — leading spaces, `▎` and the space after it, repeated for a nested
 	/// quote — from every line that starts with one, and the padding Claude leaves at the end of
 	/// such a line. Other lines, and a `▎` anywhere but the start of a line, are left as they are.
-	static func strip(_ text: String) -> String {
+	public static func strip(_ text: String) -> String {
 		guard text.contains(bar) else {
 			return text
 		}

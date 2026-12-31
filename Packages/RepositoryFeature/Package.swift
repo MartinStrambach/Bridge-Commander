@@ -8,6 +8,7 @@ let package = Package(
 		.library(name: "RepositoryFeature", targets: ["RepositoryFeature"]),
 	],
 	dependencies: [
+		.package(path: "../ClaudeCode"),
 		.package(url: "https://github.com/pointfreeco/swift-composable-architecture.git", from: "1.27.1", traits: ["ComposableArchitecture2Deprecations", "ComposableArchitecture2DeprecationOverloads"]),
 		.package(path: "../GitCore"),
 		.package(path: "../GitGraphFeature"),
@@ -29,6 +30,7 @@ let package = Package(
 		.target(
 			name: "RepositoryFeature",
 			dependencies: [
+				.product(name: "ClaudeCode", package: "ClaudeCode"),
 				.product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
 				.product(name: "GitCore", package: "GitCore"),
 				.product(name: "GitGraphFeature", package: "GitGraphFeature"),
@@ -51,6 +53,7 @@ let package = Package(
 			name: "RepositoryFeatureTests",
 			dependencies: [
 				"RepositoryFeature",
+				.product(name: "ClaudeCode", package: "ClaudeCode"),
 				.product(name: "ActionButtons", package: "ActionButtons"),
 				.product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
 				.product(name: "GitCore", package: "GitCore"),

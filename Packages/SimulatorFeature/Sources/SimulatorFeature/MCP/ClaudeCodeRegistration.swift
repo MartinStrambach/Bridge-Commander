@@ -1,3 +1,4 @@
+import ClaudeCode
 import Foundation
 import ProcessExecution
 
@@ -30,18 +31,9 @@ public nonisolated enum ClaudeCodeRegistration {
 		return (try? encoder.encode(json)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
 	}
 
-	/// Claude Code's global config: `~/.claude.json`, or `.claude.json` inside `CLAUDE_CONFIG_DIR`
-	/// when that is set (read from this app's environment, like `ClaudeSession` does).
-	static var configFile: URL {
-		if let directory = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"], !directory.isEmpty {
-			return URL(fileURLWithPath: directory).appending(component: ".claude.json")
-		}
-		return FileManager.default.homeDirectoryForCurrentUser.appending(component: ".claude.json")
-	}
-
 	/// Whether the user-scope config already has the server.
 	public static func isRegistered() -> Bool {
-		guard let data = try? Data(contentsOf: configFile) else {
+		guard let data = try? Data(contentsOf: ClaudeConfig.globalFile()) else {
 			return false
 		}
 		return isRegistered(inConfig: data)

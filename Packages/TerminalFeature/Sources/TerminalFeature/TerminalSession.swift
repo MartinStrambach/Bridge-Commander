@@ -1,3 +1,4 @@
+import ClaudeCode
 import Foundation
 
 public enum TerminalSessionStatus: Equatable, Sendable {
@@ -81,7 +82,7 @@ public struct TerminalSession: Identifiable, Equatable, Sendable {
 		self.startingDirectory = startingDirectory ?? repositoryPath
 		let command = startupCommand?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 		self.startupCommand = command.isEmpty ? nil : command
-		let resumeCommand = claudeSessionId.flatMap { ClaudeSession.resumeCommand(sessionId: $0) }
+		let resumeCommand = claudeSessionId.flatMap { ClaudeCommand.resume(sessionId: $0) }
 		self.resumedClaudeSessionId = resumeCommand == nil ? nil : claudeSessionId
 		self.commandToType = resumeCommand ?? self.startupCommand
 		self.runsCommandOnce = runsCommandOnce

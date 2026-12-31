@@ -1,4 +1,5 @@
 import AppKit
+import ClaudeCode
 import Foundation
 import SwiftTerm
 import Testing
@@ -27,31 +28,6 @@ private func eventually(
 @Suite(.serialized)
 struct ClaudeSessionTests {
 	private let sessionId = "948fa96a-ed30-4a60-ad45-46cd868d3433"
-
-	// MARK: - The record
-
-	@Test func readsTheSessionIdOfTheProcessNamedInTheRecord() {
-		let record = Data(#"{"pid":3657,"sessionId":"\#(sessionId)","cwd":"/repos/alpha","kind":"interactive"}"#.utf8)
-
-		#expect(ClaudeSession.id(fromRecord: record, processId: 3657) == sessionId)
-	}
-
-	@Test func refusesARecordForAnotherProcess() {
-		let record = Data(#"{"pid":3657,"sessionId":"\#(sessionId)"}"#.utf8)
-
-		#expect(ClaudeSession.id(fromRecord: record, processId: 4901) == nil)
-	}
-
-	@Test func refusesASessionIdThatIsNotAUUID() {
-		let record = Data(#"{"pid":3657,"sessionId":"x; rm -rf ~"}"#.utf8)
-
-		#expect(ClaudeSession.id(fromRecord: record, processId: 3657) == nil)
-		#expect(ClaudeSession.resumeCommand(sessionId: "x; rm -rf ~") == nil)
-	}
-
-	@Test func refusesARecordInAnUnexpectedShape() {
-		#expect(ClaudeSession.id(fromRecord: Data("[]".utf8), processId: 3657) == nil)
-	}
 
 	// MARK: - The session
 
@@ -108,7 +84,7 @@ struct ClaudeSessionTests {
 		// The pid exists from the fork on, but until the exec lands it is not yet `claude`, and
 		// would read as "no session" for that reason alone.
 		try #require(await eventually {
-			PtyForegroundProcess.arguments(ofProcess: pid).map(PtyForegroundProcess.isClaude(arguments:)) == true
+			PtyForegroundProcess.arguments(ofProcess: pid).map(ClaudeProcess.isClaude(arguments:)) == true
 		})
 
 		#expect(ClaudeSession.id(inForegroundOf: view.process.childfd, sessionsDirectory: sessions) == nil)

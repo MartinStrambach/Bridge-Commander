@@ -36,6 +36,7 @@
 		93B1A0022FF0000100AE9EB8 /* CreateWorktreeFeature */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = CreateWorktreeFeature; path = Packages/CreateWorktreeFeature; sourceTree = "<group>"; };
 		93B1A0012FF0000100AE9EB8 /* SimulatorFeature */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = SimulatorFeature; path = Packages/SimulatorFeature; sourceTree = "<group>"; };
 		93E7A1D42FB0000100AE9EB8 /* YouTrackMenu */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = YouTrackMenu; path = Packages/YouTrackMenu; sourceTree = "<group>"; };
+		93C1AC012FF3000100AE9EB8 /* ClaudeCode */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = ClaudeCode; path = Packages/ClaudeCode; sourceTree = "<group>"; };
 		93D1FF012FF1000100AE9EB8 /* DiffModelMapping */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = DiffModelMapping; path = Packages/DiffModelMapping; sourceTree = "<group>"; };
 		93AC72012FF2000100AE9EB8 /* KeychainStorage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = KeychainStorage; path = Packages/KeychainStorage; sourceTree = "<group>"; };
 		93B1A0032FF3000100AE9EB8 /* WorktreeRemovalFeature */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = WorktreeRemovalFeature; path = Packages/WorktreeRemovalFeature; sourceTree = "<group>"; };
@@ -103,6 +104,7 @@
 				932CED7F2F793C71004ED67F /* ToolsIntegration */,
 				93B1A0032FF3000100AE9EB8 /* WorktreeRemovalFeature */,
 				93E7A1D42FB0000100AE9EB8 /* YouTrackMenu */,
+				93C1AC012FF3000100AE9EB8 /* ClaudeCode */,
 				93351BB62ECD3F1A006D4609 /* BridgeCommander */,
 				93351BB52ECD3F1A006D4609 /* Products */,
 			);
