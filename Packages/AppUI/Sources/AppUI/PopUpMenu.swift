@@ -132,20 +132,7 @@ public struct PopUpMenuButton<Label: View>: View {
 		}
 		.buttonStyle(.plain)
 		.onHover { isHovered = $0 }
-		// Dropped from the button's bottom edge, as a pull-down's menu is. `popUp` runs the menu's
-		// tracking loop and returns once it closes, after the chosen item's action has run.
-		.appKitPresentation(isPresented: $isMenuOpen) { anchor, ended in
-			var sharedText: String?
-			NSMenu(entries: entries(), share: { sharedText = $0 })
-				.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.isFlipped ? anchor.bounds.maxY + 4 : -4), in: anchor)
-			// The button stays highlighted while the picker is open, as it is while the menu is.
-			if let sharedText {
-				SharePicker.show(sharedText, below: anchor, ended: ended)
-			}
-			else {
-				ended()
-			}
-		}
+		.popUpMenu(isPresented: $isMenuOpen, entries: entries)
 		.accessibilityHint("Shows a menu")
 	}
 }
@@ -186,6 +173,27 @@ public struct PopUpMenuTitle: View {
 }
 
 extension View {
+	/// Drops a menu of `entries` from the view's bottom edge, as a pull-down's menu is. `popUp`
+	/// runs the menu's tracking loop and returns once it closes, after the chosen item's action
+	/// has run.
+	func popUpMenu(
+		isPresented: Binding<Bool>,
+		entries: @escaping @MainActor () -> [PopUpMenuEntry]
+	) -> some View {
+		appKitPresentation(isPresented: isPresented) { anchor, ended in
+			var sharedText: String?
+			NSMenu(entries: entries(), share: { sharedText = $0 })
+				.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.isFlipped ? anchor.bounds.maxY + 4 : -4), in: anchor)
+			// The button stays highlighted while the picker is open, as it is while the menu is.
+			if let sharedText {
+				SharePicker.show(sharedText, below: anchor, ended: ended)
+			}
+			else {
+				ended()
+			}
+		}
+	}
+
 	/// The space `PopUpMenuButton` leaves around its label, shared with the progress view that
 	/// stands in for it.
 	func popUpMenuLabelPadding() -> some View {

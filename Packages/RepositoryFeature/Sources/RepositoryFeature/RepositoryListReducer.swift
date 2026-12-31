@@ -1,6 +1,7 @@
 import ActionButtons
 import ActivityLog
 import AppKit
+import CloneRepositoryFeature
 import ComposableArchitecture
 import CreateWorktreeFeature
 import Foundation
@@ -96,6 +97,9 @@ struct RepositoryListReducer {
 		@Presents
 		var mergedCleanup: MergedWorktreeCleanupReducer.State?
 
+		@Presents
+		var cloneRepository: CloneRepositoryReducer.State?
+
 		fileprivate var isSystemEventsPermissionGranted: Bool?
 		fileprivate var isPermissionWarningDismissed = false
 		/// Guards against a second osascript probe while one is still running: launch triggers
@@ -142,6 +146,7 @@ struct RepositoryListReducer {
 		case addRepositoryFailed(String)
 		case addRepositorySucceeded(rootPath: String, scanned: [ScannedRepository])
 		case alert(PresentationAction<Alert>)
+		case cloneRepository(PresentationAction<CloneRepositoryReducer.Action>)
 		case checkAccessibilityPermission
 		case checkPermissions
 		case checkSystemEventsPermission
@@ -175,6 +180,7 @@ struct RepositoryListReducer {
 		enum ViewAction {
 			case activeTerminalFilterChanged(Bool)
 			case clearButtonTapped
+			case cloneRepositoryButtonTapped
 			case addRepository(String)
 			case didBecomeActive
 			case dismissAccessibilityPermissionWarningButtonTapped
@@ -597,6 +603,10 @@ struct RepositoryListReducer {
 			case let .view(.addRepository(path)):
 				return .send(.addRepository(path))
 
+			case .view(.cloneRepositoryButtonTapped):
+				state.cloneRepository = CloneRepositoryReducer.State(trackedRepoPaths: state.trackedRepoPaths)
+				return .none
+
 			case .view(.openAutomationSettingsButtonTapped):
 				return .run { _ in
 					if
@@ -700,6 +710,20 @@ struct RepositoryListReducer {
 					sortGroupsByTrackedOrder(in: &state)
 				}
 				return watchRepositories(in: &state)
+
+			// MARK: - Clone Repository
+
+			case let .cloneRepository(.presented(.delegate(.cloned(path)))):
+				state.cloneRepository = nil
+				let normalized = normalizePath(path)
+				// Still tracked from before its folder was deleted: adding it again would do nothing,
+				// while a scan finds what is there now.
+				return state.trackedRepoPaths.contains(normalized)
+					? rescanGroup(normalized, in: &state)
+					: .send(.addRepository(normalized))
+
+			case .cloneRepository:
+				return .none
 
 			// MARK: - Full Scan (all tracked repos)
 
@@ -1495,6 +1519,9 @@ struct RepositoryListReducer {
 		.ifLet(\.$alert, action: \.alert)
 		.ifLet(\.$mergedCleanup, action: \.mergedCleanup) {
 			MergedWorktreeCleanupReducer()
+		}
+		.ifLet(\.$cloneRepository, action: \.cloneRepository) {
+			CloneRepositoryReducer()
 		}
 		.ifLet(\.terminalLayout, action: \.terminalLayout) {
 			TerminalLayoutReducer()

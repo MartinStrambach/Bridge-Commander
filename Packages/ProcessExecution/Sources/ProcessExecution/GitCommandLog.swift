@@ -23,15 +23,16 @@ nonisolated enum GitCommandLog {
 		ActivityLog.shared.record(
 			failed ? .error : .git,
 			"git \(commandLine(arguments)) (in \(repositoryPath)) → exit \(result.exitCode) in \(duration.activityLogDescription)",
-			details: failed ? truncated(result.trimmedError, to: maximumErrorLength) : nil
+			details: failed ? truncated(result.trimmedErrorWithoutProgress.redactingURLCredentials, to: maximumErrorLength) : nil
 		)
 	}
 
 	/// The arguments as they would be typed, quoted where needed; a long argument (a commit
-	/// message) is cut short and a multi-line one kept on one line.
+	/// message) is cut short and a multi-line one kept on one line. Credentials in a URL (one
+	/// being cloned) are left out, before the cut, which could take the `@` they are found by.
 	static func commandLine(_ arguments: [String]) -> String {
 		arguments.map { argument in
-			let single = truncated(argument.replacing("\n", with: "\\n"), to: maximumArgumentLength)
+			let single = truncated(argument.redactingURLCredentials.replacing("\n", with: "\\n"), to: maximumArgumentLength)
 			return single.isEmpty || single.contains(where: { $0.isWhitespace || $0 == "'" || $0 == "\"" })
 				? "'\(single.replacing("'", with: "'\\''"))'"
 				: single

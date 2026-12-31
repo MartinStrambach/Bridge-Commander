@@ -2,6 +2,7 @@ import Foundation
 
 /// Unified error type for all Git operations
 public enum GitError: LocalizedError, Equatable {
+	case cloneFailed(String)
 	case pullFailed(String)
 	/// `headBranch` is the branch HEAD was on when the push ran (nil when detached), which git's
 	/// message leaves out for a `HEAD` refspec. See `nonFastForwardRejection`.
@@ -29,6 +30,8 @@ public enum GitError: LocalizedError, Equatable {
 
 	public var errorDescription: String? {
 		switch self {
+		case let .cloneFailed(message):
+			"Failed to clone: \(message)"
 		case let .pullFailed(message):
 			"Failed to pull: \(message)"
 		case let .pushFailed(message, _):
