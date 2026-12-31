@@ -140,7 +140,7 @@ public struct PopUpMenuButton<Label: View>: View {
 		}
 		.buttonStyle(.plain)
 		.onHover { isHovered = $0 }
-		.popUpMenu(isPresented: $isMenuOpen, entries: entries)
+		.popUpMenu(isPresented: isMenuOpen, onEnd: { isMenuOpen = false }, entries: entries)
 		.accessibilityHint("Shows a menu")
 	}
 }
@@ -172,7 +172,7 @@ public struct ActionMenuButton: View {
 		ActionButton(icon: icon, tooltip: tooltip, isProcessing: isProcessing) {
 			isMenuOpen = true
 		}
-		.popUpMenu(isPresented: $isMenuOpen, entries: entries)
+		.popUpMenu(isPresented: isMenuOpen, onEnd: { isMenuOpen = false }, entries: entries)
 		.accessibilityHint("Shows a menu")
 	}
 }
@@ -217,10 +217,11 @@ extension View {
 	/// runs the menu's tracking loop and returns once it closes, after the chosen item's action
 	/// has run.
 	func popUpMenu(
-		isPresented: Binding<Bool>,
+		isPresented: Bool,
+		onEnd: @escaping @MainActor () -> Void,
 		entries: @escaping @MainActor () -> [PopUpMenuEntry]
 	) -> some View {
-		appKitPresentation(isPresented: isPresented) { anchor, ended in
+		appKitPresentation(isPresented: isPresented, onEnd: onEnd) { anchor, ended in
 			var sharedText: String?
 			NSMenu(entries: entries(), share: { sharedText = $0 })
 				.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.isFlipped ? anchor.bounds.maxY + 4 : -4), in: anchor)
