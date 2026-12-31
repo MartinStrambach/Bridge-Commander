@@ -127,7 +127,10 @@ nonisolated enum GitChangeClassifier {
 
 	static func classify(_ events: [FileSystemEvent], targets: [GitWatchTarget]) -> Classification {
 		var result = Classification()
-		for event in events {
+		// A removed worktree's build output being deleted, up to hundreds of thousands of files.
+		// Also when events were lost, which such a burst can cause: nothing in there shows in a row.
+		let trashFolders = Set(targets.map { $0.commonGitDirectory + "/" + GitWorktreeRemover.trashFolderName })
+		for event in events where !trashFolders.contains(where: { isWithin(event.path, $0) }) {
 			classify(event, targets: targets, into: &result)
 		}
 		return result

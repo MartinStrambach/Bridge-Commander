@@ -154,6 +154,13 @@ struct GitRepositoryWatcherTests {
 		#expect(classify(FileSystemEvent(path: "/", mustRescan: true)).kinds == ["/r": .status, "/r-feature": .status])
 	}
 
+	@Test("deleting a removed worktree's build output refreshes nothing, even when events are lost")
+	func trashIsIgnored() {
+		let trash = "/r/.git/" + GitWorktreeRemover.trashFolderName
+		#expect(classify(FileSystemEvent(path: trash + "/deleting-1/0-.build/index", isCreatedOrRemoved: true)) == .init())
+		#expect(classify(FileSystemEvent(path: trash + "/deleting-1", mustRescan: true)) == .init())
+	}
+
 	@Test
 	func watchRootsSkipDirectoriesAnotherRootAlreadyCovers() {
 		#expect(GitChangeClassifier.watchRoots(for: [main, feature]) == ["/r", "/r-feature"])
