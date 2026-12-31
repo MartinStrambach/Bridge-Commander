@@ -38,6 +38,7 @@
 		93E7A1D42FB0000100AE9EB8 /* YouTrackMenu */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = YouTrackMenu; path = Packages/YouTrackMenu; sourceTree = "<group>"; };
 		93D1FF012FF1000100AE9EB8 /* DiffModelMapping */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = DiffModelMapping; path = Packages/DiffModelMapping; sourceTree = "<group>"; };
 		93AC72012FF2000100AE9EB8 /* KeychainStorage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = KeychainStorage; path = Packages/KeychainStorage; sourceTree = "<group>"; };
+		93B1A0032FF3000100AE9EB8 /* WorktreeRemovalFeature */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = WorktreeRemovalFeature; path = Packages/WorktreeRemovalFeature; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -100,6 +101,7 @@
 				93D4B2C12FAB515100AE9EB8 /* StagingFeature */,
 				932CED7E2F793C71004ED67F /* TerminalFeature */,
 				932CED7F2F793C71004ED67F /* ToolsIntegration */,
+				93B1A0032FF3000100AE9EB8 /* WorktreeRemovalFeature */,
 				93E7A1D42FB0000100AE9EB8 /* YouTrackMenu */,
 				93351BB62ECD3F1A006D4609 /* BridgeCommander */,
 				93351BB52ECD3F1A006D4609 /* Products */,
