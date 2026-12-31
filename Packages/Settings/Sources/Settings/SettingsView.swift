@@ -1620,13 +1620,11 @@ public struct SettingsView<Updates: View>: View {
 				Text("Files to copy into new worktrees")
 					.scaledFont(.subheadline)
 					.fontWeight(.semibold)
-				Text("Relative paths to files or directories copied from this repository into each new worktree.")
-					.scaledFont(.caption)
-					.foregroundColor(.secondary)
+				WorktreeCopyPatternsHelp()
 
 				ForEach(Array(settings.worktreeCopyPaths.enumerated()), id: \.offset) { index, path in
 					HStack {
-						TextField("e.g. .env or config/local/", text: Binding(
+						TextField("e.g. .env* or config/local/", text: Binding(
 							get: { path },
 							set: { newValue in
 								var updated = settings.worktreeCopyPaths
@@ -1647,7 +1645,7 @@ public struct SettingsView<Updates: View>: View {
 							Image(systemName: "minus.circle")
 						}
 						.buttonStyle(.borderless)
-						.help("Remove path")
+						.help("Remove pattern")
 					}
 				}
 
@@ -1656,13 +1654,75 @@ public struct SettingsView<Updates: View>: View {
 					updated.append("")
 					store.send(.setGroupWorktreeCopyPaths(groupId: groupId, value: updated))
 				} label: {
-					Label("Add path", systemImage: "plus.circle")
+					Label("Add pattern", systemImage: "plus.circle")
 						.scaledFont(.caption)
 				}
 				.buttonStyle(.borderless)
 				.padding(.top, 2)
 			}
 		}
+	}
+}
+
+/// How the patterns under "Files to copy into new worktrees" work: a sentence, and the examples
+/// folded away until asked for.
+struct WorktreeCopyPatternsHelp: View {
+	@State
+	var isExpanded = false
+
+	private static let examples: [LocalizedStringKey] = [
+		"`.env` – in any folder, except ignored ones such as `node_modules/`",
+		"`/.env` – only in the repository's root folder",
+		"`config/local/` – the whole folder",
+		"`vendor/**/config.json` – at any depth inside `vendor/`",
+		"`.env*`, and `!.env.test` as a separate entry below it – all of them but `.env.test`",
+		"`config/*`, and `!config/secret` as a separate entry below it – all but that file. Below `config/` the `!` would do nothing",
+	]
+
+	private static let precedence: [LocalizedStringKey] = [
+		"In this list, the last pattern that matches a file wins, so put `!` entries below the ones they narrow.",
+		"A file is copied if this list or the repository's `.worktreeinclude` selects it. A `!` here does not stop `.worktreeinclude` from copying a file, nor the other way round.",
+	]
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 6) {
+			Text("Gitignored files copied from this repository into each new worktree, one `.gitignore` pattern per entry.")
+
+			Button {
+				withAnimation(.easeInOut(duration: 0.2)) { isExpanded.toggle() }
+			} label: {
+				HStack(spacing: 4) {
+					Image(systemName: "chevron.right")
+						.rotationEffect(.degrees(isExpanded ? 90 : 0))
+						.accessibilityHidden(true)
+					Text("Examples and precedence")
+				}
+				.contentShape(Rectangle())
+			}
+			.buttonStyle(.plain)
+			.accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+
+			if isExpanded {
+				bullets(Self.examples)
+				Text("Which pattern wins:")
+				bullets(Self.precedence)
+			}
+		}
+		.scaledFont(.caption)
+		.foregroundStyle(.secondary)
+		.fixedSize(horizontal: false, vertical: true)
+	}
+
+	private func bullets(_ lines: [LocalizedStringKey]) -> some View {
+		VStack(alignment: .leading, spacing: 2) {
+			ForEach(lines.indices, id: \.self) { index in
+				HStack(alignment: .firstTextBaseline, spacing: 4) {
+					Text(verbatim: "•")
+					Text(lines[index])
+				}
+			}
+		}
+		.padding(.leading, 6)
 	}
 }
 

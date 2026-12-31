@@ -24,22 +24,22 @@ public struct GitCommitActionClient: Sendable {
 		_ checkout: Bool,
 		_ at: String
 	) async throws -> Void
-	/// Returns the new worktree's folder and, when there were paths to copy, how copying went.
+	/// Returns the new worktree's folder and how copying gitignored files into it went.
 	public var createWorktree: @Sendable (
 		_ branchName: String,
 		_ startPoint: String,
 		_ at: String,
 		_ worktreeBasePath: String,
-		_ copyPaths: [String]
+		_ copyPatterns: [String]
 	) async throws -> GitWorktreeFromCommit
 }
 
 /// A worktree added from the graph.
 public struct GitWorktreeFromCommit: Equatable, Sendable {
 	public let folder: URL
-	public let copyResult: WorktreeFileCopier.Result?
+	public let copyResult: WorktreeFileCopier.Result
 
-	public init(folder: URL, copyResult: WorktreeFileCopier.Result?) {
+	public init(folder: URL, copyResult: WorktreeFileCopier.Result) {
 		self.folder = folder
 		self.copyResult = copyResult
 	}
@@ -73,7 +73,7 @@ extension GitCommitActionClient: DependencyKey {
 					repositoryPath: at
 				)
 			},
-			createWorktree: { branchName, startPoint, at, worktreeBasePath, copyPaths in
+			createWorktree: { branchName, startPoint, at, worktreeBasePath, copyPatterns in
 				let folder = try await GitWorktreeCreator.createWorktree(
 					branchName: branchName,
 					startPoint: startPoint,
@@ -82,9 +82,11 @@ extension GitCommitActionClient: DependencyKey {
 				)
 				// Copied from the main repository, where untracked files such as local config live.
 				let source = GitDirectoryResolver.resolveMainRepositoryPath(at: at) ?? at
-				let copyResult: WorktreeFileCopier.Result? = copyPaths.isEmpty
-					? nil
-					: WorktreeFileCopier.copy(paths: copyPaths, from: URL(fileURLWithPath: source), to: folder)
+				let copyResult = await WorktreeFileCopier.copy(
+					patterns: copyPatterns,
+					from: URL(fileURLWithPath: source),
+					to: folder
+				)
 				return GitWorktreeFromCommit(folder: folder, copyResult: copyResult)
 			}
 		)

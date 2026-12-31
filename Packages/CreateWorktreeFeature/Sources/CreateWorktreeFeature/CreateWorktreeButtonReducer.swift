@@ -213,7 +213,7 @@ public struct CreateWorktreeButtonReducer {
 		case confirmCreation
 		case errorAlert(PresentationAction<ErrorAlert>)
 		case didCreateSuccessfully(
-			copyResult: WorktreeFileCopier.Result?,
+			copyResult: WorktreeFileCopier.Result,
 			warnings: [String] = [],
 			worktreePath: String,
 			launch: WorktreeTerminalLaunch?
@@ -495,13 +495,13 @@ public struct CreateWorktreeButtonReducer {
 
 				state.showCreateDialog = false
 				state.isCreating = true
-				let copyPaths = state.groupSettings[state.repositoryPath]?.worktreeCopyPaths ?? []
+				let copyPatterns = state.groupSettings[state.repositoryPath]?.worktreeCopyPaths ?? []
 				let launch = Self.launch(for: state.followUp, claudePrompt: state.claudePrompt)
 				return .run { [
 					request,
 					path = state.repositoryPath,
 					worktreeBasePath = state.worktreeBasePath,
-					copyPaths,
+					copyPatterns,
 					launch
 				] send in
 					do {
@@ -509,7 +509,7 @@ public struct CreateWorktreeButtonReducer {
 							request,
 							repositoryPath: path,
 							worktreeBasePath: worktreeBasePath,
-							copyPaths: copyPaths
+							copyPatterns: copyPatterns
 						)
 						await send(.didCreateSuccessfully(
 							copyResult: copyResult,
@@ -526,16 +526,16 @@ public struct CreateWorktreeButtonReducer {
 				state.isCreating = false
 				resetDialog(&state)
 				var lines = warnings
-				if let result = copyResult, result.hasWarnings {
-					if !result.missing.isEmpty {
+				if copyResult.hasWarnings {
+					if !copyResult.unmatched.isEmpty {
 						if !lines.isEmpty { lines.append("") }
-						lines.append("Missing in source repository:")
-						lines.append(contentsOf: result.missing.map { "  • \($0)" })
+						lines.append("No gitignored files match:")
+						lines.append(contentsOf: copyResult.unmatched.map { "  • \($0)" })
 					}
-					if !result.failed.isEmpty {
+					if !copyResult.failed.isEmpty {
 						if !lines.isEmpty { lines.append("") }
 						lines.append("Failed to copy:")
-						lines.append(contentsOf: result.failed.map { "  • \($0.path) — \($0.reason)" })
+						lines.append(contentsOf: copyResult.failureLines.map { "  \($0)" })
 					}
 				}
 				if !lines.isEmpty {
@@ -772,13 +772,13 @@ public struct CreateWorktreeButtonReducer {
 		state.newTicket = NewTicketFormReducer.State(repositoryPath: state.repositoryPath)
 	}
 
-	/// Creates the worktree for `request` and copies the group's files into it.
+	/// Creates the worktree for `request` and copies the gitignored files it is to have into it.
 	private static func createWorktree(
 		_ request: CreationRequest,
 		repositoryPath path: String,
 		worktreeBasePath: String,
-		copyPaths: [String]
-	) async throws -> (URL, WorktreeFileCopier.Result?) {
+		copyPatterns: [String]
+	) async throws -> (URL, WorktreeFileCopier.Result) {
 		let worktreeURL = if let fork = request.fork {
 			try await GitWorktreeCreator.createWorktree(
 				fetching: fork.headRef,
@@ -797,9 +797,11 @@ public struct CreateWorktreeButtonReducer {
 				worktreeBasePath: worktreeBasePath
 			)
 		}
-		let copyResult: WorktreeFileCopier.Result? = copyPaths.isEmpty
-			? nil
-			: WorktreeFileCopier.copy(paths: copyPaths, from: URL(fileURLWithPath: path), to: worktreeURL)
+		let copyResult = await WorktreeFileCopier.copy(
+			patterns: copyPatterns,
+			from: URL(fileURLWithPath: path),
+			to: worktreeURL
+		)
 		return (worktreeURL, copyResult)
 	}
 
@@ -830,7 +832,7 @@ public struct CreateWorktreeButtonReducer {
 			claudePrompt = state.claudePrompt.trimmingCharacters(in: .whitespacesAndNewlines),
 			path = state.repositoryPath,
 			worktreeBasePath = state.worktreeBasePath,
-			copyPaths = state.groupSettings[state.repositoryPath]?.worktreeCopyPaths ?? [],
+			copyPatterns = state.groupSettings[state.repositoryPath]?.worktreeCopyPaths ?? [],
 			youTrackClient
 		] send in
 			let ticket: YouTrackIssueSummary
@@ -859,13 +861,13 @@ public struct CreateWorktreeButtonReducer {
 				startFromOrigin: startFromOrigin
 			)
 			let worktreeURL: URL
-			let copyResult: WorktreeFileCopier.Result?
+			let copyResult: WorktreeFileCopier.Result
 			do {
 				(worktreeURL, copyResult) = try await Self.createWorktree(
 					request,
 					repositoryPath: path,
 					worktreeBasePath: worktreeBasePath,
-					copyPaths: copyPaths
+					copyPatterns: copyPatterns
 				)
 			}
 			catch {
