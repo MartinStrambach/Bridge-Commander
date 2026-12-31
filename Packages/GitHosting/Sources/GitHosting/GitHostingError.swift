@@ -17,6 +17,8 @@ public nonisolated enum GitHostingError: Error {
 	/// GitHub has no user or organization by this name: an owner typed into Settings that is
 	/// misspelled or is not the first part of the repository's address.
 	case ownerNotFound(owner: String)
+	/// The host understood a change and would not make it; `reason` is its own message.
+	case refused(reason: String)
 }
 
 public nonisolated extension GitHostingError {

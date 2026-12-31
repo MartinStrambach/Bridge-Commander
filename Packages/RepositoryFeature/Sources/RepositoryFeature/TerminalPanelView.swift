@@ -92,6 +92,12 @@ struct TerminalPanelView: View {
 			}
 			terminalContent
 		}
+		.background {
+			if let activeRowStore {
+				Color.clear
+					.pullRequestMenuPresentations(store: activeRowStore)
+			}
+		}
 		.sheet(
 			item: $store.scope(\.$stagingDetail, action: \.stagingDetail)
 		) { detailStore in
@@ -241,6 +247,7 @@ struct TerminalPanelView: View {
 				PipelineStatusButton(
 					url: url,
 					state: pipelineState,
+					provider: activeRowStore?.prProvider,
 					isMergeTrain: activeRowStore?.pipelineIsMergeTrain == true,
 					mergeTrain: activeRowStore?.prMergeTrain,
 					hasConflicts: activeRowStore?.prHasConflicts == true
@@ -248,10 +255,8 @@ struct TerminalPanelView: View {
 			}
 
 			// Sent to the row's own store: the list opens the tab for the row that asked.
-			if let rowStore = activeRowStore, !rowStore.pullRequestProblems.isEmpty {
-				FixWithClaudeMenu(problems: rowStore.pullRequestProblems) {
-					rowStore.send(.fixWithClaudeTapped($0))
-				}
+			if let rowStore = activeRowStore, rowStore.showsPullRequestMenu {
+				PullRequestMenu(store: rowStore)
 			}
 
 			if let slot = activeRowStore?.approvalSlot,
@@ -483,13 +488,7 @@ struct TerminalPanelView: View {
 				terminalViewStore: terminalViewStore,
 				sessions: sessions,
 				activeSessionId: activeSessionId,
-				colors: TerminalColors(
-					foreground: resolvedTheme.foreground,
-					background: resolvedTheme.background,
-					ansiPalette: resolvedTheme.ansiPalette,
-					cursor: resolvedTheme.cursor,
-					selection: resolvedTheme.selection
-				),
+				colors: TerminalColors(resolvedTheme),
 				readsImageFiles: terminalReadsImageFiles,
 				copyOnSelect: terminalCopyOnSelect,
 				mouseReporting: terminalMouseReporting,

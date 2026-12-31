@@ -89,6 +89,7 @@ extension RepositoryRowView {
 				let button = PipelineStatusButton(
 					url: url,
 					state: pipelineState,
+					provider: store.prProvider,
 					isMergeTrain: store.pipelineIsMergeTrain,
 					mergeTrain: store.prMergeTrain,
 					hasConflicts: store.prHasConflicts
@@ -99,10 +100,9 @@ extension RepositoryRowView {
 			}
 
 		case .fixWithClaude:
-			let problems = store.pullRequestProblems
-			if !problems.isEmpty {
-				PopUpMenuEntry.submenu("Fix with Claude", systemImage: FixWithClaudeMenu.systemImage) {
-					FixWithClaudeMenu.entries(problems: problems) { store.send(.fixWithClaudeTapped($0)) }
+			if store.showsPullRequestMenu {
+				PopUpMenuEntry.submenu(PullRequestMenu.title, systemImage: PullRequestMenu.systemImage) {
+					PullRequestMenu.entries(store: store)
 				}
 			}
 
@@ -210,6 +210,7 @@ extension RepositoryRowView {
 			Color.clear
 				.claudeCodePresentations(store: store.scope(\.claudeCodeButton, action: \.claudeCodeButton))
 
+		// The pull request menu's alerts are presented by the row, wherever the menu is.
 		case .copyPath, .showInFinder, .share, .pullRequest, .pipeline, .fixWithClaude, .approval, .ticket, .web, .terminal:
 			EmptyView()
 		}

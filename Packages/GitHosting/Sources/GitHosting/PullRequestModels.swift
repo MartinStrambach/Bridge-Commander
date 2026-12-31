@@ -50,6 +50,17 @@ public nonisolated enum PipelineState: String, Sendable, Equatable {
 		}
 	}
 
+	/// Maps GitHub's `StatusState`, the sum of a commit's checks and statuses, to a `PipelineState`.
+	public init?(gitHubRollup: String) {
+		switch gitHubRollup.uppercased() {
+		case "SUCCESS": self = .success
+		case "FAILURE", "ERROR": self = .failed
+		case "PENDING": self = .running
+		case "EXPECTED": self = .pending
+		default: return nil
+		}
+	}
+
 	/// SF Symbol name for the status icon. Lives here (no SwiftUI) so it is unit-testable.
 	public var systemImageName: String {
 		switch self {
@@ -138,6 +149,9 @@ public nonisolated struct PullRequestDetails: Equatable, Sendable {
 	/// branch at this commit has nothing a merged PR/MR did not take. `nil` when the provider did
 	/// not report it.
 	public let headCommit: String?
+	/// "Merge when ready" of an open PR/MR; `nil` when it is not open or the provider did not
+	/// report enough to switch it.
+	public let autoMerge: AutoMerge?
 
 	public init(
 		url: String,
@@ -148,7 +162,8 @@ public nonisolated struct PullRequestDetails: Equatable, Sendable {
 		approvals: ApprovalStatus? = nil,
 		hasConflicts: Bool = false,
 		mergeTrain: MergeTrainStatus? = nil,
-		headCommit: String? = nil
+		headCommit: String? = nil,
+		autoMerge: AutoMerge? = nil
 	) {
 		self.url = url
 		self.state = state
@@ -159,5 +174,6 @@ public nonisolated struct PullRequestDetails: Equatable, Sendable {
 		self.hasConflicts = hasConflicts
 		self.mergeTrain = mergeTrain
 		self.headCommit = headCommit
+		self.autoMerge = autoMerge
 	}
 }

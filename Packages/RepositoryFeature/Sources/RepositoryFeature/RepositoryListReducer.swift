@@ -1,6 +1,8 @@
 import ActionButtons
 import ActivityLog
 import AppKit
+import AppUI
+import ClaudeCode
 import CloneRepositoryFeature
 import ComposableArchitecture
 import CreateWorktreeFeature
@@ -88,6 +90,10 @@ struct RepositoryListReducer {
 		@Shared(.terminalNotificationSource)
 		fileprivate(set) var terminalNotificationSource = TerminalNotificationSource.default
 
+		/// Changed by the rows; here so that every change is saved at once.
+		@Shared(.automaticPipelineFixes)
+		fileprivate(set) var automaticPipelineFixes: [String: AutomaticPipelineFix] = [:]
+
 		@Presents
 		var alert: AlertState<Action.Alert>?
 
@@ -157,6 +163,8 @@ struct RepositoryListReducer {
 		case terminalNotificationTapped(sessionId: UUID)
 		/// Notes from a staging panel are now at the prompt of this tab.
 		case diffNotesPasted(sessionId: UUID)
+		/// No pane of the folder has a dialog up, so Claude can be started on the failed pipeline.
+		case automaticFixPanesChecked(path: String, failure: String)
 		/// A simulator MCP tool call touched a device.
 		case simulatorActivityReported(SimulatorActivity)
 		case didReceiveSystemEventsPermission(Bool)
@@ -324,13 +332,18 @@ struct RepositoryListReducer {
 	@Dependency(SimulatorClient.self)
 	private var simulatorClient
 
+	@Dependency(\.date)
+	private var date
+
 	@Dependency(ClaudePaneClient.self)
 	private var claudePaneClient
 
 	@Dependency(RemovedWorktreeLeftoversClient.self)
 	private var removedWorktreeLeftoversClient
 
-	var body: some Reducer<State, Action> {
+	/// Apart from `body`: together with the modifiers there, it is one expression too long for the
+	/// compiler to type-check.
+	private var core: Reduce<State, Action> {
 		Reduce { state, action in
 			switch action {
 			// MARK: - View Actions
@@ -345,6 +358,9 @@ struct RepositoryListReducer {
 				}
 
 				state.terminalSessions[id: sessionId]?.status = status
+				if status != .active, status != .launching {
+					state.terminalSessions[id: sessionId]?.firstReportDeadline = nil
+				}
 				if state.mergedCleanup != nil {
 					let workingPaths = state.workingTerminalPaths
 					state.mergedCleanup?.setWorkingPaths(workingPaths)
@@ -696,6 +712,7 @@ struct RepositoryListReducer {
 
 			case let .addRepositorySucceeded(rootPath, scanned):
 				state.isScanning = false
+				forgetAutomaticFixes(ofRepository: rootPath, keeping: [], state: state)
 				state.$trackedRepoPaths.withLock { $0.append(rootPath) }
 				if
 					let group = buildGroup(
@@ -716,6 +733,7 @@ struct RepositoryListReducer {
 			case let .cloneRepository(.presented(.delegate(.cloned(path)))):
 				state.cloneRepository = nil
 				let normalized = normalizePath(path)
+				forgetAutomaticFixes(ofRepository: normalized, keeping: [], state: state)
 				// Still tracked from before its folder was deleted: adding it again would do nothing,
 				// while a scan finds what is there now.
 				return state.trackedRepoPaths.contains(normalized)
@@ -794,6 +812,25 @@ struct RepositoryListReducer {
 				openOneTimeTab(for: path, command: command, in: &state)
 				return .none
 
+			case let .repositoryGroups(.element(id: groupId, action: .header(.automaticFixDue(failure)))):
+				guard let path = state.repositoryGroups[id: groupId]?.header.path else {
+					return .none
+				}
+
+				return checkPanesBeforeFix(of: failure, for: path, in: state)
+
+			case let .repositoryGroups(.element(_, .worktrees(.element(id: path, .automaticFixDue(failure))))):
+				return checkPanesBeforeFix(of: failure, for: path, in: state)
+
+			case let .repositoryGroups(.element(_, .header(.pullRequestChangeFailed(title, message)))),
+			     let .repositoryGroups(.element(_, .worktrees(.element(_, .pullRequestChangeFailed(title, message))))):
+				state.alert = .okAlert(title: title, message: message)
+				return .none
+
+			case let .automaticFixPanesChecked(path, failure):
+				startAutomaticFix(of: failure, for: path, now: date.now, in: &state)
+				return .none
+
 			case let .repositoryGroups(.element(id: groupId, action: .worktrees(.element(id: worktreePath, .worktreeDeleted)))):
 				closeTerminalSessions(ofRemovedWorktree: worktreePath, in: &state)
 				return rescanGroup(groupId, in: &state)
@@ -842,6 +879,10 @@ struct RepositoryListReducer {
 						state.repositoryGroups.append(group)
 						sortGroupsByTrackedOrder(in: &state)
 					}
+				}
+				// A scan that does not even find the repository says nothing about its worktrees.
+				if scanned.contains(where: { !$0.isWorktree }) {
+					forgetAutomaticFixes(ofRepository: rootPath, keeping: Set(scanned.map(\.path)), state: state)
 				}
 				// Tabs restored at launch open the panel before the scan has found their rows, so
 				// the toolbar's button copies start out empty. Fill them in once the row is there —
@@ -1513,18 +1554,49 @@ struct RepositoryListReducer {
 				return .none
 			}
 		}
-		.forEach(\.repositoryGroups, action: \.repositoryGroups) {
-			RepoGroupReducer()
-		}
-		.ifLet(\.$alert, action: \.alert)
-		.ifLet(\.$mergedCleanup, action: \.mergedCleanup) {
-			MergedWorktreeCleanupReducer()
-		}
-		.ifLet(\.$cloneRepository, action: \.cloneRepository) {
-			CloneRepositoryReducer()
-		}
-		.ifLet(\.terminalLayout, action: \.terminalLayout) {
-			TerminalLayoutReducer()
+	}
+
+	var body: some Reducer<State, Action> {
+		core
+			.forEach(\.repositoryGroups, action: \.repositoryGroups) {
+				RepoGroupReducer()
+			}
+			.ifLet(\.$alert, action: \.alert)
+			.ifLet(\.$mergedCleanup, action: \.mergedCleanup) {
+				MergedWorktreeCleanupReducer()
+			}
+			.ifLet(\.$cloneRepository, action: \.cloneRepository) {
+				CloneRepositoryReducer()
+			}
+			.ifLet(\.terminalLayout, action: \.terminalLayout) {
+				TerminalLayoutReducer()
+			}
+			// File storage holds back a write made within a second of the last one, on a timer that
+			// does not fire at quit. Claude would then be started on the same failure again.
+			.onChange(of: \.automaticPipelineFixes) { _, state in
+				.run { [fixes = state.$automaticPipelineFixes] _ in
+					try await fixes.save()
+				} catch: { error, _ in
+					ActivityLog.shared.record(error, context: "Saving the automatic pipeline fixes")
+				}
+			}
+	}
+
+	/// Asks the panes whether a program in the folder waits on a dialog, such as a Claude in the
+	/// middle of its work asking for a permission. A session's status says only that it waits, as
+	/// after a finished turn.
+	private func checkPanesBeforeFix(
+		of failure: String,
+		for path: String,
+		in state: State
+	) -> EffectOf<RepositoryListReducer> {
+		let sessionIds = state.terminalSessions.filter { $0.repositoryPath == path }.map(\.id)
+		return .run { [claudePaneClient] send in
+			guard await !claudePaneClient.isBlockedOnDialog(sessionIds) else {
+				return
+			}
+
+			await send(.automaticFixPanesChecked(path: path, failure: failure))
 		}
 	}
 
@@ -1851,14 +1923,15 @@ private func openTerminal(
 
 /// Opens a new tab that types `command` once, and shows it. Always a new one: the tabs the
 /// repository has may be in the middle of something.
+///
+/// In the background the panel and the tab on screen stay as they are, for a tab the user did not
+/// just ask for; `BackgroundTerminalStarter` starts its shell while the panel is hidden.
 private func openOneTimeTab(
 	for repositoryPath: String,
 	command: String,
+	inBackground: Bool = false,
 	in state: inout RepositoryListReducer.State
 ) {
-	if state.terminalLayout == nil {
-		state.terminalLayout = reopenedTerminalLayout(in: &state)
-	}
 	let maxIndex = state.terminalSessions
 		.filter { $0.repositoryPath == repositoryPath }
 		.map(\.tabIndex)
@@ -1870,8 +1943,59 @@ private func openOneTimeTab(
 		tabIndex: maxIndex + 1
 	)
 	state.terminalSessions.append(session)
+	guard !inBackground else {
+		return
+	}
+
+	if state.terminalLayout == nil {
+		state.terminalLayout = reopenedTerminalLayout(in: &state)
+	}
 	state.terminalLayout?.activate(session)
 	syncTerminalButtons(for: repositoryPath, in: &state)
+}
+
+/// Forgets the automatic fixes turned on in worktrees that are gone, also ones removed while the app
+/// was closed: one made again for the same PR must not push to it unasked. A repository added or
+/// cloned again keeps none.
+private func forgetAutomaticFixes(
+	ofRepository rootPath: String,
+	keeping paths: Set<String>,
+	state: RepositoryListReducer.State
+) {
+	guard state.automaticPipelineFixes.values.contains(where: { $0.isGone(from: rootPath, with: paths) }) else {
+		return
+	}
+
+	state.$automaticPipelineFixes.withLock {
+		$0 = $0.filter { !$0.value.isGone(from: rootPath, with: paths) }
+	}
+}
+
+/// Starts Claude on the row's failed pipeline, if it is still due and no Claude is at work in the
+/// folder, where two would undo each other's changes. The next refresh asks again.
+private func startAutomaticFix(of failure: String, for path: String, now: Date, in state: inout RepositoryListReducer.State) {
+	let isBusy = state.terminalSessions.contains { session in
+		session.repositoryPath == path && (
+			session.status == .working
+				|| session.runsCommandOnce && session.status == .launching
+				|| session.firstReportDeadline.map { now < $0 } == true
+		)
+	}
+	guard
+		!isBusy,
+		let row = findRowState(for: path, in: state),
+		row.automaticFix == .due(failure: failure),
+		let prompt = PullRequestProblem.automaticFixPrompt(
+			url: row.prUrl ?? "",
+			pipelineUrl: row.pipelineUrl,
+			provider: row.prProvider
+		)
+	else {
+		return
+	}
+
+	row.recordFixStarted(automatically: true)
+	openOneTimeTab(for: path, command: ClaudeCommand.make(prompt: prompt), inBackground: true, in: &state)
 }
 
 private func buildGroup(

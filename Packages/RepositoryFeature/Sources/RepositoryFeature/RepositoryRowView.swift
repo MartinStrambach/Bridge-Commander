@@ -142,6 +142,7 @@ struct RepositoryRowView: View {
 					maxHeight: .infinity
 				)
 		}
+		.pullRequestMenuPresentations(store: store)
 		.sheet(item: $store.scope(\.$gitGraph, action: \.gitGraph)) { graphStore in
 			GitGraphView(store: graphStore)
 				// Roomier than the graph alone needs: the selected commit's diff opens in a
@@ -593,6 +594,7 @@ struct RepositoryRowView: View {
 				PipelineStatusButton(
 					url: url,
 					state: pipelineState,
+					provider: store.prProvider,
 					isMergeTrain: store.pipelineIsMergeTrain,
 					mergeTrain: store.prMergeTrain,
 					hasConflicts: store.prHasConflicts
@@ -600,9 +602,8 @@ struct RepositoryRowView: View {
 			}
 
 		case .fixWithClaude:
-			let problems = store.pullRequestProblems
-			if !problems.isEmpty {
-				FixWithClaudeMenu(problems: problems) { store.send(.fixWithClaudeTapped($0)) }
+			if store.showsPullRequestMenu {
+				PullRequestMenu(store: store)
 			}
 
 		case .approval:

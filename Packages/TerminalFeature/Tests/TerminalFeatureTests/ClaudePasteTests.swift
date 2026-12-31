@@ -112,6 +112,8 @@ struct ClaudePasteTests {
 		asking.feed(text: "\u{1B}]7501;state=blocked:app=claude-code:kind=permission\u{1B}\\")
 		try #require(await eventually { asking.isBlockedOnDialog })
 
+		#expect(panes.store.isBlockedOnDialog(inAnyOf: [free.sessionId, asking.sessionId]))
+		#expect(!panes.store.isBlockedOnDialog(inAnyOf: [free.sessionId, UUID()]))
 		#expect(panes.store.pasteToClaude(["note"], sessionIds: [asking.sessionId]) == .blocked)
 		#expect(panes.store.pasteToClaude(["note"], sessionIds: [asking.sessionId, free.sessionId])
 			== .pasted(sessionId: free.sessionId))

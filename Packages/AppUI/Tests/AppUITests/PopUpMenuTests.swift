@@ -47,6 +47,17 @@ struct PopUpMenuTests {
 		#expect(ran == ["Push"])
 	}
 
+	@Test("an item that switches something shows whether it is on, and its second line")
+	func switchItems() {
+		let menu = NSMenu(entries: [
+			.action(PopUpMenuAction("Merge When Ready", subtitle: "Draft", isOn: true) {}),
+			.action(PopUpMenuAction("Fetch") {}),
+		])
+
+		#expect(menu.items.map(\.state) == [.on, .off])
+		#expect(menu.items[0].subtitle == "Draft")
+	}
+
 	@Test("a section is a header after a separator, a submenu nests its entries")
 	func sectionsAndSubmenus() {
 		let menu = NSMenu(entries: [

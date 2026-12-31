@@ -48,6 +48,10 @@ public struct TerminalSession: Identifiable, Equatable, Sendable {
 	/// asked for, so it gets no notification. Not set for a one-time command: there the first wait
 	/// is Claude done with the work, or asking for a permission.
 	public var awaitsStartupPrompt: Bool
+	/// Until when a one-time command counts as starting up: its status is `.active` from the moment
+	/// the shell is up, seconds before Claude reports that it works. Nil once it has reported. A
+	/// limit, because a program that is missing or too old never does.
+	public var firstReportDeadline: Date?
 	/// Set on a tab opened to run something — an app built for the simulator pane — rather than
 	/// as a shell, and shown as its name. Running it again replaces the tab, and it is not reopened
 	/// at the next launch, which would run it again.
@@ -92,5 +96,6 @@ public struct TerminalSession: Identifiable, Equatable, Sendable {
 		self.status = .launching
 		// A resumed Claude booting to its prompt is no more news than a fresh one.
 		self.awaitsStartupPrompt = commandToType != nil && !runsCommandOnce
+		self.firstReportDeadline = runsCommandOnce ? Date.now.addingTimeInterval(60) : nil
 	}
 }

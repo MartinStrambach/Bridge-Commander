@@ -44,6 +44,9 @@ public nonisolated enum GitLabService {
 						conflicts
 						autoMergeEnabled
 						autoMergeStrategy
+						availableAutoMergeStrategies
+						squashOnMerge
+						userPermissions { canMerge }
 						approvedBy {
 							nodes { username name avatarUrl }
 						}
@@ -108,7 +111,8 @@ public nonisolated enum GitLabService {
 			approvals: mergeRequest.approvalStatus,
 			hasConflicts: mergeRequest.hasConflicts,
 			mergeTrain: mergeTrain,
-			headCommit: mergeRequest.diffHeadSha
+			headCommit: mergeRequest.diffHeadSha,
+			autoMerge: mergeRequest.autoMerge(projectPath: projectPath)
 		)
 	}
 
@@ -310,6 +314,9 @@ nonisolated struct GitLabMergeRequestResponse: Decodable {
 		let conflicts: Bool?
 		let autoMergeEnabled: Bool?
 		let autoMergeStrategy: String?
+		let availableAutoMergeStrategies: [String]?
+		let squashOnMerge: Bool?
+		let userPermissions: UserPermissions?
 		let approvedBy: UserConnection?
 		let reviewers: ReviewerConnection?
 		let headPipeline: HeadPipeline?
@@ -356,6 +363,43 @@ nonisolated struct GitLabMergeRequestResponse: Decodable {
 			default: nil
 			}
 		}
+
+		/// "Merge when ready" of the MR. GitLab lists the strategies in its own order of preference;
+		/// the first one `MergeStrategyEnum` can name is taken.
+		func autoMerge(projectPath: String) -> AutoMerge? {
+			guard mappedState.isOpen, let iid, let autoMergeEnabled else {
+				return nil
+			}
+
+			let strategy = autoMergeEnabled
+				? autoMergeStrategy?.uppercased()
+				: availableAutoMergeStrategies?.lazy.map { $0.uppercased() }.first(where: Self.strategies.contains)
+			let squash = squashOnMerge == true
+			let reason: String? =
+				if userPermissions?.canMerge != true {
+					"Your account may not merge it."
+				}
+				else if !autoMergeEnabled, strategy == nil || diffHeadSha == nil {
+					"GitLab does not offer it now: it may be ready to merge already."
+				}
+				else {
+					nil
+				}
+			return AutoMerge(
+				isOn: autoMergeEnabled,
+				unavailableReason: reason,
+				method: strategy?.contains("MERGE_TRAIN") == true ? .mergeTrain : squash ? .squash : .mergeCommit,
+				headCommit: diffHeadSha,
+				target: .gitLab(projectPath: projectPath, iid: iid, strategy: strategy, squash: squash)
+			)
+		}
+
+		/// GitLab's `MergeStrategyEnum`.
+		private static let strategies: Set = [
+			"MERGE_TRAIN",
+			"ADD_TO_MERGE_TRAIN_WHEN_CHECKS_PASS",
+			"MERGE_WHEN_CHECKS_PASS",
+		]
 
 		/// Whether the MR cannot merge cleanly into its target branch.
 		///
@@ -421,6 +465,10 @@ nonisolated struct GitLabMergeRequestResponse: Decodable {
 				approvalsLeft: left
 			)
 		}
+	}
+
+	struct UserPermissions: Decodable {
+		let canMerge: Bool?
 	}
 
 	struct UserConnection: Decodable {

@@ -178,6 +178,11 @@ struct RepositoryListView: View {
 			// to ⌘§ inside TerminalLayoutView, which closes it.
 			if store.terminalLayout == nil {
 				showTerminalsShortcut
+				BackgroundTerminalStarter(
+					sessions: BackgroundTerminalStarter.waiting(in: store.terminalSessions),
+					terminalViewStore: terminalViewStore,
+					events: paneEvents
+				)
 			}
 		}
 		.onAppear { send(.onAppear) }
@@ -269,6 +274,32 @@ struct RepositoryListView: View {
 		return nil
 	}
 
+	/// What a pane reports, whether the panel shows it or it runs behind the list.
+	private var paneEvents: TerminalPaneEvents {
+		TerminalPaneEvents(
+			onStatusChange: { sessionId, status, report in
+				MainActor.assumeIsolated {
+					_ = send(.terminalSessionStatusChanged(sessionId: sessionId, status: status, report: report))
+				}
+			},
+			onNotification: { sessionId, notification in
+				MainActor.assumeIsolated {
+					_ = send(.terminalNotificationReceived(sessionId: sessionId, notification: notification))
+				}
+			},
+			onTitleChange: { sessionId, title in
+				MainActor.assumeIsolated {
+					_ = send(.terminalSessionTitleChanged(sessionId: sessionId, title: title))
+				}
+			},
+			onOpenFile: { sessionId, link in
+				MainActor.assumeIsolated {
+					_ = send(.terminalFileLinkClicked(sessionId: sessionId, link: link))
+				}
+			}
+		)
+	}
+
 	@ViewBuilder
 	private var terminalOverlayView: some View {
 		if let terminalLayoutStore = store.scope(\.terminalLayout, action: \.terminalLayout) {
@@ -280,28 +311,7 @@ struct RepositoryListView: View {
 				activeRowStore: activeRowStore,
 				sessions: store.terminalSessions,
 				terminalViewStore: terminalViewStore,
-				paneEvents: TerminalPaneEvents(
-					onStatusChange: { sessionId, status, report in
-						MainActor.assumeIsolated {
-							_ = send(.terminalSessionStatusChanged(sessionId: sessionId, status: status, report: report))
-						}
-					},
-					onNotification: { sessionId, notification in
-						MainActor.assumeIsolated {
-							_ = send(.terminalNotificationReceived(sessionId: sessionId, notification: notification))
-						}
-					},
-					onTitleChange: { sessionId, title in
-						MainActor.assumeIsolated {
-							_ = send(.terminalSessionTitleChanged(sessionId: sessionId, title: title))
-						}
-					},
-					onOpenFile: { sessionId, link in
-						MainActor.assumeIsolated {
-							_ = send(.terminalFileLinkClicked(sessionId: sessionId, link: link))
-						}
-					}
-				)
+				paneEvents: paneEvents
 			)
 			.transition(.opacity)
 		}

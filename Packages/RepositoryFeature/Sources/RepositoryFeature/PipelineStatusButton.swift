@@ -3,7 +3,7 @@ import GitHosting
 import SwiftUI
 import ToolsIntegration
 
-/// Opens a GitLab merge-request pipeline in the browser, with a status-aware icon and color.
+/// Opens the PR/MR's pipeline (on GitHub, the list of its checks) in the browser, with a status-aware icon and color.
 /// Mirrors `PullRequestButton`: the SF Symbol name comes from `PipelineState.systemImageName`
 /// (in GitHosting, unit-tested); color and tooltip are SwiftUI-only and live here.
 ///
@@ -15,6 +15,7 @@ import ToolsIntegration
 struct PipelineStatusButton: View {
 	let url: URL
 	let state: PipelineState
+	let provider: PullRequestProvider?
 	var isMergeTrain = false
 	var mergeTrain: MergeTrainStatus?
 	var hasConflicts = false
@@ -37,7 +38,7 @@ struct PipelineStatusButton: View {
 		let name = isMergeTrain ? "Merge train pipeline" : "Pipeline"
 		let train = mergeTrain.map { " · \($0.summary)" } ?? ""
 		let conflicts = hasConflicts ? " · conflicts with target branch" : ""
-		return "\(name): \(state.rawValue)\(train)\(conflicts) — open in GitLab"
+		return "\(name): \(state.rawValue)\(train)\(conflicts) — open in \(provider == .github ? "GitHub" : "GitLab")"
 	}
 
 	private var color: Color {

@@ -446,7 +446,7 @@ public struct SettingsView<Updates: View>: View {
 	private var gitHubAuthenticationSection: some View {
 		SettingsSection("GitHub") {
 			Text(
-				"Enter a GitHub personal access token. Fine-grained: grant the repository permission \"Pull requests: Read-only\" (Metadata is added automatically). Classic: `repo` scope. Used to detect open PRs for the current branch, for every owner without a token of its own below."
+				"Enter a GitHub personal access token. Fine-grained: grant the repository permission \"Pull requests: Read-only\" (Metadata is added automatically). To see its checks, add \"Commit statuses: Read-only\"; to merge when ready, make \"Pull requests\" and \"Contents\" read and write. Classic: `repo` scope. Used to detect open PRs for the current branch, for every owner without a token of its own below."
 			)
 			.scaledFont(.caption)
 			.foregroundColor(.secondary)
@@ -557,7 +557,7 @@ public struct SettingsView<Updates: View>: View {
 	private var gitLabAuthenticationSection: some View {
 		SettingsSection("GitLab") {
 			Text(
-				"Enter a GitLab access token (personal, project, or group) with the `read_api` scope. Fine-grained tokens are not supported — the app uses GitLab's GraphQL API, which they cannot access yet. Used to detect open merge requests for the current branch."
+				"Enter a GitLab access token (personal, project, or group) with the `read_api` scope, or `api` to merge when ready. Fine-grained tokens are not supported — the app uses GitLab's GraphQL API, which they cannot access yet. Used to detect open merge requests for the current branch."
 			)
 			.scaledFont(.caption)
 			.foregroundColor(.secondary)

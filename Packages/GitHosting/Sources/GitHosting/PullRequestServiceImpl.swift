@@ -17,6 +17,9 @@ public struct PullRequestClient: Sendable {
 	/// the one it names by number or link, those from the branch it names, then those whose title
 	/// or description matches. Empty for a host that is neither github.com nor gitlab.com.
 	public var searchOpen: @Sendable (_ remote: GitRemote, _ query: OpenPullRequestQuery) async throws -> [OpenPullRequest]
+	/// Turns "merge when ready" on or off, as `autoMerge` (from `fetchDetails`) says how. Throws
+	/// when the host does not make the change.
+	public var setAutoMerge: @Sendable (_ isOn: Bool, _ autoMerge: AutoMerge) async throws -> Void
 }
 
 extension PullRequestClient: DependencyKey {
@@ -43,6 +46,14 @@ extension PullRequestClient: DependencyKey {
 				unless: isMissingToken
 			) {
 				try await searchOpen(remote: remote, query: query)
+			}
+		},
+		setAutoMerge: { isOn, autoMerge in
+			try await ActivityLog.shared.recordingErrors(
+				"Turning merge when ready \(isOn ? "on" : "off")",
+				unless: isMissingToken
+			) {
+				try await setAutoMerge(isOn, autoMerge)
 			}
 		}
 	)
@@ -89,6 +100,32 @@ extension PullRequestClient: DependencyKey {
 
 		default:
 			return nil
+		}
+	}
+
+	private static func setAutoMerge(_ isOn: Bool, _ autoMerge: AutoMerge) async throws {
+		switch autoMerge.target {
+		case let .gitHub(owner, pullRequestId):
+			try await GitHubService.setAutoMerge(
+				isOn,
+				pullRequestId: pullRequestId,
+				method: autoMerge.method,
+				headCommit: autoMerge.headCommit,
+				token: gitHubToken(forOwner: owner)
+			)
+
+		case let .gitLab(projectPath, iid, strategy, squash):
+			@Shared(.gitlabToken)
+			var token = ""
+			try await GitLabService.setAutoMerge(
+				isOn,
+				projectPath: projectPath,
+				iid: iid,
+				strategy: strategy,
+				squash: squash,
+				headCommit: autoMerge.headCommit,
+				token: token.trimmingCharacters(in: .whitespacesAndNewlines)
+			)
 		}
 	}
 
