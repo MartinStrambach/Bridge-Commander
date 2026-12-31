@@ -26,7 +26,7 @@ struct ApprovalStatusButton: View {
 			tooltip: tooltip,
 			color: color
 		) {
-			NSWorkspace.shared.open(url)
+			openInBrowser(url)
 		}
 	}
 
@@ -93,7 +93,7 @@ struct DraftStatusButton: View {
 			tooltip: "Draft \(provider == .gitlab ? "merge request" : "pull request") — not ready for review",
 			color: .statusWarning
 		) {
-			NSWorkspace.shared.open(url)
+			openInBrowser(url)
 		}
 	}
 }

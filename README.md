@@ -122,6 +122,7 @@ Bridge Commander uses the **Composable Architecture (TCA)** for state management
 The app requires the following permissions:
 - **File System Access**: To scan directories for repositories
 - **Terminal.app Automation**: To open repositories in Terminal (you'll be prompted on first use)
+- **Browser Automation** (Chrome, Safari): To switch to a ticket's or PR/MR's tab that is already open instead of opening another one (you'll be prompted on first use; without it a new tab opens)
 - **Network Access**: For YouTrack integration (if configured)
 
 ## Configuration

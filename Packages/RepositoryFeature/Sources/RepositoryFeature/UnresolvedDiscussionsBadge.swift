@@ -14,7 +14,7 @@ struct UnresolvedDiscussionsBadge: View {
 
 	var body: some View {
 		Button {
-			NSWorkspace.shared.open(url)
+			openInBrowser(url)
 		} label: {
 			HStack(spacing: 4) {
 				Image(systemName: "bubble.left.and.bubble.right.fill")

@@ -24,7 +24,7 @@ struct PipelineStatusButton: View {
 			tooltip: tooltip,
 			color: color
 		) {
-			NSWorkspace.shared.open(url)
+			openInBrowser(url)
 		}
 	}
 
