@@ -962,7 +962,7 @@ public struct SettingsView<Updates: View>: View {
 			)
 
 			Text(
-				"Highlighting text with the mouse puts it on the clipboard right away, which replaces whatever you copied elsewhere. With this off, use ⌘C to copy the selection."
+				"Highlighting text in the terminal, or choosing Select All, puts it on the clipboard right away, which replaces whatever you copied elsewhere. With this off, use ⌘C to copy the selection."
 			)
 			.scaledFont(.caption)
 			.foregroundColor(.secondary)

@@ -241,11 +241,10 @@ public final class TerminalPaneView: LocalProcessTerminalView {
 	/// Ends the shell the way closing a terminal window does: it gets SIGHUP, exits, and passes the
 	/// signal on to its jobs, so a Claude Code session running in the pane goes down with it.
 	///
-	/// Dropping the view is not enough on its own. SwiftTerm closes its I/O channel without
-	/// stopping the read that is always pending on the pseudo-terminal, so the master side stays
-	/// open and no hangup ever reaches the shell; a killed pane left zsh and Claude running until
-	/// the app quit. SwiftTerm's own `terminate()` would not do either, since it sends SIGTERM and
-	/// interactive zsh ignores that.
+	/// SwiftTerm's own ways are worse here. `terminate()` sends SIGTERM, which interactive zsh
+	/// ignores. Its teardown of a released view, since 1.99, does the same and follows with SIGKILL
+	/// half a second later, which would kill zsh before it can hang up its jobs itself; hence the
+	/// hangup in `deinit` as well.
 	///
 	/// Safe to call more than once and after the shell has already exited: `running` goes false
 	/// as soon as SwiftTerm reaps the child, and a pid that was never assigned is refused so the
@@ -292,7 +291,7 @@ public final class TerminalPaneView: LocalProcessTerminalView {
 		return body(process.shellPid, descriptor)
 	}
 
-	/// Whether highlighting text with the mouse copies it to the pasteboard without a ⌘C.
+	/// Whether highlighting text copies it to the pasteboard without a ⌘C.
 	///
 	/// Off unless the user turns it on in Settings: every highlight replaces whatever they copied
 	/// elsewhere, which is a surprise for anyone who selects text just to read it. The pane is
@@ -304,36 +303,23 @@ public final class TerminalPaneView: LocalProcessTerminalView {
 	/// so they don't clobber the clipboard of whoever is running them.
 	var selectionPasteboard: NSPasteboard = .general
 
-	/// Holds the rules for what a finished gesture is worth copying.
-	private var copyDecider = SelectionCopyDecider()
-
-	/// Copies whatever the mouse just highlighted, the way X11 and most terminal emulators do.
+	/// Copies whatever the user just highlighted, the way X11 and most terminal emulators do.
 	///
-	/// This runs after `super`, since SwiftTerm finishes the gesture there: the drag's last extension
-	/// lands in `mouseDragged`, and word/line selection for a double or triple click in `mouseDown`.
-	/// The overridden method has early returns (an opened link, a mouse-reporting app swallowing the
-	/// release), but none of them leave a new selection behind, so reading it here is enough.
-	override public func mouseUp(with event: NSEvent) {
-		super.mouseUp(with: event)
+	/// SwiftTerm calls this at the end of a gesture that changed the selection and left one: a drag,
+	/// a double or triple click, a ⇧-click, Select All. A selection made by the find bar or through
+	/// the view's API does not come here. SwiftTerm's own `copyOnSelect` stays off, since it copies
+	/// the cells as they are, Claude Code's quote gutter included.
+	override public func selectionFinished(source: TerminalView) {
+		super.selectionFinished(source: source)
 
-		guard copiesSelectionAutomatically else {
+		guard copiesSelectionAutomatically, let selectedText = getSelection() else {
 			return
 		}
 
-		copySelectionToPasteboard()
-	}
-
-	/// Puts the current selection on the pasteboard, if `SelectionCopyDecider` judges there is one
-	/// worth copying. Internal so a test can drive it without synthesizing a mouse event.
-	func copySelectionToPasteboard() {
-		// `nil` while no selection is active.
-		let selectedText = getSelection()
-		guard
-			let text = copyDecider.textToCopy(
-				selectionIsActive: selectedText != nil,
-				selectedText: ClaudeQuoteGutter.strip(selectedText ?? "")
-			)
-		else {
+		let text = ClaudeQuoteGutter.strip(selectedText)
+		// A selection of nothing but whitespace is how an accidental drag across blank screen ends,
+		// and copying it would wipe whatever the user meant to paste.
+		guard !text.allSatisfy(\.isWhitespace) else {
 			return
 		}
 
