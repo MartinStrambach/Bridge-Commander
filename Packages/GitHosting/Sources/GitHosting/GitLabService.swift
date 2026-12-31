@@ -44,6 +44,9 @@ public nonisolated enum GitLabService {
 						conflicts
 						autoMergeEnabled
 						autoMergeStrategy
+						availableAutoMergeStrategies
+						squashOnMerge
+						userPermissions { canMerge }
 						approvedBy {
 							nodes { username name avatarUrl }
 						}
@@ -89,6 +92,10 @@ public nonisolated enum GitLabService {
 			return nil
 		}
 
+		if mergeRequest.needsConflictCheck, let iid = mergeRequest.iid {
+			await startConflictCheck(projectPath: projectPath, iid: iid, token: token)
+		}
+
 		var pipeline = mergeRequest.pipelineStatus
 		var mergeTrain = mergeRequest.mergeTrainStatus
 		if case .onTrain = mergeTrain, let iid = mergeRequest.iid,
@@ -108,8 +115,31 @@ public nonisolated enum GitLabService {
 			approvals: mergeRequest.approvalStatus,
 			hasConflicts: mergeRequest.hasConflicts,
 			mergeTrain: mergeTrain,
-			headCommit: mergeRequest.diffHeadSha
+			headCommit: mergeRequest.diffHeadSha,
+			autoMerge: mergeRequest.autoMerge(projectPath: projectPath)
 		)
+	}
+
+	/// Has GitLab find out whether the MR conflicts, for a later fetch to read.
+	///
+	/// A push to either branch only marks the MR unchecked, and the GraphQL query reads that
+	/// without starting the check; reading the one MR over REST does. Best effort: a failure
+	/// leaves the conflicts unknown, as they were.
+	private static func startConflictCheck(projectPath: String, iid: String, token: String) async {
+		guard let url = mergeRequestURL(projectPath: projectPath, iid: iid) else {
+			return
+		}
+
+		var request = URLRequest(url: url)
+		// The row waits for this, and has no use for the answer.
+		request.timeoutInterval = 5
+		request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+		do {
+			_ = try await URLSession.shared.loggedData(for: request)
+		}
+		catch {
+			print("GitLabService: Could not start the conflict check for \(projectPath)!\(iid): \(error)")
+		}
 	}
 
 	/// The MR's car on the merge train: its position and pipeline.
@@ -310,6 +340,9 @@ nonisolated struct GitLabMergeRequestResponse: Decodable {
 		let conflicts: Bool?
 		let autoMergeEnabled: Bool?
 		let autoMergeStrategy: String?
+		let availableAutoMergeStrategies: [String]?
+		let squashOnMerge: Bool?
+		let userPermissions: UserPermissions?
 		let approvedBy: UserConnection?
 		let reviewers: ReviewerConnection?
 		let headPipeline: HeadPipeline?
@@ -357,13 +390,65 @@ nonisolated struct GitLabMergeRequestResponse: Decodable {
 			}
 		}
 
+		/// "Merge when ready" of the MR. GitLab lists the strategies in its own order of preference;
+		/// the first one `MergeStrategyEnum` can name is taken.
+		func autoMerge(projectPath: String) -> AutoMerge? {
+			guard mappedState.isOpen, let iid, let autoMergeEnabled else {
+				return nil
+			}
+
+			let strategy = autoMergeEnabled
+				? autoMergeStrategy?.uppercased()
+				: availableAutoMergeStrategies?.lazy.map { $0.uppercased() }.first(where: Self.strategies.contains)
+			let squash = squashOnMerge == true
+			let reason: String? =
+				if userPermissions?.canMerge != true {
+					"Your account may not merge it."
+				}
+				else if !autoMergeEnabled, strategy == nil || diffHeadSha == nil {
+					"GitLab does not offer it now: it may be ready to merge already."
+				}
+				else {
+					nil
+				}
+			return AutoMerge(
+				isOn: autoMergeEnabled,
+				unavailableReason: reason,
+				method: strategy?.contains("MERGE_TRAIN") == true ? .mergeTrain : squash ? .squash : .mergeCommit,
+				headCommit: diffHeadSha,
+				target: .gitLab(projectPath: projectPath, iid: iid, strategy: strategy, squash: squash)
+			)
+		}
+
+		/// GitLab's `MergeStrategyEnum`.
+		private static let strategies: Set = [
+			"MERGE_TRAIN",
+			"ADD_TO_MERGE_TRAIN_WHEN_CHECKS_PASS",
+			"MERGE_WHEN_CHECKS_PASS",
+		]
+
 		/// Whether the MR cannot merge cleanly into its target branch.
 		///
 		/// `conflicts` is the direct flag; `detailedMergeStatus` is checked as well in case
 		/// a response omits it. The status alone is not enough — it reports a single
 		/// reason, so a higher-priority blocker can mask the conflict.
-		var hasConflicts: Bool {
-			conflicts == true || detailedMergeStatus?.uppercased() == "CONFLICT"
+		///
+		/// `conflicts` is also false while GitLab works it out after a push, which only the status
+		/// tells: `nil` then.
+		var hasConflicts: Bool? {
+			let status = detailedMergeStatus?.uppercased()
+			if conflicts == true || status == "CONFLICT" {
+				return true
+			}
+			return switch status {
+			case nil, "UNCHECKED", "CHECKING", "PREPARING": nil
+			default: false
+			}
+		}
+
+		/// Whether nobody has had GitLab look for conflicts since the last push to either branch.
+		var needsConflictCheck: Bool {
+			mappedState.isOpen && detailedMergeStatus?.uppercased() == "UNCHECKED"
 		}
 
 		/// Reviewers who explicitly asked for changes.
@@ -421,6 +506,10 @@ nonisolated struct GitLabMergeRequestResponse: Decodable {
 				approvalsLeft: left
 			)
 		}
+	}
+
+	struct UserPermissions: Decodable {
+		let canMerge: Bool?
 	}
 
 	struct UserConnection: Decodable {

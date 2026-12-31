@@ -127,7 +127,19 @@ struct GitLabMergeRequestResponseTests {
 			try decode(node(#""state": "opened", "conflicts": false, "detailedMergeStatus": "MERGEABLE""#))
 				.mergeRequest?.hasConflicts == false
 		)
-		#expect(try decode(node(#""state": "opened""#)).mergeRequest?.hasConflicts == false)
+		let unreported = try #require(decode(node(#""state": "opened""#)).mergeRequest)
+		#expect(unreported.hasConflicts == nil)
+	}
+
+	@Test("while GitLab works the conflicts out, they are unknown rather than gone", arguments: [
+		"UNCHECKED", "CHECKING", "PREPARING",
+	])
+	func conflictsUnknown(status: String) throws {
+		let mergeRequest = try #require(
+			decode(node(#""state": "opened", "conflicts": false, "detailedMergeStatus": "\#(status)""#)).mergeRequest
+		)
+		#expect(mergeRequest.hasConflicts == nil)
+		#expect(mergeRequest.needsConflictCheck == (status == "UNCHECKED"))
 	}
 
 	@Test("missing MR or project reports none")

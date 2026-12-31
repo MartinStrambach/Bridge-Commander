@@ -57,8 +57,13 @@ struct RepositoryRowReducer {
 		var pipelineIsMergeTrain = false
 		/// The open MR's place on a GitLab merge train, shown in the pipeline badge's tooltip.
 		var prMergeTrain: MergeTrainStatus?
-		/// Whether the open MR conflicts with its target branch; tints the pipeline badge.
-		var prHasConflicts = false
+		/// Whether the open PR/MR conflicts with its target branch; tints the pipeline badge. Nil while
+		/// the host has not worked it out, as after every push.
+		var prHasConflicts: Bool?
+		/// "Merge when ready" of the open PR/MR; nil when it cannot be told.
+		var prAutoMerge: AutoMerge?
+		/// The PRs/MRs whose "merge when ready" the host is being asked to change, by address.
+		var autoMergeChanges: Set<String> = []
 		var prUnresolvedDiscussions: Int?
 		var prApprovals: ApprovalStatus?
 		/// Why the last PR/MR fetch failed, as row-tooltip text. Nil while fetches
@@ -90,6 +95,11 @@ struct RepositoryRowReducer {
 		/// A status fetch for `onAppear`/`refresh` is under way. A change on disk cancels it and
 		/// fetches again, and that fetch must then still do what the refresh would have.
 		var isRefreshingStatus = false
+		/// What to start Claude on once the status fetch under way lands
+		/// (`startAutomaticFixIfDue`). Here so that a fetch replacing that one still does it.
+		var fixAwaitingStatus: DueFix?
+		/// The last `git status` failed, so what the row says of the folder is from an earlier one.
+		var isStatusOutdated = false
 		/// The stash moved in the same change on disk as something `git status` must read. The stash
 		/// menu is keyed on the branch, which that read may change, so it is checked once the read
 		/// lands rather than alongside it under the branch the row knew before.
@@ -117,6 +127,17 @@ struct RepositoryRowReducer {
 
 		@Presents
 		var gitGraph: GitGraphReducer.State?
+
+		/// What the pull request menu asks or reports.
+		@Presents
+		var pullRequestAlert: AlertState<PullRequestMenuAction.Alert>?
+
+		@Shared(.automaticFixes)
+		var automaticFixes: [String: AutomaticFixes] = [:]
+
+		var isChangingAutoMerge: Bool {
+			prUrl.map(autoMergeChanges.contains) == true
+		}
 
 		/// Git finds no worktree at `path` any more (`ScannedRepository.isFolderMissing`). Kept on the
 		/// delete button, whose confirmation says so too.
@@ -188,18 +209,15 @@ struct RepositoryRowReducer {
 			}
 		}
 
-		/// What Claude can be asked to fix about the branch's PR/MR; empty hides "Fix with Claude".
-		///
-		/// Nothing while the PR fields still answer for the previous branch, since Claude would be
-		/// told that PR is checked out here, nor for a worktree whose folder is gone. GitHub reports
-		/// neither conflicts nor a pipeline here, so its PRs only ever offer their discussions.
+		/// What Claude can be asked to fix about the branch's PR/MR. Nothing while the row does not
+		/// stand for its checkout, since Claude would be told that PR is checked out here.
 		var pullRequestProblems: [PullRequestProblem] {
-			guard prUrl != nil, prState?.isOpen == true, prBranch == branchName, !isFolderMissing else {
+			guard showsPullRequestMenu else {
 				return []
 			}
 
 			var problems: [PullRequestProblem] = []
-			if prHasConflicts {
+			if prHasConflicts == true {
 				problems.append(.conflicts)
 			}
 			if pipelineState == .failed {
@@ -328,6 +346,13 @@ struct RepositoryRowReducer {
 		case openRepositoryDetail
 		case openTerminalForRepo
 		case fixWithClaudeTapped([PullRequestProblem.Kind])
+		case pullRequestMenu(PullRequestMenuAction)
+		/// The list starts Claude on this in a background tab, if it still is due
+		/// (`State.automaticFix`) and no Claude is at work here.
+		case automaticFixDue(DueFix)
+		/// The host refused a change to a PR/MR. The list says so: this row may be off screen, or
+		/// behind another repository's terminal, by the time the answer comes.
+		case pullRequestChangeFailed(title: String, message: String)
 		/// The list opens a new terminal tab here that types `command`, once.
 		case runInNewTerminalTab(command: String)
 		case repositoryIconTapped
@@ -365,7 +390,7 @@ struct RepositoryRowReducer {
 	private var youTrackClient
 
 	@Dependency(PullRequestClient.self)
-	private var pullRequestClient
+	var pullRequestClient
 
 	@Dependency(XcodeClient.self)
 	private var xcodeClient
@@ -430,7 +455,17 @@ struct RepositoryRowReducer {
 					return .none
 				}
 
+				for kind in AutomaticFixKind.allCases where problems.contains(where: { $0.kind == kind.problem }) {
+					state.recordFixStarted(kind, automatically: false)
+				}
 				return .send(.runInNewTerminalTab(command: ClaudeCommand.make(prompt: prompt)))
+
+			case .automaticFixDue:
+				state.fixAwaitingStatus = nil
+				return .none
+
+			case let .pullRequestMenu(action):
+				return reduce(pullRequestMenu: action, into: &state)
 
 			case .repositoryIconTapped:
 				// Opening and browsing only read (`git log`/`git show`); the graph writes only
@@ -517,7 +552,7 @@ struct RepositoryRowReducer {
 				state.pipelineUrl = details?.pipeline?.url
 				state.pipelineIsMergeTrain = details?.pipeline?.isMergeTrain == true
 				state.prMergeTrain = details?.state.isOpen == true ? details?.mergeTrain : nil
-				state.prHasConflicts = details?.state.isOpen == true && details?.hasConflicts == true
+				state.prHasConflicts = details?.state.isOpen == true ? details?.hasConflicts : nil
 				// Merged/closed PRs hide the badge — their discussions are no longer actionable.
 				state.prUnresolvedDiscussions = details?.state.isOpen == true
 					? details?.unresolvedDiscussionsCount
@@ -528,8 +563,10 @@ struct RepositoryRowReducer {
 					? details?.approvals
 					: nil
 				state.prFetchError = nil
+				state.prAutoMerge = details?.state.isOpen == true ? details?.autoMerge : nil
 				state.shareButton.updatePRURL(details?.url)
-				return .none
+				state.updateAutomaticFixes()
+				return startAutomaticFixIfDue(in: &state)
 
 			case let .didFetchPullRequestFailed(message, branch):
 				guard branch == state.branchName else {
@@ -609,6 +646,7 @@ struct RepositoryRowReducer {
 		.ifLet(\.$gitGraph, action: \.gitGraph) {
 			GitGraphReducer()
 		}
+		.ifLet(\.$pullRequestAlert, action: \.pullRequestMenu.alert)
 	}
 
 	// MARK: - Private Helpers
@@ -668,6 +706,7 @@ struct RepositoryRowReducer {
 			state.isStashCheckPending ? .send(.gitActionsMenu(.refresh)) : .none
 		state.isStashCheckPending = false
 
+		state.isStatusOutdated = !status.didSucceed
 		guard status.didSucceed else {
 			// The row keeps the branch and ticket it knew, and neither YouTrack nor the PR provider
 			// needs the folder: a worktree whose folder is gone never gets a status, and showed no
@@ -708,7 +747,8 @@ struct RepositoryRowReducer {
 			state.pipelineUrl = nil
 			state.pipelineIsMergeTrain = false
 			state.prMergeTrain = nil
-			state.prHasConflicts = false
+			state.prHasConflicts = nil
+			state.prAutoMerge = nil
 			state.prUnresolvedDiscussions = nil
 			state.prApprovals = nil
 			state.prFetchError = nil
@@ -789,13 +829,13 @@ struct RepositoryRowReducer {
 	/// `git status` landing after a newer one would leave the row showing a snapshot from the
 	/// middle of it. A refresh superseded this way is not lost — the fetch replacing it reports
 	/// as one.
-	private func fetchBranchInfo(
+	func fetchBranchInfo(
 		for state: inout State,
 		afterChangeOnDisk: Bool = false
 	) -> EffectOf<RepositoryRowReducer> {
 		let reportsAsRefresh = !afterChangeOnDisk || state.isRefreshingStatus
 		state.isRefreshingStatus = reportsAsRefresh
-		return .run { [path = state.path] send in
+		return .run { [path = state.path, fix = state.fixAwaitingStatus] send in
 			let info = await gitClient.getCurrentBranch(at: path)
 			let isMerge = GitMergeDetector.isGitOperationInProgress(at: path)
 			await send(
@@ -803,6 +843,9 @@ struct RepositoryRowReducer {
 					? .didFetchStatus(info, isMerge)
 					: .didFetchStatusAfterChangeOnDisk(info, isMerge)
 			)
+			if let fix {
+				await send(.automaticFixDue(fix))
+			}
 		}
 		.cancellable(id: CancelID.statusFetch(state.path), cancelInFlight: true)
 	}
@@ -850,7 +893,7 @@ struct RepositoryRowReducer {
 	/// After a failed status the row's folder may be gone, so the origin remote is read from the
 	/// group's repository, which has the same one. Finding none there may only mean that it cannot
 	/// be read either, so the row keeps the PR it knew rather than taking it for "no PR".
-	private func fetchPullRequest(
+	func fetchPullRequest(
 		for state: State,
 		afterFailedStatus: Bool = false
 	) -> EffectOf<RepositoryRowReducer> {

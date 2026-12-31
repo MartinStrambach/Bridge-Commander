@@ -26,9 +26,11 @@ struct RepositoryRowStatusFetchTests {
 			RepositoryRowReducer()
 		}
 
-		// Exhaustive: any state write, or any YouTrack/PR lookup (a change on disk can be every
+		// Exhaustive: any other state write, or any YouTrack/PR lookup (a change on disk can be every
 		// saved file), fails here. Only the merge flag is forwarded to the menu.
-		await store.send(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: "", didSucceed: false), false))
+		await store.send(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: "", didSucceed: false), false)) {
+			$0.isStatusOutdated = true
+		}
 		await store.receive(\.gitActionsMenu.didCheckGitStatus)
 	}
 

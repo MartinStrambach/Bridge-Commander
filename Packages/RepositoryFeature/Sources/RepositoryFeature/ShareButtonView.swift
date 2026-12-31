@@ -21,7 +21,7 @@ struct ShareButtonView: View {
 		}
 		.foregroundColor(.secondary)
 		.help("Share branch, ticket, and PR")
-		.appKitPresentation(isPresented: $isSharing) { anchor, ended in
+		.appKitPresentation(isPresented: isSharing, onEnd: { isSharing = false }) { anchor, ended in
 			SharePicker.show(store.shareText, below: anchor, ended: ended)
 		}
 	}

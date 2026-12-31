@@ -29,6 +29,17 @@ nonisolated struct GraphQLErrorList: Decodable {
 		firstReason(in: data) { $0.type == "FORBIDDEN" }
 	}
 
+	/// The first error that turns the token away, whether it may not have what was asked for or
+	/// lacks a scope for it.
+	static func denial(in data: Data) -> String? {
+		firstReason(in: data) { $0.type == "FORBIDDEN" || $0.type == "INSUFFICIENT_SCOPES" }
+	}
+
+	/// The first error of any kind, for an answer to a change: whatever it says, nothing was changed.
+	static func anyReason(in data: Data) -> String? {
+		firstReason(in: data) { _ in true }
+	}
+
 	private static func firstReason(in data: Data, where matches: (Entry) -> Bool) -> String? {
 		let errors = (try? JSONDecoder().decode(GraphQLErrorList.self, from: data))?.errors ?? []
 		return errors.lazy.filter(matches).compactMap(\.reason).first

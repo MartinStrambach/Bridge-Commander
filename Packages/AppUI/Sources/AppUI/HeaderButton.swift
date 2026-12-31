@@ -57,7 +57,7 @@ public struct HeaderMenuButton: View {
 		.buttonStyle(.plain)
 		.onHover { isHovered = $0 }
 		.animation(.easeOut(duration: 0.12), value: isHovered)
-		.popUpMenu(isPresented: $isMenuOpen, entries: entries)
+		.popUpMenu(isPresented: isMenuOpen, onEnd: { isMenuOpen = false }, entries: entries)
 		.help(tooltip)
 		.accessibilityHint("Shows a menu")
 	}

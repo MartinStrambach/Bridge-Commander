@@ -31,25 +31,33 @@ public enum PopUpMenuEntry {
 /// A menu item that runs `action` when chosen — the menu's `Button`.
 public struct PopUpMenuAction {
 	public let title: String
+	/// A second, smaller line under the title.
+	public let subtitle: String?
 	public let systemImage: String?
 	public let isDestructive: Bool
 	public let isEnabled: Bool
+	/// Marks the item with a checkmark, for one that switches something on and off.
+	public let isOn: Bool
 	/// The item's tooltip.
 	public let help: String?
 	public let action: @MainActor () -> Void
 
 	public init(
 		_ title: String,
+		subtitle: String? = nil,
 		systemImage: String? = nil,
 		isDestructive: Bool = false,
 		isEnabled: Bool = true,
+		isOn: Bool = false,
 		help: String? = nil,
 		action: @escaping @MainActor () -> Void
 	) {
 		self.title = title
+		self.subtitle = subtitle
 		self.systemImage = systemImage
 		self.isDestructive = isDestructive
 		self.isEnabled = isEnabled
+		self.isOn = isOn
 		self.help = help
 		self.action = action
 	}
@@ -132,7 +140,39 @@ public struct PopUpMenuButton<Label: View>: View {
 		}
 		.buttonStyle(.plain)
 		.onHover { isHovered = $0 }
-		.popUpMenu(isPresented: $isMenuOpen, entries: entries)
+		.popUpMenu(isPresented: isMenuOpen, onEnd: { isMenuOpen = false }, entries: entries)
+		.accessibilityHint("Shows a menu")
+	}
+}
+
+/// An `ActionButton` opening an `NSMenu` built from `entries` when pressed: for a menu standing
+/// among the icon buttons, which draws the same bezel, size and spinner as they do.
+public struct ActionMenuButton: View {
+	private let icon: ActionButton.ButtonIcon
+	private let tooltip: String
+	private let isProcessing: Bool
+	private let entries: @MainActor () -> [PopUpMenuEntry]
+
+	@State
+	private var isMenuOpen = false
+
+	public init(
+		icon: ActionButton.ButtonIcon,
+		tooltip: String,
+		isProcessing: Bool = false,
+		@PopUpMenuBuilder entries: @escaping @MainActor () -> [PopUpMenuEntry]
+	) {
+		self.icon = icon
+		self.tooltip = tooltip
+		self.isProcessing = isProcessing
+		self.entries = entries
+	}
+
+	public var body: some View {
+		ActionButton(icon: icon, tooltip: tooltip, isProcessing: isProcessing) {
+			isMenuOpen = true
+		}
+		.popUpMenu(isPresented: isMenuOpen, onEnd: { isMenuOpen = false }, entries: entries)
 		.accessibilityHint("Shows a menu")
 	}
 }
@@ -177,10 +217,11 @@ extension View {
 	/// runs the menu's tracking loop and returns once it closes, after the chosen item's action
 	/// has run.
 	func popUpMenu(
-		isPresented: Binding<Bool>,
+		isPresented: Bool,
+		onEnd: @escaping @MainActor () -> Void,
 		entries: @escaping @MainActor () -> [PopUpMenuEntry]
 	) -> some View {
-		appKitPresentation(isPresented: isPresented) { anchor, ended in
+		appKitPresentation(isPresented: isPresented, onEnd: onEnd) { anchor, ended in
 			var sharedText: String?
 			NSMenu(entries: entries(), share: { sharedText = $0 })
 				.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.isFlipped ? anchor.bounds.maxY + 4 : -4), in: anchor)
@@ -264,6 +305,8 @@ private final class PopUpMenuItem: NSMenuItem {
 		super.init(title: entry.title, action: #selector(run), keyEquivalent: "")
 		target = self
 		isEnabled = entry.isEnabled
+		subtitle = entry.subtitle
+		state = entry.isOn ? .on : .off
 		toolTip = entry.help
 		setSymbol(entry.systemImage)
 		if entry.isDestructive, entry.isEnabled {

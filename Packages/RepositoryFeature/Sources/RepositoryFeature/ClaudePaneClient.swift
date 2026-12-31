@@ -8,6 +8,9 @@ struct ClaudePaneClient: Sendable {
 	/// Pastes the messages into the first of the sessions that has Claude at its prompt, without
 	/// pressing Return.
 	var paste: @MainActor @Sendable (_ messages: [String], _ sessionIds: [UUID]) -> ClaudePasteOutcome = { _, _ in .notRunning }
+	/// Whether a program in any of the sessions has a dialog up, such as Claude asking for a
+	/// permission in the middle of its work.
+	var isBlockedOnDialog: @MainActor @Sendable (_ sessionIds: [UUID]) -> Bool = { _ in false }
 }
 
 extension ClaudePaneClient {
@@ -18,6 +21,9 @@ extension ClaudePaneClient {
 		Self(
 			paste: { [weak terminalViewStore] messages, sessionIds in
 				terminalViewStore?.pasteToClaude(messages, sessionIds: sessionIds) ?? .notRunning
+			},
+			isBlockedOnDialog: { [weak terminalViewStore] sessionIds in
+				terminalViewStore?.isBlockedOnDialog(inAnyOf: sessionIds) ?? false
 			}
 		)
 	}
@@ -25,7 +31,7 @@ extension ClaudePaneClient {
 
 extension ClaudePaneClient: DependencyKey {
 	/// No panes: `RootRepositoryView` puts in the client for its window's (`live(_:)`).
-	static let liveValue = Self(paste: { _, _ in .notRunning })
+	static let liveValue = Self(paste: { _, _ in .notRunning }, isBlockedOnDialog: { _ in false })
 }
 
 extension ClaudePaneClient: TestDependencyKey {

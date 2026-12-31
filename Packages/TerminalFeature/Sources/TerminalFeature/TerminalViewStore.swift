@@ -124,6 +124,13 @@ public final class TerminalViewStore {
 		return .pasted(sessionId: pane.sessionId)
 	}
 
+	/// Whether the program in one of the sessions says it has a dialog up. The session's status does
+	/// not tell: it is `.waitingForInput` after a finished turn as well, and does not change when a
+	/// dialog follows one.
+	public func isBlockedOnDialog(inAnyOf sessionIds: [UUID]) -> Bool {
+		sessionIds.contains { views[$0]?.isBlockedOnDialog == true }
+	}
+
 	public func killSession(sessionId: UUID) {
 		if let view = views[sessionId] {
 			view.processDelegate = nil // the shell is about to exit on purpose, not fail

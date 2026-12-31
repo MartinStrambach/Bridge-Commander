@@ -5,9 +5,10 @@ import Sharing
 public nonisolated enum GitHubService {
 	private static let graphQLURL = "https://api.github.com/graphql"
 
-	/// Fetches the branch's most recently created PR — state, draft flag, and unresolved
-	/// review-thread count — in a single GraphQL request. REST would need two (it does not
-	/// expose thread resolution at all).
+	/// Fetches the branch's most recently created PR — state, draft flag, checks, conflicts,
+	/// auto-merge and unresolved review-thread count — in a single GraphQL request. REST would need
+	/// two (it does not expose thread resolution at all). A token refused the checks or auto-merge
+	/// fields costs a second request, without them, when the refusal took the PR with it.
 	///
 	/// Returns `nil` only when the API confirmed no PR exists for the branch; any failure
 	/// to get an answer (missing token, network, HTTP, decoding) throws instead, so
@@ -22,62 +23,18 @@ public nonisolated enum GitHubService {
 			print("GitHubService: No token configured, skipping PR fetch")
 			throw GitHostingError.missingToken
 		}
-		guard let url = URL(string: graphQLURL) else {
-			throw GitHostingError.invalidURL
-		}
-
-		// First 100 review threads only — enough in practice; the count is best-effort anyway.
-		let query = """
-		query($owner: String!, $name: String!, $branch: String!) {
-			repository(owner: $owner, name: $name) {
-				pullRequests(headRefName: $branch, first: 1, orderBy: {field: CREATED_AT, direction: DESC}) {
-					nodes {
-						url
-						state
-						isDraft
-						headRefOid
-						reviewDecision
-						reviewRequests(first: 1) {
-							totalCount
-						}
-						latestOpinionatedReviews(first: 20) {
-							nodes {
-								state
-								author {
-									login
-									avatarUrl
-									... on User { name }
-								}
-							}
-						}
-						reviewThreads(first: 100) {
-							nodes { isResolved }
-						}
-					}
-				}
-			}
-		}
-		"""
-
-		var request = URLRequest(url: url)
-		request.httpMethod = "POST"
-		request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-		request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-		request.setValue("application/json", forHTTPHeaderField: "Accept")
-
-		request.httpBody = try JSONEncoder().encode(
-			GitHubGraphQLRequest(
-				query: query,
-				variables: .init(owner: owner, name: repo, branch: branch)
-			)
-		)
 
 		print("GitHubService: Fetching PR for \(owner)/\(repo) on branch \(branch)")
-		let (data, response) = try await URLSession.shared.loggedData(for: request)
-
-		guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
-			let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
-			throw GitHostingError.httpFailure(statusCode: statusCode)
+		func answer(withMergeState: Bool) async throws -> Data {
+			try await postGraphQL(
+				url: graphQLURL,
+				token: token,
+				body: pullRequestRequest(owner: owner, repo: repo, branch: branch, withMergeState: withMergeState)
+			)
+		}
+		var data = try await answer(withMergeState: true)
+		if GitHubPullRequestResponse.isLostToRefusal(data) {
+			data = try await answer(withMergeState: false)
 		}
 
 		let decoded = try JSONDecoder().decode(GitHubPullRequestResponse.self, from: data)
@@ -97,9 +54,77 @@ public nonisolated enum GitHubService {
 			url: pullRequest.url,
 			state: pullRequest.mappedState,
 			provider: .github,
+			pipeline: pullRequest.pipelineStatus,
 			unresolvedDiscussionsCount: pullRequest.unresolvedCount,
 			approvals: pullRequest.approvalStatus,
-			headCommit: pullRequest.headRefOid
+			hasConflicts: pullRequest.hasConflicts,
+			headCommit: pullRequest.headRefOid,
+			autoMerge: decoded.autoMerge(owner: owner)
+		)
+	}
+
+	/// `withMergeState` asks for what may take more of a token than reading PRs does: the checks,
+	/// the conflicts and auto-merge.
+	///
+	/// First 100 review threads only — enough in practice; the count is best-effort anyway.
+	static func pullRequestRequest(
+		owner: String,
+		repo: String,
+		branch: String,
+		withMergeState: Bool
+	) -> OpenPullRequestsRequest {
+		OpenPullRequestsRequest(
+			query: """
+			query($owner: String!, $name: String!, $branch: String!, $mergeState: Boolean!) {
+				repository(owner: $owner, name: $name) {
+					... @include(if: $mergeState) {
+						autoMergeAllowed
+						viewerDefaultMergeMethod
+					}
+					pullRequests(headRefName: $branch, first: 1, orderBy: {field: CREATED_AT, direction: DESC}) {
+						nodes {
+							url
+							state
+							isDraft
+							headRefOid
+							... @include(if: $mergeState) {
+								id
+								mergeable
+								statusCheckRollup { state }
+								isMergeQueueEnabled
+								isInMergeQueue
+								autoMergeRequest { mergeMethod }
+								viewerCanEnableAutoMerge
+								viewerCanDisableAutoMerge
+							}
+							reviewDecision
+							reviewRequests(first: 1) {
+								totalCount
+							}
+							latestOpinionatedReviews(first: 20) {
+								nodes {
+									state
+									author {
+										login
+										avatarUrl
+										... on User { name }
+									}
+								}
+							}
+							reviewThreads(first: 100) {
+								nodes { isResolved }
+							}
+						}
+					}
+				}
+			}
+			""",
+			variables: [
+				"owner": .string(owner),
+				"name": .string(repo),
+				"branch": .string(branch),
+				"mergeState": .bool(withMergeState),
+			]
 		)
 	}
 
@@ -290,17 +315,6 @@ nonisolated struct GitHubViewerResponse: Decodable {
 	}
 }
 
-private struct GitHubGraphQLRequest: Encodable {
-	struct Variables: Encodable {
-		let owner: String
-		let name: String
-		let branch: String
-	}
-
-	let query: String
-	let variables: Variables
-}
-
 /// Internal (not private) so the response mapping is unit-testable from fixture JSON.
 nonisolated struct GitHubPullRequestResponse: Decodable {
 	struct DataContainer: Decodable {
@@ -308,6 +322,8 @@ nonisolated struct GitHubPullRequestResponse: Decodable {
 	}
 
 	struct Repository: Decodable {
+		let autoMergeAllowed: Bool?
+		let viewerDefaultMergeMethod: String?
 		let pullRequests: PullRequests?
 	}
 
@@ -320,6 +336,14 @@ nonisolated struct GitHubPullRequestResponse: Decodable {
 		let state: String
 		let isDraft: Bool?
 		let headRefOid: String?
+		let id: String?
+		let mergeable: String?
+		let statusCheckRollup: StatusCheckRollup?
+		let isMergeQueueEnabled: Bool?
+		let isInMergeQueue: Bool?
+		let autoMergeRequest: AutoMergeRequest?
+		let viewerCanEnableAutoMerge: Bool?
+		let viewerCanDisableAutoMerge: Bool?
 		let reviewDecision: String?
 		let reviewRequests: ReviewRequests?
 		let latestOpinionatedReviews: OpinionatedReviews?
@@ -337,6 +361,22 @@ nonisolated struct GitHubPullRequestResponse: Decodable {
 					return .draft
 				}
 				return .ready
+			}
+		}
+
+		/// The last commit's checks as one state, linking to the PR's list of them. `nil` without
+		/// checks, and for a token that may not read them.
+		var pipelineStatus: PipelineStatus? {
+			statusCheckRollup.flatMap { PipelineState(gitHubRollup: $0.state) }
+				.map { PipelineStatus(state: $0, url: url + "/checks") }
+		}
+
+		/// GitHub works this out after each push and says `UNKNOWN` meanwhile, which is `nil` here.
+		var hasConflicts: Bool? {
+			switch mergeable?.uppercased() {
+			case "CONFLICTING": true
+			case "MERGEABLE": false
+			default: nil
 			}
 		}
 
@@ -419,6 +459,14 @@ nonisolated struct GitHubPullRequestResponse: Decodable {
 		}
 	}
 
+	struct StatusCheckRollup: Decodable {
+		let state: String
+	}
+
+	struct AutoMergeRequest: Decodable {
+		let mergeMethod: String?
+	}
+
 	/// Only the count is needed: a requested reviewer has not weighed in yet, so there
 	/// is nothing of theirs to draw — it only says the PR is still waiting on someone.
 	struct ReviewRequests: Decodable {
@@ -463,5 +511,51 @@ nonisolated struct GitHubPullRequestResponse: Decodable {
 	/// The branch's most recently created PR, or `nil` when none exists.
 	var pullRequest: PullRequest? {
 		data?.repository?.pullRequests?.nodes?.first
+	}
+
+	/// Whether the token was refused something and the answer holds no PR for it. A refused field
+	/// that cannot be null takes the PR, or the whole repository, with it.
+	static func isLostToRefusal(_ data: Data) -> Bool {
+		GraphQLErrorList.denial(in: data) != nil
+			&& (try? JSONDecoder().decode(Self.self, from: data))?.pullRequest == nil
+	}
+
+	/// "Merge when ready" of the PR, merged the way the user last merged here, which is what
+	/// GitHub's own button starts out with.
+	func autoMerge(owner: String) -> AutoMerge? {
+		guard let repository = data?.repository, let pullRequest, pullRequest.mappedState.isOpen, let id = pullRequest.id else {
+			return nil
+		}
+
+		let isQueued = pullRequest.isInMergeQueue == true
+		let isOn = pullRequest.autoMergeRequest != nil || isQueued
+		let reason: String? =
+			if isQueued {
+				"It is in the merge queue."
+			}
+			else if isOn {
+				pullRequest.viewerCanDisableAutoMerge == true ? nil : "Your account may not turn it off."
+			}
+			else if pullRequest.viewerCanEnableAutoMerge == true {
+				nil
+			}
+			else if repository.autoMergeAllowed != true {
+				"Auto-merge is turned off in this repository's settings on GitHub."
+			}
+			else if pullRequest.isDraft == true {
+				"It is a draft."
+			}
+			else {
+				"GitHub does not offer it now: it may be ready to merge already, or your account may not merge it."
+			}
+		return AutoMerge(
+			isOn: isOn,
+			unavailableReason: reason,
+			method: pullRequest.isMergeQueueEnabled == true
+				? .mergeQueue
+				: .init(gitHubName: pullRequest.autoMergeRequest?.mergeMethod ?? repository.viewerDefaultMergeMethod),
+			headCommit: pullRequest.headRefOid,
+			target: .gitHub(owner: owner, pullRequestId: id)
+		)
 	}
 }

@@ -61,7 +61,7 @@ public enum RepositoryRowItem: String, CaseIterable, Identifiable, Sendable {
 		case .showInFinder: "Show in Finder"
 		case .pullRequest: "Pull/merge request"
 		case .pipeline: "Pipeline status"
-		case .fixWithClaude: "Fix with Claude menu"
+		case .fixWithClaude: "Pull request actions menu"
 		case .approval: "Review approval"
 		case .share: "Share branch, ticket and PR"
 		case .ticket: "Open YouTrack ticket"

@@ -21,6 +21,14 @@ struct ProgressKeepsSizeTests {
 		#expect(processing == idle)
 	}
 
+	@Test("a menu among the action buttons is as large as they are")
+	func actionMenuButton() {
+		let button = size(ActionButton(icon: .systemImage("hammer"), tooltip: "", action: {}))
+
+		#expect(size(ActionMenuButton(icon: .systemImage("hammer"), tooltip: "") {}) == button)
+		#expect(size(ActionMenuButton(icon: .systemImage("hammer"), tooltip: "", isProcessing: true) {}) == button)
+	}
+
 	@Test("a menu's progress is as large as the menu, at every text scale", arguments: [1, 1.5])
 	func menu(scale: Double) {
 		let menu = size(PopUpMenuButton("Tuist") {}.uiFontScale(scale))
