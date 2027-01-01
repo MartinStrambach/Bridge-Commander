@@ -6,7 +6,7 @@ import Testing
 import ToolsIntegration
 @testable import RepositoryFeature
 
-// A relaunch reopens the terminal tabs that were open when the window last closed, each in the
+// A relaunch reopens the terminal tabs that were open when the app last quit, each in the
 // directory its shell had got to, with the panel on the tab that was on screen.
 @Suite("Terminal tabs restored on relaunch")
 @MainActor

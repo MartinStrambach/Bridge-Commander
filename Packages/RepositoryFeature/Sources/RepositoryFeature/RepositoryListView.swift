@@ -6,7 +6,6 @@ import UniformTypeIdentifiers
 import AppUI
 import HomerFeature
 import HomerUI
-import SimulatorFeature
 import TerminalFeature
 import WorktreeRemovalFeature
 
@@ -19,12 +18,12 @@ public extension SharedReaderKey where Self == AppStorageKey<AppSection> {
 	}
 }
 
-/// Public wrapper that self-initialises the stores. Used by BridgeCommanderApp.
+/// The main window's content. Used by BridgeCommanderApp.
 ///
-/// The stores live as long as the window, like the terminal panes beside them: closing the
-/// window saves the tabs and hangs up their shells, and the window opened next starts afresh and
-/// restores them. They are `@State`, so a re-created view keeps its window's stores; the app
-/// allows one main window at a time, since each one's stores would scan and write the same files.
+/// The repository store and the terminal panes belong to the app's `RepositoryAppModel` and
+/// outlive the window, so closing it leaves the shells running; the Homer console's store is
+/// `@State` and lives as long as the window. The app allows one main window at a time, since
+/// every window would show the same terminal panes, and a pane can only be in one window.
 ///
 /// Hosts the window's two sections, switched by the `AppSectionSwitcher` that heads each one.
 /// The repository list stays mounted while the Homer console is shown — like it does under the
@@ -35,8 +34,8 @@ public extension SharedReaderKey where Self == AppStorageKey<AppSection> {
 /// restored at launch) brings the repositories back, so the console never sits over a terminal
 /// that still has keyboard focus.
 public struct RootRepositoryView: View {
-	@State
-	private var repositories = RepositoriesWindow()
+	private let model: RepositoryAppModel
+
 	@State
 	private var homerStore = Store(
 		initialState: HomerConsoleReducer.State(),
@@ -51,17 +50,19 @@ public struct RootRepositoryView: View {
 	private var uiFontScale
 
 	private var store: StoreOf<RepositoryListReducer> {
-		repositories.store
+		model.store
 	}
 
-	public init() {}
+	public init(model: RepositoryAppModel) {
+		self.model = model
+	}
 
 	public var body: some View {
 		ZStack {
 			RepositoryListView(
 				store: store,
 				sectionSwitcher: sectionSwitcher,
-				terminalViewStore: repositories.terminalViewStore
+				terminalViewStore: model.terminalViewStore
 			)
 				.opacity(section == .repositories ? 1 : 0)
 				.disabled(section != .repositories)
@@ -77,7 +78,9 @@ public struct RootRepositoryView: View {
 		// Not tied to the Homer section being shown: the open-question badge on the switcher
 		// needs the session from launch.
 		.task { homerStore.send(.start) }
-		.onChange(of: store.terminalLayout != nil) { _, isTerminalOpen in
+		// `initial`: the panel can already be open when the window appears — with the tabs restored
+		// at launch, or from a click in the menu bar extra while the window was closed.
+		.onChange(of: store.terminalLayout != nil, initial: true) { _, isTerminalOpen in
 			if isTerminalOpen, section != .repositories {
 				$section.withLock { $0 = .repositories }
 			}
@@ -89,29 +92,6 @@ public struct RootRepositoryView: View {
 			selection: Binding($section),
 			badges: [.homer: homerStore.openQuestionCount]
 		)
-	}
-}
-
-/// A window's repository store and the terminal panes it pastes into, made together so the store's
-/// `ClaudePaneClient` reaches this window's panes.
-@MainActor
-private struct RepositoriesWindow {
-	/// Every pane's shell is told where the simulator MCP server listens and which session it is,
-	/// so a `claude` started in it reaches the pane beside it (`ClaudeCodeRegistration`) and acts on
-	/// its repository's device.
-	let terminalViewStore: TerminalViewStore
-	let store: StoreOf<RepositoryListReducer>
-
-	init() {
-		let terminalViewStore = TerminalViewStore(additionalEnvironment: { session in
-			SimulatorMCPServer.shared.terminalEnvironment(sessionId: session.id, repositoryPath: session.repositoryPath)
-		})
-		self.terminalViewStore = terminalViewStore
-		self.store = Store(initialState: RepositoryListReducer.State()) {
-			RepositoryListReducer()
-		} withDependencies: {
-			$0[ClaudePaneClient.self] = .live(terminalViewStore)
-		}
 	}
 }
 
@@ -181,20 +161,12 @@ struct RepositoryListView: View {
 				BackgroundTerminalStarter(
 					sessions: BackgroundTerminalStarter.waiting(in: store.terminalSessions),
 					terminalViewStore: terminalViewStore,
-					events: paneEvents
+					events: TerminalPaneEvents(store: store)
 				)
 			}
 		}
 		.onAppear { send(.onAppear) }
-		// Saved on both: quitting with the window open never takes it off screen, and closing the
-		// window releases the panes — which hangs up their shells — long before any quit.
-		.onDisappear {
-			saveTerminalTabs()
-			send(.onDisappear)
-		}
-		.onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-			saveTerminalTabs()
-		}
+		.onDisappear { send(.onDisappear) }
 		// Returning to the app is when a permission granted in System Settings should take
 		// effect. Nothing re-probes on refresh any more, so this is what clears the banners.
 		.onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -205,12 +177,6 @@ struct RepositoryListView: View {
 		}
 		.onChange(of: store.groupSettings) { _, _ in
 			send(.groupSettingsChanged)
-		}
-		// The reducer can drop a session without going through the buttons that kill panes
-		// directly, as it does when a worktree is deleted. Whatever the reason, a session that
-		// has left the state must hang up its shell rather than run on unseen.
-		.onChange(of: store.terminalSessions.ids) { _, ids in
-			terminalViewStore.killSessions(notIn: Set(ids))
 		}
 		.alert($store.scope(\.$alert, action: \.alert))
 		.sheet(item: $store.scope(\.$mergedCleanup, action: \.mergedCleanup)) { cleanupStore in
@@ -274,32 +240,6 @@ struct RepositoryListView: View {
 		return nil
 	}
 
-	/// What a pane reports, whether the panel shows it or it runs behind the list.
-	private var paneEvents: TerminalPaneEvents {
-		TerminalPaneEvents(
-			onStatusChange: { sessionId, status, report in
-				MainActor.assumeIsolated {
-					_ = send(.terminalSessionStatusChanged(sessionId: sessionId, status: status, report: report))
-				}
-			},
-			onNotification: { sessionId, notification in
-				MainActor.assumeIsolated {
-					_ = send(.terminalNotificationReceived(sessionId: sessionId, notification: notification))
-				}
-			},
-			onTitleChange: { sessionId, title in
-				MainActor.assumeIsolated {
-					_ = send(.terminalSessionTitleChanged(sessionId: sessionId, title: title))
-				}
-			},
-			onOpenFile: { sessionId, link in
-				MainActor.assumeIsolated {
-					_ = send(.terminalFileLinkClicked(sessionId: sessionId, link: link))
-				}
-			}
-		)
-	}
-
 	@ViewBuilder
 	private var terminalOverlayView: some View {
 		if let terminalLayoutStore = store.scope(\.terminalLayout, action: \.terminalLayout) {
@@ -311,7 +251,7 @@ struct RepositoryListView: View {
 				activeRowStore: activeRowStore,
 				sessions: store.terminalSessions,
 				terminalViewStore: terminalViewStore,
-				paneEvents: paneEvents
+				paneEvents: TerminalPaneEvents(store: store)
 			)
 			.transition(.opacity)
 		}
@@ -630,15 +570,6 @@ struct RepositoryListView: View {
 			.scrollContentBackground(.hidden)
 			.onDrop(of: [UTType.folder], isTargeted: nil, perform: handleDrop)
 		}
-	}
-
-	// MARK: - Terminal Tabs
-
-	/// Records the open tabs for the next launch. The shells' directories and Claude conversations
-	/// are read here because only the panes know them; the reducer writes the file before `send`
-	/// returns — while Claude is still running, before quitting hangs it up.
-	private func saveTerminalTabs() {
-		send(.saveTerminalTabsRequested(panes: terminalViewStore.paneSnapshots()))
 	}
 
 	// MARK: - Repository Selection

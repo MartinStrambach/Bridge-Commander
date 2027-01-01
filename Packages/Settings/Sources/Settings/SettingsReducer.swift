@@ -36,6 +36,9 @@ public struct SettingsReducer {
 		@Shared(.periodicRefreshInterval)
 		public var periodicRefreshInterval = PeriodicRefreshInterval.fiveMinutes
 
+		@Shared(.showsMenuBarExtra)
+		public var showsMenuBarExtra = true
+
 		@Shared(.groupSettings)
 		public var groupSettings: [String: RepoGroupSettings] = [:]
 
@@ -180,6 +183,7 @@ public struct SettingsReducer {
 		case retryTokenStorageButtonTapped
 		case tokenStorageRetried
 		case setPeriodicRefreshInterval(PeriodicRefreshInterval)
+		case setShowsMenuBarExtra(Bool)
 		case setGroupSupportsIOS(groupId: String, value: Bool)
 		case setGroupSupportsMacOS(groupId: String, value: Bool)
 		case setGroupSupportsAndroid(groupId: String, value: Bool)
@@ -862,6 +866,10 @@ public struct SettingsReducer {
 
 			case let .gitHubOwnerTokenTestFinished(owner, outcome):
 				state.githubOwnerTokenTests[owner] = outcome
+				return .none
+
+			case let .setShowsMenuBarExtra(value):
+				state.$showsMenuBarExtra.withLock { $0 = value }
 				return .none
 
 			case let .setPeriodicRefreshInterval(interval):

@@ -78,8 +78,7 @@ public final class TerminalPaneView: LocalProcessTerminalView {
 	}
 
 	/// A pane that goes away for any reason takes its shell with it. `TerminalViewStore` hangs up
-	/// explicitly when it kills a session; this covers the store itself being released, as it is
-	/// when the window closes.
+	/// explicitly when it kills a session; this covers the store itself being released.
 	isolated deinit {
 		hangUp()
 	}

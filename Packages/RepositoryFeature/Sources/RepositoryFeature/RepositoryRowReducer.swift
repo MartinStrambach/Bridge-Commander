@@ -70,6 +70,9 @@ struct RepositoryRowReducer {
 		var pullRequestMenu: PullRequestMenuReducer.State
 
 		var isLoaded = false
+		/// Set by the first status fetch that succeeds. Until then the counts above are their
+		/// initial zeros, not a branch known to be in sync — `isLoaded` flips as the fetch starts.
+		var hasFetchedStatus = false
 		/// A status fetch for `onAppear`/`refresh` is under way. A change on disk cancels it and
 		/// fetches again, and that fetch must then still do what the refresh would have.
 		var isRefreshingStatus = false
@@ -648,6 +651,7 @@ struct RepositoryRowReducer {
 			state.shareButton.updatePRURL(nil)
 		}
 		state.branchName = branch
+		state.hasFetchedStatus = true
 		state.detachedHead = status.isDetached ? status.headOid : nil
 		state.headCommit = status.headOid
 		let newTicketId = state.ticketIdRegex.isEmpty
