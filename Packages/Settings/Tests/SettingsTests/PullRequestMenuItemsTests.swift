@@ -103,7 +103,7 @@ struct PullRequestMenuItemsTests {
 	@Test("a command's triggers read back in a fixed order; one this version does not know leaves it run by hand")
 	func trigger() {
 		var items = PullRequestMenuItems()
-		items.commands = [PullRequestCommand(id: UUID(0), title: "Review", prompt: "/review", triggers: [.approved, .passedPipeline])]
+		items.commands = [PullRequestCommand(id: UUID(0), title: "Review", prompt: "/review", triggers: PullRequestTriggers([.approved, .passedPipeline]))]
 		#expect(PullRequestMenuItems(rawValue: items.rawValue) == items)
 
 		#expect(items.rawValue.contains(#"["passedPipeline","approved"]"#))
@@ -114,6 +114,17 @@ struct PullRequestMenuItemsTests {
 		])
 	}
 
+	@Test("only the alternative with an unknown trigger is left out, and another shape leaves none")
+	func unknownTriggers() {
+		func triggers(_ json: String) -> PullRequestTriggers? {
+			PullRequestMenuItems(
+				rawValue: #"{"commands": [{"id": "00000000-0000-0000-0000-000000000000", "triggers": \#(json)}]}"#
+			)?.commands.first?.triggers
+		}
+		#expect(triggers(#"[["approved", "someFutureTrigger"], ["conflicts"], []]"#) == PullRequestTriggers([.conflicts]))
+		#expect(triggers(#"["approved"]"#)?.isEmpty == true)
+	}
+
 	@Test("conditions are named together, and only ones that can be met together are offered")
 	func conditions() {
 		#expect(Set<PullRequestTrigger>([.approved]).condition == "it is approved")
@@ -122,6 +133,11 @@ struct PullRequestMenuItemsTests {
 		#expect(Set<PullRequestTrigger>([.ready, .passedPipeline]).addable == [
 			.conflicts, .unresolvedDiscussions, .changesRequested, .approved,
 		])
+		#expect(PullRequestTriggers([.conflicts], [.failedPipeline]).condition == "it has conflicts or its pipeline failed")
+		#expect(PullRequestTriggers([.conflicts], [.approved, .ready]).condition
+			== "it has conflicts, or it is approved and it is ready for review")
+		#expect(!PullRequestTriggers([.conflicts], [.approved, .ready]).addable.contains(.conflicts))
+		#expect(PullRequestTriggers([.conflicts], [.approved, .ready]).addable.contains(.draft))
 		for trigger in PullRequestTrigger.allCases {
 			#expect(trigger.opposite.map { $0.opposite == trigger } ?? true)
 		}
@@ -133,11 +149,11 @@ struct PullRequestMenuItemsTests {
 		var state = SettingsReducer.State()
 		state.$pullRequestMenuItems.withLock { $0.commands = [review] }
 		var triggered = review
-		triggered.triggers = [.ready, .approved, .passedPipeline]
+		triggered.triggers = PullRequestTriggers([.ready, .approved, .passedPipeline], [.conflicts])
 		var backup = SettingsBackup()
 		backup.pullRequestCommands = [triggered]
 		#expect(backup.commandsChanged(from: state) == [
-			"Pull request command “Review”, by itself when its pipeline passed, it is approved and it is ready for review: /review {url}",
+			"Pull request command “Review”, by itself when its pipeline passed, it is approved and it is ready for review, or it has conflicts: /review {url}",
 		])
 		backup.apply(to: &state)
 		#expect(state.pullRequestMenuItems.commands == [triggered])
@@ -206,18 +222,26 @@ struct PullRequestMenuItemsTests {
 		await store.send(.setPullRequestCommandPrompt(UUID(1), "/review")) {
 			$0.$pullRequestMenuItems.withLock { $0.commands[id: UUID(1)]?.prompt = "/review" }
 		}
-		await store.send(.setPullRequestCommandTrigger(UUID(1), .approved, isOn: true)) {
-			$0.$pullRequestMenuItems.withLock { $0.commands[id: UUID(1)]?.triggers = [.approved] }
+		for (trigger, index, expected) in [
+			(.approved, nil, PullRequestTriggers([.approved])),
+			(.ready, 0, PullRequestTriggers([.approved, .ready])),
+			(.conflicts, nil, PullRequestTriggers([.approved, .ready], [.conflicts])),
+		] as [(PullRequestTrigger, Int?, PullRequestTriggers)] {
+			await store.send(.addPullRequestCommandTrigger(UUID(1), trigger, toAlternativeAt: index)) {
+				$0.$pullRequestMenuItems.withLock { $0.commands[id: UUID(1)]?.triggers = expected }
+			}
 		}
-		await store.send(.setPullRequestCommandTrigger(UUID(1), .ready, isOn: true)) {
-			$0.$pullRequestMenuItems.withLock { $0.commands[id: UUID(1)]?.triggers = [.approved, .ready] }
+		await store.send(.removePullRequestCommandTrigger(UUID(1), .ready, fromAlternativeAt: 0)) {
+			$0.$pullRequestMenuItems.withLock {
+				$0.commands[id: UUID(1)]?.triggers = PullRequestTriggers([.approved], [.conflicts])
+			}
 		}
-		await store.send(.setPullRequestCommandTrigger(UUID(1), .ready, isOn: false)) {
-			$0.$pullRequestMenuItems.withLock { $0.commands[id: UUID(1)]?.triggers = [.approved] }
+		await store.send(.removePullRequestCommandTrigger(UUID(1), .conflicts, fromAlternativeAt: 1)) {
+			$0.$pullRequestMenuItems.withLock { $0.commands[id: UUID(1)]?.triggers = PullRequestTriggers([.approved]) }
 		}
 		await store.send(.removePullRequestCommandButtonTapped(UUID(1))) {
 			$0.alert = SettingsReducer.removePullRequestCommandAlert(
-				PullRequestCommand(id: UUID(1), title: "Review", prompt: "/review", triggers: [.approved])
+				PullRequestCommand(id: UUID(1), title: "Review", prompt: "/review", triggers: PullRequestTriggers([.approved]))
 			)
 		}
 		await store.send(.alert(.presented(.confirmRemovePullRequestCommand(UUID(1))))) {

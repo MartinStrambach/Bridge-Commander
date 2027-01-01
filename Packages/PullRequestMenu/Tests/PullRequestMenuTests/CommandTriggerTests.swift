@@ -16,22 +16,32 @@ struct CommandTriggerTests {
 	/// The menu of a PR with one command, turned on for it unless told otherwise.
 	private func menu(
 		_ triggers: Set<PullRequestTrigger>,
+		or other: Set<PullRequestTrigger> = [],
 		_ details: PullRequestDetails,
 		with tasks: Set<AutomaticTask>? = nil
 	) -> PullRequestMenuReducer.State {
-		setCommand(triggers)
+		setCommand(triggers, or: other)
 		var remembered = fixes(tasks ?? [task])
-		remembered.fixes[task]?.triggers = triggers
+		remembered.fixes[task]?.command = AutomaticFixes.Command(triggers: PullRequestTriggers(triggers, other))
 		var menu = PullRequestMenuTests.menu(details).remembering(remembered)
 		menu.show(details, of: "fix")
 		return menu
 	}
 
-	private func setCommand(_ triggers: Set<PullRequestTrigger>, prompt: String = "/review {url}") {
+	private func setCommand(
+		_ triggers: Set<PullRequestTrigger>,
+		or other: Set<PullRequestTrigger> = [],
+		prompt: String = "/review {url}"
+	) {
 		@Shared(.pullRequestMenuItems)
 		var items = PullRequestMenuItems()
 		$items.withLock {
-			$0.commands = [PullRequestCommand(id: id, title: "Review", prompt: prompt, triggers: triggers)]
+			$0.commands = [PullRequestCommand(
+				id: id,
+				title: "Review",
+				prompt: prompt,
+				triggers: PullRequestTriggers(triggers, other)
+			)]
 		}
 	}
 
@@ -232,7 +242,7 @@ struct CommandTriggerTests {
 		#expect(menu.fix(task)?.attempts == 1)
 
 		menu.show(details(discussions: 0), of: "fix")
-		#expect(menu.fix(task)?.startedFor == nil)
+		#expect(menu.fix(task)?.command?.startedOn.isEmpty == true)
 		#expect(menu.fix(task)?.attempts == 1)
 	}
 
@@ -310,7 +320,7 @@ struct CommandTriggerTests {
 		var menu = menu([.failedPipeline, .draft], details(state: .draft))
 		#expect(menu.dueFix.flatMap(menu.startAutomaticFix) != nil)
 		menu.show(details(state: .ready), of: "fix")
-		#expect(menu.fix(task)?.startedFor == nil)
+		#expect(menu.fix(task)?.command?.startedOn[.draft] == nil)
 		#expect(menu.fix(task)?.attempts == 1)
 		menu.show(details(state: .draft, pipeline: .success), of: "fix")
 		#expect(menu.fix(task)?.attempts == 0)
@@ -348,6 +358,63 @@ struct CommandTriggerTests {
 		#expect(menu.automaticFix(task) != .off)
 		setCommand([.failedPipeline, .ready])
 		#expect(menu.automaticFix(task) == .off)
+	}
+
+	// MARK: - Alternatives
+
+	@Test("with alternatives it is due while any one is met, and one start is for all that are")
+	func alternatives() {
+		let approved = ApprovalStatus(decision: .approved)
+		#expect(menu([.approved, .draft], or: [.passedPipeline], details(pipeline: .running, approvals: approved)).dueFix == nil)
+
+		var menu = menu([.conflicts], or: [.failedPipeline], details(hasConflicts: true))
+		#expect(menu.dueFix?.occurrence == "conflicts aaa\nfailedPipeline aaa \(prUrl)/checks")
+		#expect(menu.dueFix.flatMap(menu.startAutomaticFix) != nil)
+		#expect(menu.automaticFix(task) == .started)
+		// The conflicts are gone, the pipeline is still the one Claude was started on.
+		menu.show(details(hasConflicts: false), of: "fix")
+		#expect(menu.automaticFix(task) == .started)
+	}
+
+	@Test("another alternative met later starts it again; the first is still remembered")
+	func laterAlternative() {
+		let approved = ApprovalStatus(decision: .approved)
+		var menu = menu([.approved], or: [.passedPipeline], details(pipeline: .running, approvals: approved))
+		#expect(menu.dueFix.flatMap(menu.startAutomaticFix) != nil)
+		menu.show(details(pipeline: .success), of: "fix")
+		#expect(menu.dueFix.flatMap(menu.startAutomaticFix) != nil)
+		menu.show(details(pipeline: .success, approvals: approved), of: "fix")
+		#expect(menu.automaticFix(task) == .started)
+	}
+
+	@Test("the count begins again only once no alternative has its problem")
+	func countWithAlternatives() {
+		func attempts(_ other: PullRequestTrigger, after details: PullRequestDetails) -> Int? {
+			var menu = menu([.failedPipeline], or: [other], PullRequestMenuTests.details(hasConflicts: false))
+			#expect(menu.dueFix.flatMap(menu.startAutomaticFix) != nil)
+			menu.show(details, of: "fix")
+			return menu.fix(task)?.attempts
+		}
+		#expect(attempts(.conflicts, after: details(hasConflicts: false)) == 1)
+		#expect(attempts(.conflicts, after: details(pipeline: .success)) == 1)
+		#expect(attempts(.conflicts, after: details(pipeline: .success, hasConflicts: false)) == 0)
+		#expect(attempts(.passedPipeline, after: details(pipeline: .success, hasConflicts: false)) == 1)
+	}
+
+	@Test("about conflicts or something else, it waits until the host knows whether there are conflicts")
+	func waitsForItsOwnConflicts() {
+		#expect(isHeld(menu([.conflicts], or: [.failedPipeline], details()).automaticFix(task)))
+		#expect(menu([.conflicts], or: [.failedPipeline], details(hasConflicts: false)).dueFix != nil)
+	}
+
+	@Test("waits for conflicts that are resolved automatically, unless it is started on them itself")
+	func alternativesAndConflicts() {
+		let both: Set<AutomaticTask> = [.conflicts, task]
+		let conflicts = menu([.conflicts], or: [.ready], details(hasConflicts: true), with: both)
+		#expect(conflicts.dueFix?.task == .conflicts)
+		#expect(!isHeld(conflicts.automaticFix(task)))
+		#expect(isHeld(menu([.conflicts], or: [.ready], details(), with: both).automaticFix(task)))
+		#expect(isHeld(menu([.conflicts, .draft], or: [.ready], details(hasConflicts: true), with: both).automaticFix(task)))
 	}
 
 	// MARK: - Changed in Settings
@@ -390,7 +457,11 @@ struct CommandTriggerTests {
 
 	@Test("stored beside the app's own fixes, whose older files still read")
 	func storage() throws {
-		let remembered = fixes([.conflicts, .failedPipeline, task])
+		var remembered = fixes([.conflicts, .failedPipeline, task])
+		remembered.fixes[task]?.command = AutomaticFixes.Command(
+			triggers: PullRequestTriggers([.approved, .ready], [.conflicts]),
+			startedOn: [.conflicts: "conflicts aaa"]
+		)
 		let data = try JSONEncoder().encode(remembered)
 		#expect(try JSONDecoder().decode(AutomaticFixes.self, from: data) == remembered)
 

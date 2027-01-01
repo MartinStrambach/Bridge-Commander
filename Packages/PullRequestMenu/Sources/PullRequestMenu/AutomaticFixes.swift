@@ -63,11 +63,18 @@ public nonisolated struct AutomaticFixes: Codable, Equatable, Sendable {
 	struct Fix: Codable, Equatable, Sendable {
 		/// How many times in a row Claude was started without the problem being gone since.
 		var attempts = 0
-		/// What Claude was last started on, as `DueFix.occurrence`.
+		/// What Claude was last started on, as `DueFix.occurrence`; only for the app's own fixes.
 		var startedFor: String?
-		/// The triggers a command was turned on with; nil for the app's own fixes. Given others, the
-		/// command is off, since nobody agreed to those.
-		var triggers: Set<PullRequestTrigger>?
+		/// Nil for the app's own fixes.
+		var command: Command?
+	}
+
+	struct Command: Codable, Equatable, Sendable {
+		/// The triggers it was turned on with. Given others, the command is off, since nobody agreed
+		/// to those.
+		var triggers: PullRequestTriggers
+		/// What met each of them when Claude was last started on it.
+		var startedOn: [PullRequestTrigger: String] = [:]
 	}
 
 	/// Claude pushes its fix, after which the host looks again, so a problem it cannot fix would
@@ -99,7 +106,7 @@ nonisolated extension SharedKey where Self == FileStorageKey<[String: AutomaticF
 	}
 }
 
-/// A problem Claude can be started on now, or a command whose triggers' conditions are all met.
+/// A problem Claude can be started on now, or a command whose triggers are met.
 public nonisolated struct DueFix: Equatable, Sendable {
 	var task: AutomaticTask
 	/// Tells this occurrence of the problem from the next one, so that each gets one Claude.

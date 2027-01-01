@@ -112,10 +112,9 @@ extension AlertState<PullRequestMenuReducer.Action.Alert> {
 		in state: PullRequestMenuReducer.State
 	) -> Self {
 		let starts = AutomaticFixes.maximumAttempts
-		let problems = automatic.triggers.problems
-		let limit = problems.isEmpty
-			? "\(starts) starts, until you turn it off and on again"
-			: "\(starts) tries in a row after which it is still so that \(problems.condition)"
+		let limit = automatic.triggers.problems
+			.map { "\(starts) tries in a row after which it is still so that \($0.condition)" }
+			?? "\(starts) starts, until you turn it off and on again"
 		return startingClaude(
 			title: "Run “\(automatic.title)” on “\(pullRequest.branch)” Automatically?",
 			button: "Run Automatically",
@@ -125,7 +124,7 @@ extension AlertState<PullRequestMenuReducer.Action.Alert> {
 				+ "terminal tab, in the background, with your prompt from Settings ▸ Fix with Claude:"
 				+ "\n\n“\(command.prompt)”\n\n"
 				+ "It keeps to the permissions Claude Code has here, and stops after \(limit).",
-			conditionNow: automatic.triggers.occurrence(in: pullRequest.details).map { _ in "That is so now." },
+			conditionNow: automatic.triggers.occurrences(in: pullRequest.details).isEmpty ? nil : "That is so now.",
 			for: pullRequest,
 			in: state
 		)

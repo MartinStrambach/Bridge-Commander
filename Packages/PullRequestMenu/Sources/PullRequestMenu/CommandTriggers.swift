@@ -68,57 +68,82 @@ extension PullRequestTrigger {
 
 extension Set<PullRequestTrigger> {
 	/// See `PullRequestTrigger.isProblem`.
-	var problems: Self {
+	fileprivate var problems: Self {
 		filter(\.isProblem)
 	}
 
-	/// Names what the PR/MR has now, as `DueFix.occurrence`; nil while not all the conditions are
-	/// met. Each has a line, so that they are met anew when any one of them is.
-	func occurrence(in details: PullRequestDetails) -> String? {
-		let occurrences = ordered.compactMap { $0.occurrence(in: details, besideConflicts: contains(.conflicts)) }
-		return isEmpty || occurrences.count < count ? nil : occurrences.joined(separator: "\n")
+	/// What meets each of them now; nil while not all of them are met.
+	fileprivate func occurrences(in details: PullRequestDetails) -> [PullRequestTrigger: String]? {
+		var occurrences: [PullRequestTrigger: String] = [:]
+		for trigger in self {
+			guard let occurrence = trigger.occurrence(in: details, besideConflicts: contains(.conflicts)) else {
+				return nil
+			}
+			occurrences[trigger] = occurrence
+		}
+		return occurrences
+	}
+}
+
+extension PullRequestTriggers {
+	/// The problems in each alternative; nil when one has none. Only when all have is the command one
+	/// that solves something, whose count of starts begins again once that is gone: with "its pipeline
+	/// failed or it passed" it could otherwise go round for ever.
+	var problems: PullRequestTriggers? {
+		let problems = alternatives.map(\.problems)
+		return problems.isEmpty || problems.contains([]) ? nil : PullRequestTriggers(alternatives: problems)
 	}
 
-	/// Whether conflicts are among them and the only condition that can still be missing.
+	/// What meets each trigger of the alternatives that are met now; empty while none is.
+	///
+	/// They are met anew when any one of these is not what Claude was last started on.
+	func occurrences(in details: PullRequestDetails) -> [PullRequestTrigger: String] {
+		alternatives.compactMap { $0.occurrences(in: details) }
+			.reduce(into: [:]) { $0.merge($1) { first, _ in first } }
+	}
+
+	/// Whether an alternative that is met now has conflicts in it.
+	func isMetByConflicts(in details: PullRequestDetails) -> Bool {
+		alternatives.contains { $0.contains(.conflicts) && $0.occurrences(in: details) != nil }
+	}
+
+	/// Whether an alternative has conflicts in it and nothing else that can still be missing.
 	func startOnConflicts(in details: PullRequestDetails) -> Bool {
-		contains(.conflicts) && allSatisfy {
-			$0 == .conflicts || $0.occurrence(in: details, besideConflicts: true) != nil
+		alternatives.contains { alternative in
+			alternative.contains(.conflicts) && alternative.allSatisfy {
+				$0 == .conflicts || $0.occurrence(in: details, besideConflicts: true) != nil
+			}
 		}
 	}
+}
 
+extension AutomaticFixes.Fix {
 	/// What is remembered about a command, brought in line with the PR/MR just fetched. Stands as it
 	/// is while the host does not know, as for conflicts after every push.
-	func updated(_ fix: AutomaticFixes.Fix, for details: PullRequestDetails) -> AutomaticFixes.Fix {
-		var fix = fix
-		let over = filter { $0.isOver(in: details) }
-		if over.isEmpty {
-			fix.startedFor = fix.startedFor.map { lowered($0, for: details) }
-		}
-		else {
-			fix.startedFor = nil
-		}
-		if !over.problems.isEmpty {
-			fix.attempts = 0
-		}
-		return fix
-	}
-
-	/// `occurrence` with no more discussions than there are still: when some were resolved, only a
-	/// new one is to start the command again.
-	private func lowered(_ occurrence: String, for details: PullRequestDetails) -> String {
-		let prefix = "\(PullRequestTrigger.unresolvedDiscussions.rawValue) "
-		guard contains(.unresolvedDiscussions), let count = details.unresolvedDiscussionsCount else {
-			return occurrence
-		}
-
-		return occurrence.split(separator: "\n", omittingEmptySubsequences: false)
-			.map { line in
-				guard line.hasPrefix(prefix), let started = Int(line.dropFirst(prefix.count)), count < started else {
-					return String(line)
-				}
-				return "\(prefix)\(count)"
+	mutating func update(_ command: AutomaticFixes.Command, for details: PullRequestDetails) {
+		var command = command
+		for (trigger, occurrence) in command.startedOn {
+			if trigger.isOver(in: details) {
+				command.startedOn[trigger] = nil
 			}
-			.joined(separator: "\n")
+			else if
+				trigger == .unresolvedDiscussions, let count = details.unresolvedDiscussionsCount,
+				let startedCount = Int(occurrence.trimmingPrefix("\(trigger.rawValue) ")), count < startedCount
+			{
+				// Some were resolved: only a new one is to start the command again.
+				command.startedOn[trigger] = trigger.occurrence(in: details, besideConflicts: false)
+			}
+		}
+		self.command = command
+
+		// All of them: with "conflicts or a failed pipeline" there mostly are no conflicts, which says
+		// nothing about the pipeline Claude cannot fix.
+		if
+			let problems = command.triggers.problems,
+			problems.alternatives.allSatisfy({ $0.contains { $0.isOver(in: details) } })
+		{
+			attempts = 0
+		}
 	}
 }
 

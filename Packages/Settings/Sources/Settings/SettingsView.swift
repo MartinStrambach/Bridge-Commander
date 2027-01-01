@@ -1235,7 +1235,7 @@ public struct SettingsView<Updates: View>: View {
 			.foregroundColor(.secondary)
 
 			Text(
-				"A command can also run by itself, for the pull requests you turn that on for: its menu then has an entry for it, which is off at first. With several conditions, all of them have to be met; for either of two, add the command twice. It starts once each time a refresh finds that so, and with a passed pipeline once per commit. It waits while there are uncommitted changes here or another Claude is at work, and stops after three starts: with conflicts or a failed pipeline among its conditions the count begins again once those are gone, otherwise when you turn it off and on. Adding or removing a condition turns it off."
+				"A command can also run by itself, for the pull requests you turn that on for: its menu then has an entry for it, which is off at first. Conditions joined by “and” all have to be met; “or” begins another set of them, and one set is enough. It starts once each time a refresh finds that so, and with a passed pipeline once per commit. It waits while there are uncommitted changes here or another Claude is at work, and stops after three starts: when every set has conflicts or a failed pipeline in it, the count begins again once those are gone, otherwise when you turn it off and on. Adding or removing a condition turns it off."
 			)
 			.scaledFont(.caption)
 			.foregroundColor(.secondary)
@@ -1314,38 +1314,69 @@ public struct SettingsView<Updates: View>: View {
 
 	@ViewBuilder
 	private func pullRequestCommandTriggers(_ command: PullRequestCommand) -> some View {
-		let triggers = command.triggers.ordered
-		Text(triggers.isEmpty ? "Runs only when you choose it" : "Can run by itself when")
-			.scaledFont(.body)
+		let alternatives = command.triggers.alternatives
+		if alternatives.isEmpty {
+			Text("Runs only when you choose it")
+				.scaledFont(.body)
+			addPullRequestCommandTriggerMenu("Add Condition", joinedBy: "When", to: command, at: nil)
+		}
 
-		ForEach(triggers) { trigger in
+		ForEach(Array(alternatives.enumerated()), id: \.offset) { index, triggers in
+			Text(index == 0 ? "Can run by itself when" : "or when")
+				.scaledFont(.body)
+
+			ForEach(triggers.ordered) { trigger in
+				pullRequestCommandTrigger(trigger, of: command, at: index)
+			}
+
 			HStack {
-				Text(trigger == triggers.first ? trigger.condition : "and \(trigger.condition)")
-					.scaledFont(.body)
-
-				Button {
-					store.send(.setPullRequestCommandTrigger(command.id, trigger, isOn: false))
-				} label: {
-					Image(systemName: "minus.circle")
+				if !triggers.addable.isEmpty {
+					addPullRequestCommandTriggerMenu("And", joinedBy: "And", to: command, at: index)
 				}
-				.buttonStyle(.borderless)
-				.help("Remove this condition")
-				.accessibilityLabel(
-					"Remove the condition “\(trigger.condition)” from \(pullRequestCommandName(command))"
-				)
-			}
-			.padding(.leading, 12)
-		}
-
-		if !command.triggers.addable.isEmpty {
-			PopUpMenuButton("Add Condition") {
-				for trigger in command.triggers.addable {
-					PopUpMenuAction("When \(trigger.condition)") {
-						store.send(.setPullRequestCommandTrigger(command.id, trigger, isOn: true))
-					}
+				if index == alternatives.count - 1, !command.triggers.addable.isEmpty {
+					addPullRequestCommandTriggerMenu("Or", joinedBy: "Or", to: command, at: nil)
 				}
 			}
 		}
+	}
+
+	private func pullRequestCommandTrigger(
+		_ trigger: PullRequestTrigger,
+		of command: PullRequestCommand,
+		at index: Int
+	) -> some View {
+		let isFirst = trigger == command.triggers.alternatives[index].ordered.first
+		return HStack {
+			Text(isFirst ? trigger.condition : "and \(trigger.condition)")
+				.scaledFont(.body)
+
+			Button {
+				store.send(.removePullRequestCommandTrigger(command.id, trigger, fromAlternativeAt: index))
+			} label: {
+				Image(systemName: "minus.circle")
+			}
+			.buttonStyle(.borderless)
+			.help("Remove this condition")
+			.accessibilityLabel("Remove the condition “\(trigger.condition)” from \(pullRequestCommandName(command))")
+		}
+		.padding(.leading, 12)
+	}
+
+	/// Adds to the alternative at `index`, or without one starts another.
+	private func addPullRequestCommandTriggerMenu(
+		_ title: String,
+		joinedBy word: String,
+		to command: PullRequestCommand,
+		at index: Int?
+	) -> some View {
+		PopUpMenuButton(title) {
+			for trigger in index.map({ command.triggers.alternatives[$0].addable }) ?? command.triggers.addable {
+				PopUpMenuAction("\(word) \(trigger.condition)") {
+					store.send(.addPullRequestCommandTrigger(command.id, trigger, toAlternativeAt: index))
+				}
+			}
+		}
+		.accessibilityLabel(title == "Add Condition" ? title : "Add a Condition with “\(title)”")
 	}
 
 	private func movePullRequestCommandButton(

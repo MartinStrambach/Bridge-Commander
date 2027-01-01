@@ -216,7 +216,9 @@ public struct SettingsReducer {
 		case addPullRequestCommandButtonTapped
 		case setPullRequestCommandTitle(PullRequestCommand.ID, String)
 		case setPullRequestCommandPrompt(PullRequestCommand.ID, String)
-		case setPullRequestCommandTrigger(PullRequestCommand.ID, PullRequestTrigger, isOn: Bool)
+		/// With "and" to the alternative at that place, or with "or" as one of its own.
+		case addPullRequestCommandTrigger(PullRequestCommand.ID, PullRequestTrigger, toAlternativeAt: Int?)
+		case removePullRequestCommandTrigger(PullRequestCommand.ID, PullRequestTrigger, fromAlternativeAt: Int)
 		case movePullRequestCommandButtonTapped(PullRequestCommand.ID, PullRequestMenuItems.MoveDirection)
 		case removePullRequestCommandButtonTapped(PullRequestCommand.ID)
 		case setSwitchesToOpenBrowserTab(Bool)
@@ -1057,14 +1059,15 @@ public struct SettingsReducer {
 				state.$pullRequestMenuItems.withLock { $0.commands[id: id]?.prompt = prompt }
 				return .none
 
-			case let .setPullRequestCommandTrigger(id, trigger, isOn):
+			case let .addPullRequestCommandTrigger(id, trigger, index):
 				state.$pullRequestMenuItems.withLock {
-					if isOn {
-						$0.commands[id: id]?.triggers.insert(trigger)
-					}
-					else {
-						$0.commands[id: id]?.triggers.remove(trigger)
-					}
+					$0.commands[id: id]?.triggers.add(trigger, toAlternativeAt: index)
+				}
+				return .none
+
+			case let .removePullRequestCommandTrigger(id, trigger, index):
+				state.$pullRequestMenuItems.withLock {
+					$0.commands[id: id]?.triggers.remove(trigger, fromAlternativeAt: index)
 				}
 				return .none
 

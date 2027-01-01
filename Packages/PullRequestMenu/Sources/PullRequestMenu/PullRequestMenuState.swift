@@ -12,7 +12,7 @@ struct AutomaticCommand: Identifiable {
 	let title: String
 	let prompt: String
 	/// Never empty.
-	let triggers: Set<PullRequestTrigger>
+	let triggers: PullRequestTriggers
 
 	/// Nil for one without triggers, and for one that is not finished.
 	init?(_ command: PullRequestCommand) {
@@ -181,7 +181,7 @@ extension PullRequestMenuReducer.State {
 // MARK: - Automatic fixing
 
 extension PullRequestMenuReducer.State {
-	/// Names the problem the PR/MR has, or the command's conditions as they are met; nil when there is
+	/// Names the problem the PR/MR has, or what meets the command's conditions; nil when there is
 	/// neither.
 	private func occurrence(of task: AutomaticTask) -> String? {
 		guard let details = pullRequest?.openDetails else {
@@ -191,7 +191,11 @@ extension PullRequestMenuReducer.State {
 		return switch task {
 		case .fix(.conflicts): details.conflictsOccurrence
 		case .fix(.failedPipeline): details.failedPipelineOccurrence
-		case let .command(id): automaticCommand(id)?.triggers.occurrence(in: details)
+		case let .command(id):
+			automaticCommand(id).map { $0.triggers.occurrences(in: details) }.flatMap { occurrences in
+				occurrences.isEmpty ? nil : Set(occurrences.keys).ordered.compactMap { occurrences[$0] }
+					.joined(separator: "\n")
+			}
 		}
 	}
 
@@ -201,7 +205,7 @@ extension PullRequestMenuReducer.State {
 		// Also once Claude has given up on the conflicts: the push of a pipeline fix, or of whatever a
 		// command does, would be a new commit, and so start it on the same conflicts again.
 		if
-			!isAboutConflicts(task), let details = pullRequest?.openDetails, details.hasConflicts != false,
+			let details = pullRequest?.openDetails, details.hasConflicts != false, !isAboutConflicts(task, in: details),
 			automaticTasks.contains(where: { startsOnConflicts($0, in: details) && turnedOn($0) != nil })
 		{
 			return details.hasConflicts == nil
@@ -223,21 +227,21 @@ extension PullRequestMenuReducer.State {
 		return nil
 	}
 
-	private func isAboutConflicts(_ task: AutomaticTask) -> Bool {
+	/// Whether conflicts are among what `task` is to be started on now.
+	private func isAboutConflicts(_ task: AutomaticTask, in details: PullRequestDetails) -> Bool {
 		switch task {
 		case let .fix(kind): kind == .conflicts
-		case let .command(id): automaticCommand(id)?.triggers.contains(.conflicts) == true
+		case let .command(id): automaticCommand(id)?.triggers.isMetByConflicts(in: details) == true
 		}
 	}
 
 	/// Whether conflicts are all that `task` needs to be started. Nothing waits for a command that
 	/// also needs something else, which may never come.
 	private func startsOnConflicts(_ task: AutomaticTask, in details: PullRequestDetails) -> Bool {
-		guard case let .command(id) = task else {
-			return isAboutConflicts(task)
+		switch task {
+		case let .fix(kind): kind == .conflicts
+		case let .command(id): automaticCommand(id)?.triggers.startOnConflicts(in: details) == true
 		}
-
-		return automaticCommand(id)?.triggers.startOnConflicts(in: details) == true
 	}
 
 	/// What is remembered of `task` while it is on. Nil also for a command that has been removed, has
@@ -250,7 +254,7 @@ extension PullRequestMenuReducer.State {
 			return nil
 		}
 		if case let .command(id) = task {
-			guard let command = automaticCommand(id), command.triggers == fix.triggers else {
+			guard let command = automaticCommand(id), command.triggers == fix.command?.triggers else {
 				return nil
 			}
 		}
@@ -266,18 +270,27 @@ extension PullRequestMenuReducer.State {
 		}
 
 		// Before the checks of the folder, which Claude is changing while it works.
-		if fix.startedFor == occurrence {
+		if isStarted(fix, on: occurrence) {
 			return .started
 		}
 		if fix.attempts >= AutomaticFixes.maximumAttempts {
 			return .held(
-				reason: fix.triggers?.problems.isEmpty != true
+				reason: fix.command.map { $0.triggers.problems != nil } ?? true
 					? "\(fix.attempts) tries did not fix it. Turn it off and on to try again."
 					: "it was started \(fix.attempts) times. Turn it off and on to go on."
 			)
 		}
 		return automaticFixObstacle(to: task).map { .held(reason: $0) }
 			?? .due(DueFix(task: task, occurrence: occurrence))
+	}
+
+	/// Whether Claude was started on all there is now.
+	private func isStarted(_ fix: AutomaticFixes.Fix, on occurrence: String) -> Bool {
+		guard let command = fix.command, let details = pullRequest?.openDetails else {
+			return fix.startedFor == occurrence
+		}
+
+		return command.triggers.occurrences(in: details).allSatisfy { command.startedOn[$0.key] == $0.value }
 	}
 
 	/// What to start Claude on first. The parent reads the folder again before it does: the PR/MR's
@@ -326,28 +339,33 @@ extension PullRequestMenuReducer.State {
 	/// Does nothing while that is not done automatically.
 	func recordFixStarted(_ task: AutomaticTask, automatically: Bool) {
 		guard
-			let prUrl = pullRequest?.details.url, let occurrence = occurrence(of: task),
-			turnedOn(task) != nil
+			let details = pullRequest?.openDetails, let occurrence = occurrence(of: task),
+			var fix = turnedOn(task)
 		else {
 			return
 		}
 
-		$automaticFixes.withLock {
-			$0[prUrl]?.fixes[task]?.startedFor = occurrence
-			if automatically {
-				$0[prUrl]?.fixes[task]?.attempts += 1
-			}
+		if let command = fix.command {
+			// The other alternatives keep what Claude was started on for them.
+			fix.command?.startedOn.merge(command.triggers.occurrences(in: details)) { _, new in new }
 		}
+		else {
+			fix.startedFor = occurrence
+		}
+		if automatically {
+			fix.attempts += 1
+		}
+		$automaticFixes.withLock { $0[details.url]?.fixes[task] = fix }
 	}
 
 	func turnOnAutomaticFix(_ task: AutomaticTask, prUrl: String) {
-		var triggers: Set<PullRequestTrigger>?
+		var command: AutomaticFixes.Command?
 		if case let .command(id) = task {
-			triggers = automaticCommand(id)?.triggers
+			command = automaticCommand(id).map { AutomaticFixes.Command(triggers: $0.triggers) }
 		}
 		$automaticFixes.withLock {
 			var record = $0[prUrl] ?? AutomaticFixes(repositoryPath: repositoryPath, path: path)
-			record.fixes[task] = AutomaticFixes.Fix(triggers: triggers)
+			record.fixes[task] = AutomaticFixes.Fix(command: command)
 			$0[prUrl] = record
 		}
 	}
@@ -389,8 +407,12 @@ extension PullRequestMenuReducer.State {
 		for case let (.command(id), fix) in record.fixes {
 			// Removed, or given other triggers or none: given the old ones back, it is not to start
 			// unasked.
-			let triggers = menuItems.commands[id: id]?.triggers
-			updated.fixes[.command(id)] = triggers == fix.triggers ? triggers?.updated(fix, for: details) : nil
+			if let command = fix.command, menuItems.commands[id: id]?.triggers == command.triggers {
+				updated.fixes[.command(id)]?.update(command, for: details)
+			}
+			else {
+				updated.fixes[.command(id)] = nil
+			}
 		}
 		if checkedOutPullRequest != nil {
 			// The branch may have moved to this folder, whose removal is then the one to forget it at.
