@@ -6,15 +6,25 @@ public nonisolated enum GitMergeDetector {
 	/// - Parameter path: The path to the Git repository
 	/// - Returns: true if any git operation is in progress, false otherwise
 	public static func isGitOperationInProgress(at path: String) -> Bool {
-		guard let actualGitPath = GitDirectoryResolver.resolveGitDirectory(at: path) else {
-			return false
-		}
-
-		return isMergeInProgress(gitPath: actualGitPath) || isRebaseInProgress(gitPath: actualGitPath)
+		ongoingOperation(at: path) != nil
 	}
 
-	static func isRebaseInProgress(at path: String) -> Bool {
-		GitDirectoryResolver.resolveGitDirectory(at: path).map(isRebaseInProgress(gitPath:)) ?? false
+	/// The merge, rebase or `git am` under way. A rebase that recreates merges (`--rebase-merges`) can stop
+	/// inside one and have both; the rebase is then the one to finish or abort.
+	public static func ongoingOperation(at path: String) -> GitOngoingOperation? {
+		guard let gitPath = GitDirectoryResolver.resolveGitDirectory(at: path) else {
+			return nil
+		}
+
+		// `git am` shares `rebase-apply` with `git rebase --apply` and marks it with this file.
+		let applyingPath = (gitPath as NSString).appendingPathComponent("rebase-apply/applying")
+		if FileManager.default.fileExists(atPath: applyingPath) {
+			return .applyPatches
+		}
+		if isRebaseInProgress(gitPath: gitPath) {
+			return .rebase
+		}
+		return isMergeInProgress(gitPath: gitPath) ? .merge : nil
 	}
 
 	static func isMergeInProgress(at path: String) -> Bool {

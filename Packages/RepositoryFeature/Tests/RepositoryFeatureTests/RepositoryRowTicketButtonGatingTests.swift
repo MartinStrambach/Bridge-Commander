@@ -73,7 +73,7 @@ struct RepositoryRowTicketButtonGatingTests {
 		}
 		store.exhaustivity = .off
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head MOB-4432_feature"), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head MOB-4432_feature"), nil))
 		await store.receive(\.didFetchYouTrack)
 		await store.finish()
 

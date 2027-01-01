@@ -129,7 +129,7 @@ struct TerminalGitActionsMenuTests {
 		"""
 		await store.send(.repositoryGroups(.element(
 			id: "/repos/alpha",
-			action: .header(.didFetchStatus(GitPorcelainStatus(parsing: porcelain), false))
+			action: .header(.didFetchStatus(GitPorcelainStatus(parsing: porcelain), nil))
 		)))
 
 		// The stash-list state is internal to the menu, so the copy re-checks it itself.
@@ -166,7 +166,7 @@ struct TerminalGitActionsMenuTests {
 			id: "/repos/alpha",
 			action: .worktrees(.element(
 				id: "/repos/alpha-one",
-				action: .didFetchStatus(GitPorcelainStatus(parsing: porcelain), false)
+				action: .didFetchStatus(GitPorcelainStatus(parsing: porcelain), nil)
 			))
 		)))
 
@@ -189,7 +189,7 @@ struct TerminalGitActionsMenuTests {
 			mainRepo("/repos/alpha", name: "alpha"),
 		]))
 		await store.send(.terminalLayout(.selectRepo(repositoryPath: "/repos/alpha")))
-		#expect(store.state.terminalLayout?.gitActionsMenu?.isMergeInProgress == false)
+		#expect(store.state.terminalLayout?.gitActionsMenu?.ongoingOperation == nil)
 
 		// Unlike the other gating fields — set by the row reducer before it reports the status
 		// — the merge flag is set by the row's *menu* while handling this very action. The copy
@@ -197,19 +197,19 @@ struct TerminalGitActionsMenuTests {
 		// the child (or a merge probe of its own) would lag a refresh behind and fail here.
 		await store.send(.repositoryGroups(.element(
 			id: "/repos/alpha",
-			action: .header(.gitActionsMenu(.didCheckGitStatus(isMergeInProgress: true)))
+			action: .header(.gitActionsMenu(.didCheckGitStatus(.rebase)))
 		)))
 
-		#expect(store.state.terminalLayout?.gitActionsMenu?.isMergeInProgress == true)
+		#expect(store.state.terminalLayout?.gitActionsMenu?.ongoingOperation == .rebase)
 
 		// And back: the terminal's merge banner renders from this copy, so the flag clearing
 		// (Finish Merge completion or the menu's own polling) must reach it the same way.
 		await store.send(.repositoryGroups(.element(
 			id: "/repos/alpha",
-			action: .header(.gitActionsMenu(.didCheckGitStatus(isMergeInProgress: false)))
+			action: .header(.gitActionsMenu(.didCheckGitStatus(nil)))
 		)))
 
-		#expect(store.state.terminalLayout?.gitActionsMenu?.isMergeInProgress == false)
+		#expect(store.state.terminalLayout?.gitActionsMenu?.ongoingOperation == nil)
 		await store.finish()
 	}
 
@@ -232,7 +232,7 @@ struct TerminalGitActionsMenuTests {
 		// path every row hits on each periodic refresh, so it must stay a no-op.
 		await store.send(.repositoryGroups(.element(
 			id: "/repos/beta",
-			action: .header(.gitActionsMenu(.didCheckGitStatus(isMergeInProgress: false)))
+			action: .header(.gitActionsMenu(.didCheckGitStatus(nil)))
 		)))
 		await store.finish()
 	}

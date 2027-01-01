@@ -24,7 +24,7 @@ struct RepositoryChangedOnDiskTests {
 		# branch.upstream origin/feature
 		# branch.ab +1 -0
 		1 .M N... 100644 100644 100644 abc1234 def5678 Sources/App.swift
-		"""), false))
+		"""), nil))
 		await store.finish()
 
 		#expect(store.state.unstagedChangesCount == 1)
@@ -38,7 +38,7 @@ struct RepositoryChangedOnDiskTests {
 		# branch.head feature
 		# branch.upstream origin/feature
 		# branch.ab +2 -0
-		"""), false))
+		"""), nil))
 		await store.finish()
 
 		#expect(store.state.unpushedCommitCount == 2)
@@ -53,7 +53,7 @@ struct RepositoryChangedOnDiskTests {
 			return nil
 		}
 
-		await store.send(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: "# branch.head other"), false))
+		await store.send(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: "# branch.head other"), nil))
 		await store.receive(\.gitActionsMenu.refresh)
 		await store.finish()
 
@@ -77,7 +77,7 @@ struct RepositoryChangedOnDiskTests {
 			return nil
 		}
 
-		await store.send(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: porcelain), false))
+		await store.send(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: porcelain), nil))
 		await store.finish()
 
 		#expect(askedForRemote.value)

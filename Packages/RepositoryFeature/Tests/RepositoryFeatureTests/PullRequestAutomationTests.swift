@@ -280,7 +280,7 @@ struct AutomaticFixTests {
 		#expect(store.state.repositoryGroups[0].worktrees[0].unstagedChangesCount == 1)
 
 		folder.setValue(nil)
-		await store.send(rowAction(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: clean()), false)))
+		await store.send(rowAction(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: clean()), nil)))
 		await fetch(details(), store)
 		#expect(store.state.terminalSessions.isEmpty)
 		#expect(store.state.repositoryGroups[0].worktrees[0].pullRequestMenu.automaticFix(.failedPipeline) == .held(reason: "the folder could not be read."))
@@ -289,7 +289,7 @@ struct AutomaticFixTests {
 	@Test("a merge started since the refresh holds it")
 	func mergeStartedSince() async {
 		let store = makeStore(turnedOn())
-		await store.send(rowAction(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: clean()), true)))
+		await store.send(rowAction(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: clean()), .merge)))
 		await store.send(rowAction(.automaticFixDue(DueFix(kind: .failedPipeline, occurrence: "aaa \(prUrl)/checks"))))
 		await settle(store)
 		#expect(store.state.terminalSessions.isEmpty)
@@ -314,7 +314,7 @@ struct AutomaticFixTests {
 		for (count, head) in ["c1", "c2", "c3", "c4"].enumerated() {
 			// Claude pushed: the branch here and the PR both end in the new commit.
 			folder.setValue(clean(at: head))
-			await store.send(rowAction(.didFetchStatus(GitPorcelainStatus(parsing: clean(at: head)), false)))
+			await store.send(rowAction(.didFetchStatus(GitPorcelainStatus(parsing: clean(at: head)), nil)))
 			await settle(store)
 			await fetch(details(head: head), store)
 			#expect(store.state.terminalSessions.count == min(count + 1, 3))
@@ -413,13 +413,13 @@ struct AutomaticFixTests {
 	func menuFollowsFolder() async {
 		let store = makeStore(failedRow())
 		await store.send(rowAction(.didFetchStatusAfterChangeOnDisk(
-			GitPorcelainStatus(parsing: clean() + "\n1 .M N... 100644 100644 100644 aaa aaa App.swift"), false
+			GitPorcelainStatus(parsing: clean() + "\n1 .M N... 100644 100644 100644 aaa aaa App.swift"), nil
 		)))
 		#expect(store.state.repositoryGroups[0].worktrees[0].pullRequestMenu.checkout.hasUncommittedChanges)
 		await store.send(rowAction(.didFetchStatusAfterChangeOnDisk(
-			GitPorcelainStatus(parsing: clean() + "\n1 M. N... 100644 100644 100644 aaa aaa App.swift"), false
+			GitPorcelainStatus(parsing: clean() + "\n1 M. N... 100644 100644 100644 aaa aaa App.swift"), nil
 		)))
-		await store.send(rowAction(.gitActionsMenu(.didCheckGitStatus(isMergeInProgress: true))))
+		await store.send(rowAction(.gitActionsMenu(.didCheckGitStatus(.merge))))
 		#expect(store.state.repositoryGroups[0].worktrees[0].pullRequestMenu.checkout == .init(
 			branch: "fix", headCommit: "aaa", hasUncommittedChanges: true, isMergeInProgress: true
 		))

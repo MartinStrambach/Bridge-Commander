@@ -12,7 +12,7 @@ public struct GitClient: Sendable {
 
 	public var getOriginRemote: @Sendable (_ at: String) async -> GitRemote? = { _ in nil }
 
-	/// Whether a merge or a rebase is under way (`GitMergeDetector.isGitOperationInProgress`).
+	/// Whether a merge, a rebase or a `git am` is under way (`GitMergeDetector.isGitOperationInProgress`).
 	public var isOperationInProgress: @Sendable (_ at: String) async -> Bool = { _ in false }
 	/// The commit a local branch points at. Readable from the repository even when the folder of the
 	/// worktree that has the branch checked out is gone.
@@ -24,6 +24,8 @@ public struct GitClient: Sendable {
 	public var pullRequestRefs: @Sendable (_ at: String) async -> [String: String] = { _ in [:] }
 
 	public var mergeDefaultBranch: @Sendable (_ at: String, _ baseBranch: String) async throws -> GitMergeHelper.MergeResult
+	/// Ends the merge, rebase or `git am` under way and puts the branch back to where it was before it.
+	public var abort: @Sendable (_ operation: GitOngoingOperation, _ at: String) async throws -> Void
 	/// Returns the branch name that was checked out.
 	public var checkoutDefaultBranch: @Sendable (_ at: String, _ baseBranch: String) async throws -> String
 	public var pull: @Sendable (_ at: String) async throws -> GitPullHelper.PullResult
@@ -54,6 +56,9 @@ extension GitClient: DependencyKey {
 			},
 			mergeDefaultBranch: { at, baseBranch in
 				try await GitMergeHelper.mergeDefaultBranch(at: at, baseBranch: baseBranch)
+			},
+			abort: { operation, at in
+				try await GitAbortHelper.abort(operation, at: at)
 			},
 			checkoutDefaultBranch: { at, baseBranch in
 				try await GitCheckoutHelper.checkoutDefaultBranch(at: at, baseBranch: baseBranch)

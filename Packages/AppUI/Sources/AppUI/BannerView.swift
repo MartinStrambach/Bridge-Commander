@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// A reusable colored banner with an icon, title, optional subtitle, an optional action button, and an optional dismiss
-/// button.
+/// A reusable colored banner with an icon, title, optional subtitle, an optional action button with an optional
+/// destructive one beside it, and an optional dismiss button.
 public struct BannerView: View {
 	public let icon: String
 	public let title: String
@@ -10,8 +10,13 @@ public struct BannerView: View {
 	public var actionLabel: String?
 	public var actionSystemImage: String?
 	public var actionHelp: String?
+	public var destructiveActionLabel: String?
+	public var destructiveActionSystemImage: String?
+	public var destructiveActionHelp: String?
+	/// An action is running: a spinner takes the place of the action buttons.
 	public var isLoading = false
 	public var onAction: (() -> Void)?
+	public var onDestructiveAction: (() -> Void)?
 	public var onDismiss: (() -> Void)?
 
 	public init(
@@ -22,8 +27,12 @@ public struct BannerView: View {
 		actionLabel: String? = nil,
 		actionSystemImage: String? = nil,
 		actionHelp: String? = nil,
+		destructiveActionLabel: String? = nil,
+		destructiveActionSystemImage: String? = nil,
+		destructiveActionHelp: String? = nil,
 		isLoading: Bool = false,
 		onAction: (() -> Void)? = nil,
+		onDestructiveAction: (() -> Void)? = nil,
 		onDismiss: (() -> Void)? = nil
 	) {
 		self.icon = icon
@@ -33,8 +42,12 @@ public struct BannerView: View {
 		self.actionLabel = actionLabel
 		self.actionSystemImage = actionSystemImage
 		self.actionHelp = actionHelp
+		self.destructiveActionLabel = destructiveActionLabel
+		self.destructiveActionSystemImage = destructiveActionSystemImage
+		self.destructiveActionHelp = destructiveActionHelp
 		self.isLoading = isLoading
 		self.onAction = onAction
+		self.onDestructiveAction = onDestructiveAction
 		self.onDismiss = onDismiss
 	}
 
@@ -57,18 +70,28 @@ public struct BannerView: View {
 
 			Spacer()
 
-			if let actionLabel, let onAction {
-				Button(action: onAction) {
-					if let actionSystemImage {
-						Label(actionLabel, systemImage: actionSystemImage)
+			if onAction != nil || onDestructiveAction != nil {
+				HStack(spacing: 8) {
+					if let destructiveActionLabel, let onDestructiveAction {
+						actionButton(
+							destructiveActionLabel,
+							systemImage: destructiveActionSystemImage,
+							help: destructiveActionHelp,
+							role: .destructive,
+							tint: .statusError,
+							action: onDestructiveAction
+						)
 					}
-					else {
-						Text(actionLabel)
+					if let actionLabel, let onAction {
+						actionButton(
+							actionLabel,
+							systemImage: actionSystemImage,
+							help: actionHelp,
+							tint: color,
+							action: onAction
+						)
 					}
 				}
-				.buttonStyle(.scaledBordered)
-				.tint(color)
-				.help(actionHelp ?? "")
 				.opacity(isLoading ? 0 : 1)
 				.overlay {
 					if isLoading {
@@ -92,6 +115,27 @@ public struct BannerView: View {
 		.padding(.vertical, 10)
 		.background(color.softFill)
 	}
+
+	private func actionButton(
+		_ label: String,
+		systemImage: String?,
+		help: String?,
+		role: ButtonRole? = nil,
+		tint: Color,
+		action: @escaping () -> Void
+	) -> some View {
+		Button(role: role, action: action) {
+			if let systemImage {
+				Label(label, systemImage: systemImage)
+			}
+			else {
+				Text(label)
+			}
+		}
+		.buttonStyle(.scaledBordered)
+		.tint(tint)
+		.help(help ?? "")
+	}
 }
 
 #Preview {
@@ -102,7 +146,10 @@ public struct BannerView: View {
 			actionLabel: "Finish Merge",
 			actionSystemImage: "checkmark.circle",
 			actionHelp: "Complete merge with git commit --no-edit",
-			onAction: {}
+			destructiveActionLabel: "Abort Merge",
+			destructiveActionSystemImage: "xmark.circle",
+			onAction: {},
+			onDestructiveAction: {}
 		)
 
 		BannerView(

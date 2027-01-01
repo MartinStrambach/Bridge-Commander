@@ -1449,7 +1449,7 @@ struct RepositoryListReducer {
 				// Same completion routing as RepositoryRowReducer.gitActionsMenu: a finished
 				// operation re-runs the row's status fetch, which then syncs back into this copy.
 				switch menuAction {
-				case .abortMergeButton(.abortMergeCompleted),
+				case .abortButton(.abortCompleted),
 				     .checkoutDefaultBranchButton(.checkoutAndPullCompleted),
 				     .checkoutDefaultBranchButton(.checkoutCompleted),
 				     .discardButton(.discardCompleted),
@@ -2281,7 +2281,7 @@ private func syncTerminalGitMenu(
 
 	let rowMenu = rowState.gitActionsMenu
 	state.terminalLayout?.gitActionsMenu?.setCurrentBranch(rowMenu.currentBranch)
-	state.terminalLayout?.gitActionsMenu?.isMergeInProgress = rowMenu.isMergeInProgress
+	state.terminalLayout?.gitActionsMenu?.setOngoingOperation(rowMenu.ongoingOperation)
 	state.terminalLayout?.gitActionsMenu?.hasRemoteBranch = rowMenu.hasRemoteBranch
 	state.terminalLayout?.gitActionsMenu?.unpushedCommitsCount = rowMenu.unpushedCommitsCount
 	state.terminalLayout?.gitActionsMenu?.stashButton.hasChanges = rowMenu.stashButton.hasChanges

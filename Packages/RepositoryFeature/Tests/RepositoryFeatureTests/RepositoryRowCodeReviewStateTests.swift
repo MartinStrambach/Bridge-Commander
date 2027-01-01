@@ -30,7 +30,7 @@ struct RepositoryRowCodeReviewStateTests {
 		}
 		store.exhaustivity = .off
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head master"), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head master"), nil))
 		await store.receive(\.didFetchYouTrack)
 		await store.finish()
 
@@ -62,7 +62,7 @@ struct RepositoryRowCodeReviewStateTests {
 	func failedFetchKeepsCodeReviewState() async {
 		let store = makeFailingYouTrackStore(state: makeTicketBranchRow())
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-1234_feature"), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-1234_feature"), nil))
 		await store.finish()
 
 		#expect(store.state.androidCR == .waiting)
@@ -77,7 +77,7 @@ struct RepositoryRowCodeReviewStateTests {
 	func ticketChangeClearsStateDespiteFailedFetch() async {
 		let store = makeFailingYouTrackStore(state: makeTicketBranchRow())
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-9999_other"), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-9999_other"), nil))
 		await store.finish()
 
 		#expect(store.state.ticketId == "LS-9999")

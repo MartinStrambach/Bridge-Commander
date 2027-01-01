@@ -254,22 +254,24 @@ struct WholeBranchScopeTests {
 		#expect(store.state.diffViewer == uncommitted)
 	}
 
-	@Test("a merge can be finished from the uncommitted changes only")
+	@Test("a merge can be finished or aborted from the uncommitted changes only")
 	func finishMergeIsOff() async {
 		let answer = review([a], isMergeInProgress: true)
 		let store = makeStore { _ in .success(answer) }
-		#expect(store.state.mergeStatus.canFinish)
+		#expect(store.state.mergeStatus.canWrite)
 		await store.send(.scopeChanged(.wholeBranch))
 		await settle(store)
-		await store.send(.mergeStatus(.loadStatusResponse(true)))
-		#expect(!store.state.mergeStatus.canFinish)
+		await store.send(.mergeStatus(.loadStatusResponse(.merge)))
+		#expect(!store.state.mergeStatus.canWrite)
 
 		await store.send(.mergeStatus(.finishMergeButtonTapped))
 		#expect(!store.state.mergeStatus.isLoading, "nothing was started")
-		#expect(store.state.mergeStatus.isMergeInProgress, "the banner stays")
+		await store.send(.mergeStatus(.abortButtonTapped))
+		#expect(store.state.mergeStatus.confirmationDialog == nil, "nothing to confirm")
+		#expect(store.state.mergeStatus.ongoingOperation == .merge, "the banner stays")
 
 		await store.send(.scopeChanged(.uncommitted))
-		#expect(store.state.mergeStatus.canFinish)
+		#expect(store.state.mergeStatus.canWrite)
 		await settle(store)
 	}
 

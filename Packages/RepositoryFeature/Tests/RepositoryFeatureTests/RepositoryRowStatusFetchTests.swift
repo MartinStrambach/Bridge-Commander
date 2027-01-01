@@ -30,7 +30,7 @@ struct RepositoryRowStatusFetchTests {
 
 		// Exhaustive: any other state write, or any YouTrack/PR lookup (a change on disk can be every
 		// saved file), fails here. Only the merge flag is forwarded to the menu.
-		await store.send(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: "", didSucceed: false), false)) {
+		await store.send(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: "", didSucceed: false), nil)) {
 			$0.isStatusOutdated = true
 			$0.pullRequestMenu.checkout.isOutdated = true
 		}
@@ -78,7 +78,7 @@ struct RepositoryRowStatusFetchTests {
 		}
 		store.exhaustivity = .off
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "", didSucceed: false), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "", didSucceed: false), nil))
 		await store.receive(\.didFetchYouTrack)
 		await store.receive(\.didFetchPullRequest)
 		await store.finish()
@@ -95,7 +95,7 @@ struct RepositoryRowStatusFetchTests {
 		row.showPullRequest(PullRequestDetails(url: "https://github.com/o/app/pull/1", state: .ready, provider: .github))
 		let store = makeStore(row, remote: nil)
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "", didSucceed: false), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "", didSucceed: false), nil))
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
 
@@ -106,12 +106,12 @@ struct RepositoryRowStatusFetchTests {
 	@Test("a failed status fetch still clears a finished merge's banner")
 	func failedFetchStillSyncsMergeFlag() async {
 		var row = makeRow(branchName: "feature")
-		row.gitActionsMenu.isMergeInProgress = true
+		row.gitActionsMenu.ongoingOperation = .merge
 		let store = makeStore(row, remote: nil)
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "", didSucceed: false), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "", didSucceed: false), nil))
 		await store.receive(\.gitActionsMenu.didCheckGitStatus) {
-			$0.gitActionsMenu.isMergeInProgress = false
+			$0.gitActionsMenu.ongoingOperation = nil
 		}
 		await store.finish()
 	}
@@ -120,7 +120,7 @@ struct RepositoryRowStatusFetchTests {
 	func missingBranchKeepsKnownBranch() async {
 		let store = makeStore(makeRow(branchName: "feature"), remote: nil)
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.oid abc1234"), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.oid abc1234"), nil))
 		await store.finish()
 
 		// Not "unknown", and not the repository name the row falls back to before its first fetch.
@@ -134,7 +134,7 @@ struct RepositoryRowStatusFetchTests {
 	func successfulFetchPopulatesRowAndMenu() async {
 		let store = makeStore(makeRow(branchName: "feature"), remote: nil)
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: Self.dirtyPorcelain), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: Self.dirtyPorcelain), nil))
 		await store.finish()
 
 		let row = store.state
@@ -161,7 +161,7 @@ struct RepositoryRowStatusFetchTests {
 		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: """
 		# branch.head feature
 		? Scratch.swift
-		"""), false))
+		"""), nil))
 		await store.finish()
 
 		#expect(store.state.unstagedChangesCount == 1)
@@ -177,7 +177,7 @@ struct RepositoryRowStatusFetchTests {
 		// advances keeps that loop parked for the length of the test.
 		store.dependencies.continuousClock = TestClock()
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: Self.dirtyPorcelain), true))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: Self.dirtyPorcelain), .merge))
 		await store.receive(\.gitActionsMenu.didCheckGitStatus)
 		await store.receive(\.didFetchPullRequest)
 
@@ -207,7 +207,7 @@ struct RepositoryRowStatusFetchTests {
 			throw YouTrackServiceError.httpFailure(statusCode: 500)
 		}
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-2_second"), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-2_second"), nil))
 		await store.finish()
 
 		#expect(store.state.ticketId == "LS-2")
@@ -234,7 +234,7 @@ struct RepositoryRowStatusFetchTests {
 		}
 		store.exhaustivity = .off
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head \(branch)"), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head \(branch)"), nil))
 		await store.receive(\.didFetchPullRequest)
 		await store.finish()
 
@@ -251,7 +251,7 @@ struct RepositoryRowStatusFetchTests {
 			return nil
 		}
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head master"), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head master"), nil))
 		await store.finish()
 
 		#expect(askedForRemote.value)
@@ -273,7 +273,7 @@ struct RepositoryRowStatusFetchTests {
 		}
 		store.exhaustivity = .off
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: Self.detachedPorcelain), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: Self.detachedPorcelain), nil))
 		await store.receive(\.didFetchPullRequest)
 		await store.finish()
 
@@ -292,7 +292,7 @@ struct RepositoryRowStatusFetchTests {
 		}
 		store.exhaustivity = .off
 
-		await store.send(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: Self.detachedPorcelain), false))
+		await store.send(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: Self.detachedPorcelain), nil))
 		await store.finish()
 
 		#expect(store.state.branchName == nil)
@@ -306,7 +306,7 @@ struct RepositoryRowStatusFetchTests {
 		row.detachedHead = "1e4e821e3ee698593fbe441282399a7e55fe6e78"
 		let store = makeStore(row, remote: nil)
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head feature"), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head feature"), nil))
 		await store.finish()
 
 		#expect(store.state.branchName == "feature")
@@ -325,7 +325,7 @@ struct RepositoryRowStatusFetchTests {
 		)
 		let store = makeStore(row, remote: nil)
 
-		await store.send(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: Self.detachedPorcelain), false))
+		await store.send(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: Self.detachedPorcelain), nil))
 		await store.finish()
 
 		#expect(store.state.branchName == nil)

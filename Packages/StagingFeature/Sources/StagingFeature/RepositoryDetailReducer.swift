@@ -166,7 +166,7 @@ public struct RepositoryDetail: Sendable {
 				}
 
 				state.changesScope = scope
-				state.mergeStatus.canFinish = scope == .uncommitted
+				state.mergeStatus.canWrite = scope == .uncommitted
 				state.pendingSelection = nil
 				state.fileIdToKeep = state.diffViewer.fileId ?? state.fileIdToKeep
 				// The base may have moved since the branch was last looked at, so that starts afresh.
@@ -430,8 +430,8 @@ public struct RepositoryDetail: Sendable {
 				let title: String
 				if let gitError = error as? GitError, case .mergeFailed = gitError {
 					title = "Finish Merge Failed"
-				} else if let gitError = error as? GitError, case .abortMergeFailed = gitError {
-					title = "Finish Merge Failed"
+				} else if let gitError = error as? GitError, case let .abortFailed(operation, _) = gitError {
+					title = "Abort \(operation.title) Failed"
 				} else {
 					title = "Operation Failed"
 				}
@@ -519,8 +519,8 @@ public struct RepositoryDetail: Sendable {
 				await send(.loadChangesResponse(changes))
 			},
 			.run { [path = state.repositoryPath] send in
-				let isMergeInProgress = GitMergeDetector.isGitOperationInProgress(at: path)
-				await send(.mergeStatus(.loadStatusResponse(isMergeInProgress)))
+				let operation = GitMergeDetector.ongoingOperation(at: path)
+				await send(.mergeStatus(.loadStatusResponse(operation)))
 			}
 		)
 		.cancellable(id: CancellableId.loadChanges, cancelInFlight: true)
