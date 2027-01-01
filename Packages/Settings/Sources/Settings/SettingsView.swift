@@ -314,7 +314,7 @@ public struct SettingsView<Updates: View>: View {
 					set: { store.send(.setRowToolButtonSize($0)) }
 				)
 			) {
-				ForEach(ToolButtonSize.allCases, id: \.self) { size in
+				ForEach(RepositoryRowLayout.ToolButtonSize.allCases, id: \.self) { size in
 					Text(size.displayName).tag(size)
 				}
 			}
@@ -1731,7 +1731,8 @@ public struct SettingsView<Updates: View>: View {
 	}
 
 	private func repoGroupDetails(groupId: String, settings: RepoGroupSettings) -> some View {
-		VStack(alignment: .leading, spacing: 8) {
+		let hasYouTrack = !YouTrackURLBuilder.normalizedBase(settings.youtrackBaseURL).isEmpty
+		return VStack(alignment: .leading, spacing: 8) {
 			HStack(spacing: 20) {
 				Toggle("iOS", isOn: Binding(
 					get: { settings.supportsIOS },
@@ -1789,7 +1790,7 @@ public struct SettingsView<Updates: View>: View {
 						get: { settings.xcodeFilePreference },
 						set: { store.send(.setGroupXcodeFilePreference(groupId: groupId, preference: $0)) }
 					)) {
-						ForEach(XcodeFilePreference.allCases, id: \.self) { pref in
+						ForEach(RepoGroupSettings.XcodeFile.allCases, id: \.self) { pref in
 							Text(pref.displayName).tag(pref)
 						}
 					}
@@ -1898,10 +1899,10 @@ public struct SettingsView<Updates: View>: View {
 					.foregroundColor(.secondary)
 					.frame(width: 140, alignment: .leading)
 				Picker("New Worktree Dialog Opens On", selection: Binding(
-					get: { settings.openingWorktreeSource(fallback: store.defaultWorktreeSource) },
+					get: { settings.openingWorktreeSource(fallback: store.defaultWorktreeSource, hasYouTrack: hasYouTrack) },
 					set: { store.send(.setGroupDefaultWorktreeSource(groupId: groupId, source: $0)) }
 				)) {
-					ForEach(settings.worktreeSources, id: \.self) { source in
+					ForEach(WorktreeSource.offered(hasYouTrack: hasYouTrack), id: \.self) { source in
 						Text(source.title).tag(source)
 					}
 				}

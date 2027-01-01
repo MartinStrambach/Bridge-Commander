@@ -18,9 +18,10 @@ judgement those cannot make.
   nothing of AppSettings or SimulatorFeature (fonts arrive as `NSFont`, colours as `NSColor`, the
   MCP environment as a closure), AppUI nothing of TCA or GitCore (`DiffModelMapping` is where it
   meets GitCore), GitGraphFeature nothing of AppSettings, Settings nothing of Sparkle, ActivityLog
-  nothing at all. Features read settings from AppSettings; only the app target depends on Settings,
-  the window. A new import in a `Package.swift` that points up the graph is a finding: pass the
-  value or a closure down instead. Each package's README names its own seam.
+  and AppSettings nothing of any other package. Features read settings from AppSettings; only the
+  app target depends on Settings, the window. A new import in a `Package.swift` that points up
+  the graph is a finding: pass the value or a closure down instead. Each package's README names
+  its own seam.
 - **New row status goes on `GitPorcelainStatus` and `RepositoryRowReducer.State`, not on
   `ScannedRepository`**, which holds only what a scan finds.
   [`Packages/GitCore/README.md`](Packages/GitCore/README.md), "Status model".

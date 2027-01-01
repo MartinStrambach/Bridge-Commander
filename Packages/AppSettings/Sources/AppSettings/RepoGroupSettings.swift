@@ -1,7 +1,22 @@
 import Foundation
-import ToolsIntegration
 
 public nonisolated struct RepoGroupSettings: Codable, Equatable, Sendable {
+	/// Which Xcode file the group's Xcode button opens. The raw values are what is stored; the row
+	/// turns it into ToolsIntegration's `XcodeFilePreference`, which the detector takes.
+	public enum XcodeFile: String, Codable, Equatable, Sendable, CaseIterable {
+		case auto
+		case workspace
+		case project
+
+		public var displayName: String {
+			switch self {
+			case .auto: "Auto"
+			case .workspace: "Workspace"
+			case .project: "Project"
+			}
+		}
+	}
+
 	/// iOS app: Xcode and Tuist (with `usesXcode`), the simulator pane, and the mobile subfolder.
 	public var supportsIOS: Bool = false
 	/// macOS app: Xcode and Tuist only (with `usesXcode`) — no simulator, not counted as mobile.
@@ -24,7 +39,7 @@ public nonisolated struct RepoGroupSettings: Codable, Equatable, Sendable {
 	/// suppressed.
 	public var ticketIdRegex: String = ""
 	/// Controls whether the Xcode button prefers .xcworkspace, .xcodeproj, or auto-detects.
-	public var xcodeFilePreference: XcodeFilePreference = .auto
+	public var xcodeFilePreference: XcodeFile = .auto
 	/// Which gitignored files to copy from the source repository into a newly created worktree:
 	/// `.gitignore` patterns, with the rules of Claude Code's `.worktreeinclude`. They add to what the repository's own
 	/// `.worktreeinclude` selects.
@@ -68,7 +83,7 @@ public nonisolated struct RepoGroupSettings: Codable, Equatable, Sendable {
 		supportsTuist: Bool = false,
 		supportsXcodeGen: Bool = false,
 		ticketIdRegex: String = "",
-		xcodeFilePreference: XcodeFilePreference = .auto,
+		xcodeFilePreference: XcodeFile = .auto,
 		worktreeCopyPaths: [String] = [],
 		supportsWeb: Bool = false,
 		webIndexPath: String = "",
@@ -105,17 +120,11 @@ public nonisolated struct RepoGroupSettings: Codable, Equatable, Sendable {
 		supportsIOS || supportsMacOS
 	}
 
-	/// The create-worktree dialog's tabs in this group. Without a YouTrack instance there is
-	/// nothing to search or file tickets in, so Ticket and New Ticket are not offered.
-	public var worktreeSources: [WorktreeSource] {
-		YouTrackURLBuilder.normalizedBase(youtrackBaseURL).isEmpty ? [.branch, .pullRequest] : WorktreeSource.allCases
-	}
-
-	/// The tab the dialog opens on: the group's own pick, else `fallback` (the app-wide key), and
-	/// Branch when that tab is not offered here.
-	public func openingWorktreeSource(fallback: WorktreeSource) -> WorktreeSource {
+	/// The tab the create-worktree dialog opens on: the group's own pick, else `fallback` (the
+	/// app-wide key), and Branch when that tab is not offered (`WorktreeSource.offered`).
+	public func openingWorktreeSource(fallback: WorktreeSource, hasYouTrack: Bool) -> WorktreeSource {
 		let source = defaultWorktreeSource ?? fallback
-		return worktreeSources.contains(source) ? source : .branch
+		return WorktreeSource.offered(hasYouTrack: hasYouTrack).contains(source) ? source : .branch
 	}
 
 	// Custom decoder: uses decodeIfPresent so keys missing from older JSON
@@ -140,7 +149,7 @@ public nonisolated struct RepoGroupSettings: Codable, Equatable, Sendable {
 		self.ticketIdRegex = try c.decodeIfPresent(String.self, forKey: .ticketIdRegex) ?? ""
 		// `try?`, like `defaultWorktreeSource`: a preference this build does not know (from a newer
 		// version's settings backup) reads as the default rather than failing the whole decode.
-		self.xcodeFilePreference = (try? c.decodeIfPresent(XcodeFilePreference.self, forKey: .xcodeFilePreference)) ?? .auto
+		self.xcodeFilePreference = (try? c.decodeIfPresent(XcodeFile.self, forKey: .xcodeFilePreference)) ?? .auto
 		self.worktreeCopyPaths = try c.decodeIfPresent([String].self, forKey: .worktreeCopyPaths) ?? []
 		self.supportsWeb = try c.decodeIfPresent(Bool.self, forKey: .supportsWeb) ?? false
 		self.webIndexPath = try c.decodeIfPresent(String.self, forKey: .webIndexPath) ?? ""

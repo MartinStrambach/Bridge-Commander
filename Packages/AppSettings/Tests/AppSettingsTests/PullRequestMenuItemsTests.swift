@@ -39,12 +39,10 @@ struct PullRequestMenuItemsTests {
 		#expect(PullRequestCommand(id: UUID(1), title: " Two\nlines ", prompt: "x").menuTitle == "Two lines")
 	}
 
-	@Test("a command's placeholders are filled in, and a long one is known to be one")
+	@Test("a command's placeholders are filled in")
 	func prompt() {
 		let command = PullRequestCommand(id: UUID(1), title: "x", prompt: " look at {url} {pipeline} with {tool}\n")
 		#expect(command.prompt { $0 == .pipeline ? nil : "<\($0.rawValue)>" } == "look at <url> with <tool>")
-		#expect(!command.canBeTooLong)
-		#expect(PullRequestCommand(id: UUID(1), title: "x", prompt: String(repeating: "word ", count: 250)).canBeTooLong)
 	}
 
 	@Test("a command stored without one of its texts does not take the rest with it")

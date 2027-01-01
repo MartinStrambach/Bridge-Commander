@@ -1,5 +1,5 @@
 {
-  "originHash" : "1ecdae023bef441c1aaf3ba6c9de04aba51cff6fa0a49fe7313c639a63194333",
+  "originHash" : "5b1b8e86064847ea2c91999a617f983b5cef77b086f404eb5132fd209dd08b46",
   "pins" : [
     {
       "identity" : "combine-schedulers",
@@ -8,15 +8,6 @@
       "state" : {
         "revision" : "114354e8c1667a2edc4993700fb9fa4f90157b56",
         "version" : "1.2.2"
-      }
-    },
-    {
-      "identity" : "swift-case-paths",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/pointfreeco/swift-case-paths",
-      "state" : {
-        "revision" : "62b28ae0c444549f8a9ea398fbe3d809937737e8",
-        "version" : "1.11.1"
       }
     },
     {
@@ -35,15 +26,6 @@
       "state" : {
         "revision" : "c423e344e9d88520855da70b8e51c38624895e8b",
         "version" : "1.7.8"
-      }
-    },
-    {
-      "identity" : "swift-composable-architecture",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/pointfreeco/swift-composable-architecture.git",
-      "state" : {
-        "revision" : "c4dad0517b008811670a2a6a984b6334d044d070",
-        "version" : "1.27.1"
       }
     },
     {
@@ -89,15 +71,6 @@
       "state" : {
         "revision" : "b23bb4493c439d3e05152bc167014235ba3d47fc",
         "version" : "2.1.2"
-      }
-    },
-    {
-      "identity" : "swift-navigation",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/pointfreeco/swift-navigation",
-      "state" : {
-        "revision" : "7e95e5e9ff0a64f6ad8bca59083f8d6ba381b6ff",
-        "version" : "2.11.2"
       }
     },
     {

@@ -117,7 +117,7 @@ public struct CreateWorktreeButtonReducer {
 		}
 
 		var availableSources: [WorktreeSource] {
-			(groupSettings[repositoryPath] ?? RepoGroupSettings()).worktreeSources
+			WorktreeSource.offered(hasYouTrack: !youtrackBaseURL.isEmpty)
 		}
 
 		var selectedTicket: YouTrackIssueSummary? {
@@ -291,7 +291,7 @@ public struct CreateWorktreeButtonReducer {
 				state.branchName = ""
 				state.claudePrompt = ""
 				state.source = (state.groupSettings[state.repositoryPath] ?? RepoGroupSettings())
-					.openingWorktreeSource(fallback: state.legacyDefaultSource)
+					.openingWorktreeSource(fallback: state.legacyDefaultSource, hasYouTrack: !state.youtrackBaseURL.isEmpty)
 				return .merge(
 					.send(.loadBranches),
 					loadLocalWorktrees(at: state.repositoryPath),

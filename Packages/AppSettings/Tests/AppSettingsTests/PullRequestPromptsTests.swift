@@ -43,7 +43,6 @@ struct PullRequestPromptsTests {
 		let prompt = filled(PullRequestPrompts(), [kind])
 		#expect(prompt.contains("<url>"))
 		#expect(!prompt.contains("{"))
-		#expect(!PullRequestPrompts().canBeTooLong(for: [kind]))
 	}
 
 	@Test("braces that are no placeholder are left alone")
@@ -55,8 +54,6 @@ struct PullRequestPromptsTests {
 
 	@Test("asked for together, own prompts stand whole and the defaults are one")
 	func together() {
-		#expect(!PullRequestPrompts().canBeTooLong(for: PullRequestPrompts.Kind.manual))
-
 		var prompts = PullRequestPrompts()
 		prompts.setText("/fix-ci {pipeline}", for: .failedPipeline)
 		let rest = filled(PullRequestPrompts(), [.conflicts, .unresolvedDiscussions])
@@ -68,13 +65,5 @@ struct PullRequestPromptsTests {
 			filled(prompts, PullRequestPrompts.Kind.manual)
 				== "/merge After that: /fix-ci <pipeline> After that: /answer"
 		)
-	}
-
-	@Test("a long prompt is known to be one")
-	func tooLong() {
-		var prompts = PullRequestPrompts()
-		prompts.setText(String(repeating: "word ", count: 250), for: .conflicts)
-		#expect(prompts.canBeTooLong(for: [.conflicts]))
-		#expect(!prompts.canBeTooLong(for: [.failedPipeline]))
 	}
 }

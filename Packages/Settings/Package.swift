@@ -15,6 +15,7 @@ let package = Package(
         .package(path: "../GitHosting"),
         .package(path: "../AppUI"),
         .package(path: "../ActivityLog"),
+        .package(path: "../ClaudeCode"),
         .package(path: "../KeychainStorage"),
     ],
     targets: [
@@ -28,6 +29,7 @@ let package = Package(
                 .product(name: "GitHosting", package: "GitHosting"),
                 .product(name: "AppUI", package: "AppUI"),
                 .product(name: "ActivityLog", package: "ActivityLog"),
+                .product(name: "ClaudeCode", package: "ClaudeCode"),
                 .product(name: "KeychainStorage", package: "KeychainStorage"),
             ]
         ),

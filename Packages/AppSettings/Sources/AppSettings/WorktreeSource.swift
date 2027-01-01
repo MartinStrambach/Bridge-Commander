@@ -9,6 +9,13 @@ public nonisolated enum WorktreeSource: String, CaseIterable, Codable, Equatable
 	/// An open PR/MR's own branch, checked out as is.
 	case pullRequest
 
+	/// The dialog's tabs in a group. Without a YouTrack instance there is nothing to search or file
+	/// tickets in, so Ticket and New Ticket are not offered. The caller says whether there is one,
+	/// since what counts as one is ToolsIntegration's to say (`YouTrackURLBuilder.normalizedBase`).
+	public static func offered(hasYouTrack: Bool) -> [WorktreeSource] {
+		hasYouTrack ? allCases : [.branch, .pullRequest]
+	}
+
 	public var title: String {
 		switch self {
 		case .branch: "Branch"

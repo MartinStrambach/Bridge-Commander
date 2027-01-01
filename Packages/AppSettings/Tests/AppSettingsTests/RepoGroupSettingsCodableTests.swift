@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-import ToolsIntegration
 @testable import AppSettings
 
 @Suite("RepoGroupSettings.Codable")

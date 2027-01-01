@@ -42,11 +42,6 @@ public struct PullRequestCommand: Codable, Equatable, Identifiable, Sendable {
 	public func prompt(value: (PullRequestPrompts.Placeholder) -> String?) -> String {
 		PullRequestPrompts.fill(prompt.trimmingCharacters(in: .whitespacesAndNewlines), value: value)
 	}
-
-	/// See `PullRequestPrompts.canBeTooLong(for:)`.
-	public var canBeTooLong: Bool {
-		PullRequestPrompts.isTooLong(prompt(value: PullRequestPrompts.longValue))
-	}
 }
 
 /// What the pull request menu holds, as the user has it in Settings ▸ Fix with Claude: which of
