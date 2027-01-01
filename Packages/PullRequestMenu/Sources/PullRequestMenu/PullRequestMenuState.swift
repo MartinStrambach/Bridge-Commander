@@ -1,8 +1,8 @@
+import AppSettings
 import ClaudeCode
 import ComposableArchitecture
 import Foundation
 import GitHosting
-import Settings
 
 // What the menu offers for the PR/MR and the folder at hand, and when Claude is started by itself.
 

@@ -1,4 +1,5 @@
 import AppKit
+import AppSettings
 import Foundation
 
 public enum TerminalProfileImportError: Error, Equatable, LocalizedError {

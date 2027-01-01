@@ -1,8 +1,8 @@
+import AppSettings
 import ClaudeCode
 import ComposableArchitecture
 import Foundation
 import GitHosting
-import Settings
 import Testing
 @testable import PullRequestMenu
 

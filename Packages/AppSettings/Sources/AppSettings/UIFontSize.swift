@@ -1,7 +1,4 @@
-import AppUI
 import Foundation
-import Sharing
-import SwiftUI
 
 /// The size of the app's own text (not the terminal's, see `TerminalFontSize`), as the point size
 /// of body text. Every other text style scales by the same ratio, so the hierarchy between a
@@ -30,21 +27,5 @@ public enum UIFontSize {
 	/// The factor every text style is multiplied by.
 	public static func scale(for size: Double) -> CGFloat {
 		CGFloat(clamped(size) / `default`)
-	}
-}
-
-private struct AppUIFontSize: ViewModifier {
-	@Shared(.uiFontSize)
-	private var uiFontSize = UIFontSize.default
-
-	func body(content: Content) -> some View {
-		content.uiFontScale(UIFontSize.scale(for: uiFontSize))
-	}
-}
-
-public extension View {
-	/// Draws the app's text at the size picked in Settings. Applied at the root of each scene.
-	func appUIFontSize() -> some View {
-		modifier(AppUIFontSize())
 	}
 }

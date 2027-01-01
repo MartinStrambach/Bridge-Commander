@@ -1,4 +1,5 @@
 import AppKit
+import AppSettings
 import Foundation
 import Testing
 @testable import Settings

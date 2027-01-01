@@ -1,5 +1,5 @@
-import ComposableArchitecture
 import Foundation
+import IdentifiedCollections
 
 /// An entry the user added to the pull request menu: a name, and what Claude is asked when it is
 /// chosen. The prompt takes the same placeholders as `PullRequestPrompts`.
@@ -130,7 +130,7 @@ public struct PullRequestMenuItems: Equatable, Sendable {
 
 	/// Those of `imported` that change something here. An unfinished one never takes the place of a
 	/// command: it may have been exported before its prompt was written, which nothing else keeps.
-	func changes(from imported: [PullRequestCommand]) -> [PullRequestCommand] {
+	public func changes(from imported: [PullRequestCommand]) -> [PullRequestCommand] {
 		imported.filter { command in
 			guard let current = commands[id: command.id] else {
 				return true

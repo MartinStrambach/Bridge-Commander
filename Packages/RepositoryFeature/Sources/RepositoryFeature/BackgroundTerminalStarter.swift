@@ -1,4 +1,4 @@
-import Settings
+import AppSettings
 import Sharing
 import SwiftUI
 import TerminalFeature
@@ -43,7 +43,7 @@ struct BackgroundTerminalStarter: View {
 }
 
 extension TerminalColors {
-	/// Resolved here so TerminalFeature needs no Settings dependency.
+	/// Resolved here so TerminalFeature needs no AppSettings dependency.
 	init(_ theme: ResolvedTerminalTheme) {
 		self.init(
 			foreground: theme.foreground,

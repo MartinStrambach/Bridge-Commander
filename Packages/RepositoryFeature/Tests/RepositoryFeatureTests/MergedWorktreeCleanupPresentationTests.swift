@@ -1,9 +1,9 @@
+import AppSettings
 import ComposableArchitecture
 import Foundation
 import GitCore
 import GitHosting
 import Observation
-import Settings
 import TerminalFeature
 import Testing
 import ToolsIntegration

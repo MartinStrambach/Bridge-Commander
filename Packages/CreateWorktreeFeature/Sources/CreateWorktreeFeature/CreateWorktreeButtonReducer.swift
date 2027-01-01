@@ -1,9 +1,9 @@
+import AppSettings
 import ClaudeCode
 import ComposableArchitecture
 import Foundation
 import GitCore
 import GitHosting
-import Settings
 import ToolsIntegration
 
 /// How the list opens a worktree in the built-in terminal once it has been created and scanned.

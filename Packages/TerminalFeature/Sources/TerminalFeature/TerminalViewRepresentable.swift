@@ -27,7 +27,7 @@ public struct TerminalContainerRepresentable: NSViewRepresentable {
 	public let copyOnSelect: Bool
 	public let mouseReporting: Bool
 	/// The font every pane renders with. Resolved by the caller — the family and its point size are
-	/// both settings, and this package stays free of a Settings dependency.
+	/// both settings, and this package stays free of an AppSettings dependency.
 	public let font: NSFont
 	/// What a new pane reports.
 	public let events: TerminalPaneEvents

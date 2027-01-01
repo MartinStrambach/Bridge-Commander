@@ -1,6 +1,6 @@
+import AppSettings
 import ComposableArchitecture
 import Foundation
-import Settings
 import ToolsIntegration
 
 // MARK: - Terminal Button Reducer

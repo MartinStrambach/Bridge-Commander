@@ -4,8 +4,8 @@ import SwiftTerm
 
 /// Converts an AppKit palette into the color type SwiftTerm installs.
 ///
-/// The palette crosses the package boundary as `[NSColor]` rather than as a Settings type, so
-/// TerminalFeature stays free of any dependency on Settings — the same split the foreground and
+/// The palette crosses the package boundary as `[NSColor]` rather than as an AppSettings type, so
+/// TerminalFeature stays free of any dependency on AppSettings — the same split the foreground and
 /// background colors already use.
 enum TerminalPaletteMapping {
 	/// Converts 16 colors for `installColors`, or returns `nil` if the palette cannot be used.

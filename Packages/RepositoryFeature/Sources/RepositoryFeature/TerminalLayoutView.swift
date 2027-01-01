@@ -1,7 +1,7 @@
+import AppSettings
 import AppUI
 import ComposableArchitecture
 import SwiftUI
-import Settings
 import TerminalFeature
 
 struct TerminalLayoutView: View {

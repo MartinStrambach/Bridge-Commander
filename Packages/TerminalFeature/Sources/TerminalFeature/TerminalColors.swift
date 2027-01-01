@@ -3,7 +3,7 @@ import Foundation
 import SwiftTerm
 
 /// The colors a pane is created with, already resolved from the theme by the caller — as
-/// `NSColor`, not a Settings type, so this package stays free of a Settings dependency.
+/// `NSColor`, not an AppSettings type, so this package stays free of an AppSettings dependency.
 public struct TerminalColors: Equatable {
 	public var foreground: NSColor
 	public var background: NSColor

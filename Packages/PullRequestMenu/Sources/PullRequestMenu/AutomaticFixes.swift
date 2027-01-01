@@ -1,6 +1,6 @@
+import AppSettings
 import ComposableArchitecture
 import Foundation
-import Settings
 
 /// What the app itself can have Claude fix without being asked each time. With both on, the
 /// conflicts come first: the rebase that resolves them starts a new pipeline anyway.

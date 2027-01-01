@@ -15,10 +15,11 @@ judgement those cannot make.
   `liveValue` and a `testValue`, never a helper called from the reducer body, so a `TestStore`
   can run it. A new client follows `XcodeService.swift`; CLAUDE.md, "Common Tasks".
 - **A lower package does not gain a dependency on a feature package.** TerminalFeature knows
-  nothing of Settings or SimulatorFeature (fonts arrive as `NSFont`, colours as `NSColor`, the
+  nothing of AppSettings or SimulatorFeature (fonts arrive as `NSFont`, colours as `NSColor`, the
   MCP environment as a closure), AppUI nothing of TCA or GitCore (`DiffModelMapping` is where it
-  meets GitCore), GitGraphFeature nothing of Settings, Settings nothing of Sparkle, ActivityLog nothing
-  at all. A new import in a `Package.swift` that points up the graph is a finding: pass the
+  meets GitCore), GitGraphFeature nothing of AppSettings, Settings nothing of Sparkle, ActivityLog
+  nothing at all. Features read settings from AppSettings; only the app target depends on Settings,
+  the window. A new import in a `Package.swift` that points up the graph is a finding: pass the
   value or a closure down instead. Each package's README names its own seam.
 - **New row status goes on `GitPorcelainStatus` and `RepositoryRowReducer.State`, not on
   `ScannedRepository`**, which holds only what a scan finds.
@@ -183,7 +184,7 @@ judgement those cannot make.
 - **A new setting is a `@Shared` key in its package's `SharedKeys.swift`**, and a value read
   back from user defaults is validated on read as well as on write: a font size is clamped, a
   font name that no longer resolves falls back, a layout drops items it does not know.
-  [`Packages/Settings/README.md`](Packages/Settings/README.md).
+  [`Packages/AppSettings/README.md`](Packages/AppSettings/README.md).
 - **A replaced setting keeps reading its old key**, so an existing choice carries over
   (`defaultWorktreeSource`, `TerminalThemeSelection`'s raw values).
 - **A write that must survive a quit is synchronous.** `@Shared(.fileStorage)` delays writes

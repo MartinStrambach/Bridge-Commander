@@ -1,8 +1,8 @@
+import AppSettings
 import AppUI
 import ComposableArchitecture
 import Foundation
 import GitCore
-import Settings
 import ToolsIntegration
 
 public typealias FileChange = GitCore.FileChange

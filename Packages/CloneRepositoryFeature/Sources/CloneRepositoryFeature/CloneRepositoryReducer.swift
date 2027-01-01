@@ -1,7 +1,7 @@
+import AppSettings
 import ComposableArchitecture
 import Foundation
 import GitCore
-import Settings
 
 /// The sheet that clones a repository from a URL. The list adds what it cloned (`Delegate.cloned`).
 @Reducer

@@ -1,8 +1,8 @@
+import AppSettings
 import AppUI
 import ComposableArchitecture
 import Foundation
 import GitHosting
-import Settings
 import Testing
 @testable import PullRequestMenu
 

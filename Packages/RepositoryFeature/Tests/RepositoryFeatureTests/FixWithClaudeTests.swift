@@ -1,9 +1,9 @@
+import AppSettings
 import ComposableArchitecture
 import Foundation
 import GitCore
 import GitHosting
 import PullRequestMenu
-import Settings
 import TerminalFeature
 import Testing
 import ToolsIntegration

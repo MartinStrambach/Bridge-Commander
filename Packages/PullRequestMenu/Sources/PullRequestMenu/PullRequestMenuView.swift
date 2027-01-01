@@ -1,7 +1,7 @@
+import AppSettings
 import AppUI
 import ComposableArchitecture
 import GitHosting
-import Settings
 import SwiftUI
 
 /// What can be done about the branch's open PR/MR: have Claude fix what keeps it from merging, now

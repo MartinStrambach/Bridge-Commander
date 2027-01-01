@@ -1,3 +1,4 @@
+import AppSettings
 import CloneRepositoryFeature
 import ComposableArchitecture
 import SwiftUI
@@ -5,7 +6,6 @@ import UniformTypeIdentifiers
 import AppUI
 import HomerFeature
 import HomerUI
-import Settings
 import SimulatorFeature
 import TerminalFeature
 import WorktreeRemovalFeature

@@ -1,5 +1,5 @@
 import Testing
-@testable import Settings
+@testable import AppSettings
 
 @Suite("TerminalFontSize")
 struct TerminalFontSizeTests {

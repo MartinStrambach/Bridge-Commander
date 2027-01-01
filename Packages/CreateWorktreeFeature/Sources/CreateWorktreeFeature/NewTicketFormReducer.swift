@@ -1,7 +1,7 @@
+import AppSettings
 import ComposableArchitecture
 import Foundation
 import GitCore
-import Settings
 import ToolsIntegration
 
 /// A group of the New Ticket tab's choice fields: those always shown (no title), or the

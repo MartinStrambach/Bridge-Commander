@@ -1,7 +1,7 @@
+import AppSettings
 import ClaudeCode
 import ComposableArchitecture
 import Foundation
-import Settings
 import ToolsIntegration
 
 @Reducer

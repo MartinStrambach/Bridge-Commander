@@ -1,5 +1,5 @@
+import AppSettings
 import GitHosting
-import Settings
 
 // When the triggers' conditions are met by what the host says about a PR/MR, and when they are met
 // anew.

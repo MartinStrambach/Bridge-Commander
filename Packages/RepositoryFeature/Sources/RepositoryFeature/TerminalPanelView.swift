@@ -1,5 +1,6 @@
 import ActionButtons
 import AppKit
+import AppSettings
 import AppUI
 import ComposableArchitecture
 import GitActionsMenu
@@ -9,7 +10,6 @@ import PullRequestMenu
 import StagingFeature
 import SwiftTerm
 import SwiftUI
-import Settings
 import SimulatorFeature
 import TerminalFeature
 import ToolsIntegration
@@ -46,7 +46,7 @@ struct TerminalPanelView: View {
 	private var terminalFontName = TerminalFontFamily.systemDefault
 
 	/// The two font settings resolved into the one font the panes render with. Resolved here, like
-	/// the theme above, so TerminalFeature needs no Settings dependency.
+	/// the theme above, so TerminalFeature needs no AppSettings dependency.
 	private var terminalFont: NSFont {
 		TerminalFontFamily.resolve(name: terminalFontName, size: terminalFontSize)
 	}

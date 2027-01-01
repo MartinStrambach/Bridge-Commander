@@ -9,8 +9,8 @@ import GitActionsMenu
 import GitCore
 import GitGraphFeature
 internal import OrderedCollections
+import AppSettings
 import PullRequestMenu
-import Settings
 import SimulatorFeature
 import StagingFeature
 import SwiftUI

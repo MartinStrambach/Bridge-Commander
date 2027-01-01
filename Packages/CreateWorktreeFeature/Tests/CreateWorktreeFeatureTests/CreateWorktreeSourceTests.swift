@@ -1,8 +1,8 @@
+import AppSettings
 import ComposableArchitecture
 import Foundation
 import GitCore
 import GitHosting
-import Settings
 import Testing
 import ToolsIntegration
 @testable import CreateWorktreeFeature

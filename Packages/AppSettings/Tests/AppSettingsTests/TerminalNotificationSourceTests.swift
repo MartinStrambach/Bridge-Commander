@@ -1,6 +1,6 @@
 import Testing
 
-@testable import Settings
+@testable import AppSettings
 
 struct TerminalNotificationSourceTests {
 	@Test("automatic posts a program's status reports, and its own notifications only when it reports none")

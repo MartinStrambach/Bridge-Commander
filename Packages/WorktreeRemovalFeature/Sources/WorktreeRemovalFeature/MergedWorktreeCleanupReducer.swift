@@ -1,8 +1,8 @@
+import AppSettings
 import ComposableArchitecture
 import Foundation
 import GitCore
 import GitHosting
-import Settings
 import ToolsIntegration
 
 /// The "Clean Up Merged Worktrees" sheet: checks every worktree of a group, lists those whose PR/MR

@@ -1,11 +1,11 @@
 import ActionButtons
 import AppKit
+import AppSettings
 import AppUI
 import ComposableArchitecture
 import GitActionsMenu
 import GitHosting
 import PullRequestMenu
-import Settings
 import SwiftUI
 import ToolsIntegration
 import YouTrackMenu

@@ -1,4 +1,5 @@
 import ActionButtons
+import AppSettings
 import AppUI
 import ComposableArchitecture
 import CreateWorktreeFeature
@@ -7,7 +8,6 @@ import GitCore
 import GitGraphFeature
 import GitHosting
 import PullRequestMenu
-import Settings
 import StagingFeature
 import SwiftUI
 import TerminalFeature

@@ -1,7 +1,7 @@
+import AppSettings
 import ComposableArchitecture
 import Foundation
 import GitHosting
-import Settings
 
 extension AlertState<PullRequestMenuReducer.Action.Alert> {
 	static let otherPullRequest = AlertState {
