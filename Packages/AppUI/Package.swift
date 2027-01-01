@@ -7,17 +7,12 @@ let package = Package(
     products: [
         .library(name: "AppUI", targets: ["AppUI"]),
     ],
-    dependencies: [
-        .package(url: "https://github.com/pointfreeco/swift-composable-architecture.git", from: "1.27.1", traits: ["ComposableArchitecture2Deprecations", "ComposableArchitecture2DeprecationOverloads"]),
-    ],
     targets: [
-        // Stays free of any git dependency: AppUI owns its own diff display models, and the
-        // DiffModelMapping package converts GitCore's into them.
+        // Depends on the system frameworks only. It owns its own diff display models, which the
+        // DiffModelMapping package converts GitCore's into, and its views take values and closures
+        // rather than stores.
         .target(
             name: "AppUI",
-            dependencies: [
-                .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
-            ],
             resources: [.process("Resources")]
         ),
         .testTarget(name: "AppUITests", dependencies: ["AppUI"]),

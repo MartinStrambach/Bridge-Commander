@@ -1,4 +1,3 @@
-import AppUI
 import ComposableArchitecture
 import Foundation
 import GitCore
@@ -134,7 +133,11 @@ public struct FileChangeList: Sendable {
 				}
 
 			case let .openInIDEFailed(message):
-				state.alert = .okAlert(title: "Failed to Open File", message: message)
+				state.alert = AlertState {
+					TextState("Failed to Open File")
+				} message: {
+					TextState(message)
+				}
 				return .none
 
 			case .alert:

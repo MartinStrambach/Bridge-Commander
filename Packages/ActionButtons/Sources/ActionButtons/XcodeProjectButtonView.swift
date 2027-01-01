@@ -167,9 +167,7 @@ private struct XcodeProjectPresentations: ViewModifier {
 	func body(content: Content) -> some View {
 		content
 			.alert(presentsAlerts ? $store.scope(\.$alert, action: \.alert) : .constant(nil))
-			.sheet(item: presentsAlerts ? $store.scope(\.$errorAlert, action: \.errorAlert) : .constant(nil)) { alertStore in
-				ScrollableAlertView(store: alertStore)
-			}
+			.scrollableAlert(presentsAlerts ? store.errorAlert : nil, onDismiss: { store.send(.errorAlertDismissed) })
 	}
 }
 

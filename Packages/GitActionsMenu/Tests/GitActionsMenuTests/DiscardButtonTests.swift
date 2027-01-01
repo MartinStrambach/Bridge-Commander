@@ -56,7 +56,7 @@ struct GitActionsMenuDiscardWiringTests {
 		}
 
 		await store.send(.discardButton(.discardCompleted(success: true, error: nil))) {
-			$0.alert = ScrollableAlertReducer.State(
+			$0.alert = ScrollableAlert(
 				title: "Changes Discarded",
 				message: "Local changes have been discarded successfully.",
 				isError: false
@@ -73,7 +73,11 @@ struct GitActionsMenuDiscardWiringTests {
 		}
 
 		await store.send(.discardButton(.discardCompleted(success: false, error: "boom"))) {
-			$0.alert = ScrollableAlertReducer.State(title: "Discard Failed", message: "boom", isError: true)
+			$0.alert = ScrollableAlert(title: "Discard Failed", message: "boom", isError: true)
+		}
+
+		await store.send(.alertDismissed) {
+			$0.alert = nil
 		}
 	}
 }

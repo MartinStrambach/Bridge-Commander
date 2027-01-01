@@ -182,6 +182,11 @@ struct XcodeProjectButtonGenerationTests {
 		}
 		#expect(store.state.projectState.isProcessing == false)
 		#expect(store.state.projectPath == nil)
+
+		await store.send(.errorAlertDismissed) {
+			$0.errorAlert = nil
+			$0.projectState = .idle
+		}
 	}
 
 	// MARK: - Helpers

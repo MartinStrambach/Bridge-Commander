@@ -28,8 +28,7 @@ public struct XcodeProjectButtonReducer {
 		public var xcodeGenRunMode = GeneratorRunMode.mise
 		@Presents
 		public var alert: AlertState<Action.Alert>?
-		@Presents
-		public var errorAlert: ScrollableAlertReducer.State?
+		public var errorAlert: ScrollableAlert?
 
 		fileprivate var isLoaded = false
 
@@ -51,7 +50,7 @@ public struct XcodeProjectButtonReducer {
 		case didGenerateProject(String)
 		case generationFailed(String)
 		case alert(PresentationAction<Alert>)
-		case errorAlert(PresentationAction<ScrollableAlertReducer.Action>)
+		case errorAlertDismissed
 
 		public enum Alert: Equatable {
 			case confirmGenerate
@@ -186,15 +185,13 @@ public struct XcodeProjectButtonReducer {
 				state.projectState = .idle
 				return .none
 
-			case .errorAlert:
+			case .errorAlertDismissed:
+				state.errorAlert = nil
 				state.projectState = .idle
 				return .none
 			}
 		}
 		.ifLet(\.$alert, action: \.alert)
-		.ifLet(\.$errorAlert, action: \.errorAlert) {
-			ScrollableAlertReducer()
-		}
 	}
 
 	private func findProjectEffect(state: inout State) -> EffectOf<XcodeProjectButtonReducer> {

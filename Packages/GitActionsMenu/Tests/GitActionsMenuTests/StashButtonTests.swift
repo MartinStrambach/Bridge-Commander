@@ -151,7 +151,7 @@ struct GitActionsMenuStashWiringTests {
 
 		await store.send(.stashButton(.stashApplyCompleted(success: true, error: nil)))
 
-		#expect(store.state.alert == ScrollableAlertReducer.State(
+		#expect(store.state.alert == ScrollableAlert(
 			title: "Stash Applied",
 			message: "Stashed changes have been restored. The stash is still available.",
 			isError: false
@@ -170,7 +170,7 @@ struct GitActionsMenuStashWiringTests {
 
 		await store.send(.stashButton(.stashApplyCompleted(success: false, error: "conflict")))
 
-		#expect(store.state.alert == ScrollableAlertReducer.State(
+		#expect(store.state.alert == ScrollableAlert(
 			title: "Apply Stash Failed",
 			message: "conflict",
 			isError: true
@@ -188,7 +188,7 @@ struct GitActionsMenuStashWiringTests {
 
 		await store.send(.stashButton(.stashPopCompleted(success: true, error: nil)))
 
-		#expect(store.state.alert == ScrollableAlertReducer.State(
+		#expect(store.state.alert == ScrollableAlert(
 			title: "Stash Popped",
 			message: "Stashed changes have been restored and the stash was removed.",
 			isError: false
@@ -207,7 +207,7 @@ struct GitActionsMenuStashWiringTests {
 
 		await store.send(.stashButton(.stashClearCompleted(success: true, error: nil)))
 
-		#expect(store.state.alert == ScrollableAlertReducer.State(
+		#expect(store.state.alert == ScrollableAlert(
 			title: "Stash Cleared",
 			message: "The stash has been deleted without being restored.",
 			isError: false
@@ -226,7 +226,7 @@ struct GitActionsMenuStashWiringTests {
 
 		await store.send(.stashButton(.stashClearCompleted(success: false, error: "no such stash")))
 
-		#expect(store.state.alert == ScrollableAlertReducer.State(
+		#expect(store.state.alert == ScrollableAlert(
 			title: "Clear Stash Failed",
 			message: "no such stash",
 			isError: true

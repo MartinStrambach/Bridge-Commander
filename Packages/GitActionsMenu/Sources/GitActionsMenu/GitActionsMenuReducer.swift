@@ -28,8 +28,7 @@ public struct GitActionsMenuReducer {
 		var mergeMasterButton: MergeMasterButtonReducer.State
 		var checkoutDefaultBranchButton: CheckoutDefaultBranchButtonReducer.State
 		var abortButton: AbortButtonReducer.State
-		@Presents
-		var alert: ScrollableAlertReducer.State?
+		var alert: ScrollableAlert?
 		/// The branch a "Push Failed" alert offers to force-push; its Force Push button pushes this.
 		var forcePushOffer: GitRejectedPush?
 
@@ -108,7 +107,8 @@ public struct GitActionsMenuReducer {
 		case abortButton(AbortButtonReducer.Action)
 		case stashButton(StashButtonReducer.Action)
 		case discardButton(DiscardButtonReducer.Action)
-		case alert(PresentationAction<ScrollableAlertReducer.Action>)
+		case alertDismissed
+		case alertActionTapped
 	}
 
 	@Dependency(\.continuousClock)
@@ -155,7 +155,7 @@ public struct GitActionsMenuReducer {
 			switch action {
 			case let .fetchButton(.fetchCompleted(result, error)):
 				if let error {
-					state.alert = ScrollableAlertReducer.State(
+					state.alert = ScrollableAlert(
 						title: "Fetch Failed",
 						message: error.localizedDescription,
 						isError: true
@@ -172,13 +172,13 @@ public struct GitActionsMenuReducer {
 						else {
 							"Fetch completed successfully."
 						}
-					state.alert = ScrollableAlertReducer.State(title: "Fetch Successful", message: message, isError: false)
+					state.alert = ScrollableAlert(title: "Fetch Successful", message: message, isError: false)
 				}
 				return refreshStashStatusEffect
 
 			case let .pullButton(.pullCompleted(result, error)):
 				if let error {
-					state.alert = ScrollableAlertReducer.State(
+					state.alert = ScrollableAlert(
 						title: "Pull Failed",
 						message: error.localizedDescription,
 						isError: true
@@ -195,7 +195,7 @@ public struct GitActionsMenuReducer {
 						else {
 							"Pull completed successfully."
 						}
-					state.alert = ScrollableAlertReducer.State(title: "Pull Successful", message: message, isError: false)
+					state.alert = ScrollableAlert(title: "Pull Successful", message: message, isError: false)
 				}
 				return refreshStashStatusEffect
 
@@ -208,7 +208,7 @@ public struct GitActionsMenuReducer {
 					let message = result.isUpToDate
 						? "Everything is already up to date with the remote branch."
 						: "Successfully pushed commits to remote branch."
-					state.alert = ScrollableAlertReducer.State(title: "Push Successful", message: message, isError: false)
+					state.alert = ScrollableAlert(title: "Push Successful", message: message, isError: false)
 				}
 				return refreshStashStatusEffect
 
@@ -221,10 +221,10 @@ public struct GitActionsMenuReducer {
 					let (title, message) = mergeResult.commitsMerged
 						? ("Merge Successful", "Successfully merged commits from \(branchName).")
 						: ("Already Up to Date", "Branch is already up to date with \(branchName). No commits were merged.")
-					state.alert = ScrollableAlertReducer.State(title: title, message: message, isError: false)
+					state.alert = ScrollableAlert(title: title, message: message, isError: false)
 
 				case let .failure(error):
-					state.alert = ScrollableAlertReducer.State(
+					state.alert = ScrollableAlert(
 						title: "Merge Failed",
 						message: error.localizedDescription,
 						isError: true
@@ -235,14 +235,14 @@ public struct GitActionsMenuReducer {
 			case let .checkoutDefaultBranchButton(.checkoutCompleted(result)):
 				switch result {
 				case let .success(branch):
-					state.alert = ScrollableAlertReducer.State(
+					state.alert = ScrollableAlert(
 						title: "Checkout Successful",
 						message: "Switched to \(branch).",
 						isError: false
 					)
 
 				case let .failure(error):
-					state.alert = ScrollableAlertReducer.State(
+					state.alert = ScrollableAlert(
 						title: "Checkout Failed",
 						message: error.localizedDescription,
 						isError: true
@@ -265,7 +265,7 @@ public struct GitActionsMenuReducer {
 							else {
 								"Pull completed successfully."
 							}
-						state.alert = ScrollableAlertReducer.State(
+						state.alert = ScrollableAlert(
 							title: "Checkout & Pull Successful",
 							message: "Switched to \(outcome.branch). \(pulled)",
 							isError: false
@@ -273,7 +273,7 @@ public struct GitActionsMenuReducer {
 
 					case let .failure(error):
 						// The checkout stands; only the pull needs the user's attention.
-						state.alert = ScrollableAlertReducer.State(
+						state.alert = ScrollableAlert(
 							title: "Pull Failed",
 							message: "Switched to \(outcome.branch), but the pull failed:\n\(error.localizedDescription)",
 							isError: true
@@ -281,7 +281,7 @@ public struct GitActionsMenuReducer {
 					}
 
 				case let .failure(error):
-					state.alert = ScrollableAlertReducer.State(
+					state.alert = ScrollableAlert(
 						title: "Checkout Failed",
 						message: error.localizedDescription,
 						isError: true
@@ -291,14 +291,14 @@ public struct GitActionsMenuReducer {
 
 			case let .abortButton(.abortCompleted(operation, success, error)):
 				if let error {
-					state.alert = ScrollableAlertReducer.State(
+					state.alert = ScrollableAlert(
 						title: "Abort \(operation.title) Failed",
 						message: error,
 						isError: true
 					)
 				}
 				else if success {
-					state.alert = ScrollableAlertReducer.State(
+					state.alert = ScrollableAlert(
 						title: "\(operation.title) Aborted",
 						message: "The \(operation.name) has been successfully aborted.",
 						isError: false
@@ -308,10 +308,10 @@ public struct GitActionsMenuReducer {
 
 			case let .stashButton(.stashCompleted(success, error)):
 				if let error {
-					state.alert = ScrollableAlertReducer.State(title: "Stash Failed", message: error, isError: true)
+					state.alert = ScrollableAlert(title: "Stash Failed", message: error, isError: true)
 				}
 				else if success {
-					state.alert = ScrollableAlertReducer.State(
+					state.alert = ScrollableAlert(
 						title: "Stash Successful",
 						message: "Changes have been stashed successfully.",
 						isError: false
@@ -321,14 +321,14 @@ public struct GitActionsMenuReducer {
 
 			case let .stashButton(.stashApplyCompleted(success, error)):
 				if let error {
-					state.alert = ScrollableAlertReducer.State(
+					state.alert = ScrollableAlert(
 						title: "Apply Stash Failed",
 						message: error,
 						isError: true
 					)
 				}
 				else if success {
-					state.alert = ScrollableAlertReducer.State(
+					state.alert = ScrollableAlert(
 						title: "Stash Applied",
 						message: "Stashed changes have been restored. The stash is still available.",
 						isError: false
@@ -338,14 +338,14 @@ public struct GitActionsMenuReducer {
 
 			case let .stashButton(.stashPopCompleted(success, error)):
 				if let error {
-					state.alert = ScrollableAlertReducer.State(
+					state.alert = ScrollableAlert(
 						title: "Pop Stash Failed",
 						message: error,
 						isError: true
 					)
 				}
 				else if success {
-					state.alert = ScrollableAlertReducer.State(
+					state.alert = ScrollableAlert(
 						title: "Stash Popped",
 						message: "Stashed changes have been restored and the stash was removed.",
 						isError: false
@@ -355,14 +355,14 @@ public struct GitActionsMenuReducer {
 
 			case let .stashButton(.stashClearCompleted(success, error)):
 				if let error {
-					state.alert = ScrollableAlertReducer.State(
+					state.alert = ScrollableAlert(
 						title: "Clear Stash Failed",
 						message: error,
 						isError: true
 					)
 				}
 				else if success {
-					state.alert = ScrollableAlertReducer.State(
+					state.alert = ScrollableAlert(
 						title: "Stash Cleared",
 						message: "The stash has been deleted without being restored.",
 						isError: false
@@ -372,10 +372,10 @@ public struct GitActionsMenuReducer {
 
 			case let .discardButton(.discardCompleted(success, error)):
 				if let error {
-					state.alert = ScrollableAlertReducer.State(title: "Discard Failed", message: error, isError: true)
+					state.alert = ScrollableAlert(title: "Discard Failed", message: error, isError: true)
 				}
 				else if success {
-					state.alert = ScrollableAlertReducer.State(
+					state.alert = ScrollableAlert(
 						title: "Changes Discarded",
 						message: "Local changes have been discarded successfully.",
 						isError: false
@@ -386,7 +386,11 @@ public struct GitActionsMenuReducer {
 				// the status fetch and recomputes the discard-button visibility flags.
 				return .none
 
-			case .alert(.presented(.actionTapped)):
+			case .alertDismissed:
+				state.alert = nil
+				return .none
+
+			case .alertActionTapped:
 				// The only alert here with an action is "Push Failed" offering a force push
 				// (`pushFailedAlert`). Another alert that gets one has to be told apart here.
 				state.alert = nil
@@ -433,21 +437,18 @@ public struct GitActionsMenuReducer {
 				return .none
 			}
 		}
-		.ifLet(\.$alert, action: \.alert) {
-			ScrollableAlertReducer()
-		}
 	}
 
 	public init() {}
 
 	/// A push git refused as non-fast-forward (the branch was rebased or amended) offers a force
 	/// push with lease; any other failure only reports git's output.
-	static func pushFailedAlert(for error: GitError) -> ScrollableAlertReducer.State {
+	static func pushFailedAlert(for error: GitError) -> ScrollableAlert {
 		guard let rejected = error.nonFastForwardRejection else {
-			return ScrollableAlertReducer.State(title: "Push Failed", message: error.localizedDescription, isError: true)
+			return ScrollableAlert(title: "Push Failed", message: error.localizedDescription, isError: true)
 		}
 
-		return ScrollableAlertReducer.State(
+		return ScrollableAlert(
 			title: "Push Failed",
 			message: error.localizedDescription + "\n\n" + PushButtonReducer.forcePushExplanation(for: rejected),
 			isError: true,

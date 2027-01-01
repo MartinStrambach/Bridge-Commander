@@ -75,11 +75,15 @@ struct TuistButtonCleanTests {
 
 		await store.send(.actionCompleted(.clean(nil), .failure(error))) {
 			$0.runningAction = nil
-			$0.alert = ScrollableAlertReducer.State(
+			$0.alert = ScrollableAlert(
 				title: "Tuist Clean Failed",
 				message: "tuist: command not found",
 				isError: true
 			)
+		}
+
+		await store.send(.alertDismissed) {
+			$0.alert = nil
 		}
 	}
 }

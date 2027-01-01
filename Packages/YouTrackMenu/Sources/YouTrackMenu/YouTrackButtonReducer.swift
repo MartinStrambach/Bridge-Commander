@@ -21,8 +21,7 @@ public struct YouTrackButtonReducer: Sendable {
 		public var currentState: TicketState?
 		public var transitions: [TicketStateTransition]
 		public var isApplying = false
-		@Presents
-		public var alert: ScrollableAlertReducer.State?
+		public var alert: ScrollableAlert?
 
 		public init(
 			ticketId: String,
@@ -42,7 +41,7 @@ public struct YouTrackButtonReducer: Sendable {
 	public enum Action {
 		case transitionTapped(TicketStateTransition)
 		case transitionCompleted(TicketStateTransition, Result<Void, Error>)
-		case alert(PresentationAction<ScrollableAlertReducer.Action>)
+		case alertDismissed
 		case delegate(Delegate)
 
 		@CasePathable
@@ -108,12 +107,13 @@ public struct YouTrackButtonReducer: Sendable {
 					return .none
 				}
 
-			case .alert, .delegate:
+			case .alertDismissed:
+				state.alert = nil
+				return .none
+
+			case .delegate:
 				return .none
 			}
-		}
-		.ifLet(\.$alert, action: \.alert) {
-			ScrollableAlertReducer()
 		}
 	}
 }

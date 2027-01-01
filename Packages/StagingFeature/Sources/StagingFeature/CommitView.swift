@@ -65,9 +65,7 @@ struct CommitView: View {
 		}
 		.padding(24)
 		.frame(width: 450)
-		.sheet(item: $store.scope(\.$alert, action: \.alert)) { alertStore in
-			ScrollableAlertView(store: alertStore)
-		}
+		.scrollableAlert(store.alert, onDismiss: { store.send(.alertDismissed) })
 	}
 }
 

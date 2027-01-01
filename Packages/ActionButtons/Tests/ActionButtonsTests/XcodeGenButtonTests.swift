@@ -109,6 +109,10 @@ struct XcodeGenButtonTests {
 			$0.runningAction = nil
 			$0.alert = .init(title: "XcodeGen Generate Failed", message: "Spec validation error", isError: true)
 		}
+
+		await store.send(.alertDismissed) {
+			$0.alert = nil
+		}
 	}
 
 	@Test("a command is ignored while another runs")
