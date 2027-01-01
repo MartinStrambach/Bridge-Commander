@@ -39,6 +39,10 @@ struct RepositoryListReducer {
 		/// it resets to off on every launch.
 		fileprivate(set) var showsActiveTerminalsOnly = false
 
+		/// What the wand does with the tabs automatic fixes opened. Resets like
+		/// `showsActiveTerminalsOnly`.
+		fileprivate(set) var automaticRunFilter = AutomaticRunFilter.all
+
 		var searchText: String = ""
 
 		var terminalSessions: IdentifiedArrayOf<TerminalSession> = []
@@ -187,6 +191,7 @@ struct RepositoryListReducer {
 
 		enum ViewAction {
 			case activeTerminalFilterChanged(Bool)
+			case automaticRunFilterTapped
 			case clearButtonTapped
 			case cloneRepositoryButtonTapped
 			case addRepository(String)
@@ -357,7 +362,7 @@ struct RepositoryListReducer {
 					return .none
 				}
 
-				state.terminalSessions[id: sessionId]?.status = status
+				state.terminalSessions[id: sessionId]?.changeStatus(to: status, report: report)
 				if status != .active, status != .launching {
 					state.terminalSessions[id: sessionId]?.firstReportDeadline = nil
 				}
@@ -582,6 +587,13 @@ struct RepositoryListReducer {
 			case let .view(.activeTerminalFilterChanged(isOn)):
 				withAnimation {
 					state.showsActiveTerminalsOnly = isOn
+				}
+				return .none
+
+			case .view(.automaticRunFilterTapped):
+				withAnimation {
+					state.automaticRunFilter = state.automaticRunFilter
+						.next(activeTerminalsOnly: state.showsActiveTerminalsOnly)
 				}
 				return .none
 
@@ -1355,7 +1367,7 @@ struct RepositoryListReducer {
 				// A retried tab runs the command only if the tab it replaces did, so retrying a
 				// plain-shell tab does not suddenly start the command in it. A run tab, and one opened
 				// for a one-time command, runs its own command again, not the group's.
-				let newSession = if old.isRunTab || old.runsCommandOnce {
+				var newSession = if old.isRunTab || old.runsCommandOnce {
 					TerminalSession(
 						repositoryPath: repoPath,
 						startupCommand: old.startupCommand,
@@ -1372,6 +1384,9 @@ struct RepositoryListReducer {
 							: startupCommand(for: groupSettings(for: repoPath, in: state), in: state),
 						tabIndex: tabIndex
 					)
+				}
+				if old.runsCommandOnce, old.automaticRun != nil {
+					newSession.automaticRun = .running
 				}
 				// In the old one's place, not appended: the tab bar lays tabs out in array order,
 				// so appending moved the retried tab to the end of the bar.
@@ -1832,7 +1847,7 @@ private func restoreTerminalTabs(
 	var onScreen: TerminalSession?
 	var currentTabByRepo: [String: UUID] = [:]
 	for tab in saved.tabs {
-		let session = TerminalSession(
+		var session = TerminalSession(
 			repositoryPath: tab.repositoryPath,
 			startingDirectory: tab.directory,
 			startupCommand: tab.startupCommand,
@@ -1840,6 +1855,7 @@ private func restoreTerminalTabs(
 			title: tab.title,
 			tabIndex: tab.tabIndex
 		)
+		session.automaticRun = tab.automaticRun
 		state.terminalSessions.append(session)
 		if tab.isRepositoryCurrentTab {
 			currentTabByRepo[tab.repositoryPath] = session.id
@@ -1925,7 +1941,8 @@ private func openTerminal(
 /// repository has may be in the middle of something.
 ///
 /// In the background the panel and the tab on screen stay as they are, for a tab the user did not
-/// just ask for; `BackgroundTerminalStarter` starts its shell while the panel is hidden.
+/// just ask for; `BackgroundTerminalStarter` starts its shell while the panel is hidden. Such a tab
+/// takes the place of the earlier ones that are finished, or they would pile up.
 private func openOneTimeTab(
 	for repositoryPath: String,
 	command: String,
@@ -1936,13 +1953,26 @@ private func openOneTimeTab(
 		.filter { $0.repositoryPath == repositoryPath }
 		.map(\.tabIndex)
 		.max() ?? 0
-	let session = TerminalSession(
+	// Not the one on screen: the user may be reading it, or typing the next message in it.
+	let replaced = inBackground
+		? state.terminalSessions.filter {
+			$0.repositoryPath == repositoryPath && $0.isReplaceable && $0.id != state.terminalLayout?.activeSessionId
+		}
+		: []
+	var session = TerminalSession(
 		repositoryPath: repositoryPath,
 		startupCommand: command,
 		runsCommandOnce: true,
-		tabIndex: maxIndex + 1
+		tabIndex: replaced.first?.tabIndex ?? maxIndex + 1
 	)
-	state.terminalSessions.append(session)
+	session.automaticRun = inBackground ? .running : nil
+	let position = replaced.first.flatMap { state.terminalSessions.index(id: $0.id) } ?? state.terminalSessions.endIndex
+	state.terminalSessions.insert(session, at: position)
+	// Dropping a session from state is what hangs its shell up.
+	for old in replaced {
+		state.terminalSessions.remove(id: old.id)
+		state.terminalLayout?.forget(sessionId: old.id, repositoryPath: repositoryPath)
+	}
 	guard !inBackground else {
 		return
 	}

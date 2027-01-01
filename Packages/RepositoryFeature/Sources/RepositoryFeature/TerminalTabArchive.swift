@@ -20,6 +20,9 @@ struct SavedTerminalTab: Codable, Equatable, Sendable {
 	/// The title the tab's program last set, shown again until a program in the reopened tab sets
 	/// one — a resumed Claude does once it is back up. Absent from tabs saved before titles were.
 	var title: String?
+	/// Set on a tab an automatic fix opened (`TerminalSession.automaticRun`). Absent from tabs saved
+	/// before it was.
+	var automaticRun: AutomaticRun?
 	var tabIndex: Int
 	/// The tab the repository was showing (`lastActiveSessionByRepo`).
 	var isRepositoryCurrentTab: Bool
@@ -53,6 +56,7 @@ struct SavedTerminalTabs: Codable, Equatable, Sendable {
 					startupCommand: session.runsCommandOnce ? nil : session.startupCommand,
 					claudeSessionId: panes[session.id].map(\.claudeSessionId) ?? session.resumedClaudeSessionId,
 					title: session.title,
+					automaticRun: session.automaticRun,
 					tabIndex: session.tabIndex,
 					isRepositoryCurrentTab: layout?.lastActiveSessionByRepo[session.repositoryPath] == session.id,
 					isOnScreen: layout?.activeSessionId == session.id

@@ -89,6 +89,19 @@ struct TerminalTabRestoreTests {
 		#expect(saved.tabs.map(\.claudeSessionId) == [nil, conversation])
 	}
 
+	@Test("an automatic fix's tab keeps its mark through a relaunch")
+	func automaticRunIsKept() async throws {
+		var fix = TerminalSession(repositoryPath: "/repos/alpha", startupCommand: "claude 'fix'", runsCommandOnce: true)
+		fix.status = .waitingForInput
+		fix.automaticRun = .finished
+		let shell = TerminalSession(repositoryPath: "/repos/alpha", tabIndex: 2)
+		let saved = SavedTerminalTabs(sessions: [fix, shell], layout: nil, panes: [:])
+
+		let store = makeStore(loading: try JSONDecoder().decode(SavedTerminalTabs.self, from: JSONEncoder().encode(saved)))
+		await store.send(.restoreTerminalTabs)
+		#expect(store.state.terminalSessions.map(\.automaticRun) == [.finished, nil])
+	}
+
 	@Test("the save action writes the tabs open now")
 	func saveActionWritesTabs() async {
 		let alpha = TerminalSession(repositoryPath: "/repos/alpha")

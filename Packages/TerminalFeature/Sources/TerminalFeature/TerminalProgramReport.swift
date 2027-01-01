@@ -28,6 +28,16 @@ public struct TerminalProgramReport: Equatable, Sendable {
 	/// What the program says it is doing, waiting for or finished, if it said anything.
 	public let message: String?
 
+	/// Whether a dialog is up: the program is in the middle of its work, not done with it.
+	var isBlocked: Bool {
+		if case .blocked = state {
+			true
+		}
+		else {
+			false
+		}
+	}
+
 	public init(program: String?, state: State, message: String?) {
 		self.program = program
 		self.state = state

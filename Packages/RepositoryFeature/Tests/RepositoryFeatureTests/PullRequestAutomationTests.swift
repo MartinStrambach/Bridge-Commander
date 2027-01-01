@@ -100,6 +100,9 @@ struct AutomaticFixTests {
 			$0[ClaudePaneClient.self].isBlockedOnDialog = { ids in
 				ids.contains { blockedSessions.value.contains($0) }
 			}
+			$0[TerminalNotificationClient.self].isAppActive = { false }
+			$0[TerminalNotificationClient.self].post = { _ in }
+			$0[TerminalNotificationClient.self].remove = { _ in }
 			$0.continuousClock = ImmediateClock()
 			$0.date = DateGenerator { now.value }
 		}
@@ -303,6 +306,124 @@ struct AutomaticFixTests {
 		await fetch(details(), store)
 		#expect(store.state.terminalSessions.count == 1)
 		#expect(fix(in: store)?.attempts == 0)
+	}
+
+	// MARK: - Replacing the finished tab
+
+	/// Lets Claude start and end its turn in the tab.
+	private func finishTurn(_ id: UUID, _ store: TestStoreOf<RepositoryListReducer>) async {
+		await store.send(.view(.terminalSessionStatusChanged(sessionId: id, status: .active)))
+		await store.send(.view(.terminalSessionStatusChanged(sessionId: id, status: .working)))
+		await store.send(.view(.terminalSessionStatusChanged(
+			sessionId: id,
+			status: .waitingForInput,
+			report: TerminalProgramReport(program: "claude-code", state: .done, message: nil)
+		)))
+	}
+
+	/// The pipeline fails again on a new commit.
+	private func failAgain(
+		at head: String,
+		_ folder: LockIsolated<String?>,
+		_ store: TestStoreOf<RepositoryListReducer>
+	) async {
+		folder.setValue(clean(at: head))
+		await store.send(rowAction(.didFetchStatus(GitPorcelainStatus(parsing: clean(at: head)), nil)))
+		await settle(store)
+		await fetch(details(head: head), store)
+	}
+
+	@Test("the next fix takes the finished one's place, and leaves the user's tabs")
+	func replacesFinished() async throws {
+		var shell = TerminalSession(repositoryPath: "/repos/app-fix")
+		shell.status = .waitingForInput
+		let folder = LockIsolated<String?>(clean())
+		let store = makeStore(turnedOn(), sessions: [shell], folder: folder)
+		await fetch(details(), store)
+		let first = try #require(store.state.terminalSessions.last)
+		await finishTurn(first.id, store)
+
+		await failAgain(at: "c1", folder, store)
+		#expect(store.state.terminalSessions.count == 2)
+		#expect(store.state.terminalSessions.first?.id == shell.id)
+		let second = try #require(store.state.terminalSessions.last)
+		#expect(second.id != first.id)
+		#expect(second.automaticRun == .running)
+		#expect(second.tabIndex == first.tabIndex)
+		#expect(fix(in: store)?.attempts == 2)
+	}
+
+	@Test("a finished tab on screen stays, and goes at a later fix once it is not")
+	func keepsFinishedTabOnScreen() async throws {
+		let folder = LockIsolated<String?>(clean())
+		let store = makeStore(turnedOn(), terminalLayout: TerminalLayoutReducer.State(), folder: folder)
+		await fetch(details(), store)
+		let first = try #require(store.state.terminalSessions.first)
+		await finishTurn(first.id, store)
+		await store.send(.terminalLayout(.selectTab(sessionId: first.id)))
+
+		await failAgain(at: "c1", folder, store)
+		#expect(store.state.terminalSessions.count == 2)
+		#expect(store.state.terminalLayout?.activeSessionId == first.id)
+
+		let second = try #require(store.state.terminalSessions.last)
+		await finishTurn(second.id, store)
+		await store.send(.terminalLayout(.hideTerminalMode))
+		await failAgain(at: "c2", folder, store)
+		#expect(store.state.terminalSessions.count == 1)
+		#expect(store.state.terminalSessions.allSatisfy { $0.id != first.id && $0.id != second.id })
+	}
+
+	@Test("a tab the user carried on in is theirs; answering a permission is not carrying on")
+	func keepsTakenOver() async throws {
+		let folder = LockIsolated<String?>(clean())
+		let store = makeStore(turnedOn(), folder: folder)
+		await fetch(details(), store)
+		let first = try #require(store.state.terminalSessions.first)
+		let statuses: [(TerminalSessionStatus, TerminalProgramReport.State?)] = [
+			(.active, nil), (.working, nil), (.waitingForInput, .blocked(.permission)), (.working, nil), (.waitingForInput, .done),
+		]
+		for (status, state) in statuses {
+			await store.send(.view(.terminalSessionStatusChanged(
+				sessionId: first.id,
+				status: status,
+				report: state.map { TerminalProgramReport(program: "claude-code", state: $0, message: nil) }
+			)))
+		}
+		#expect(store.state.terminalSessions[id: first.id]?.isReplaceable == true)
+
+		await store.send(.view(.terminalSessionStatusChanged(sessionId: first.id, status: .working)))
+		await store.send(.view(.terminalSessionStatusChanged(sessionId: first.id, status: .waitingForInput)))
+		await failAgain(at: "c1", folder, store)
+		#expect(store.state.terminalSessions.count == 2)
+		#expect(store.state.terminalSessions.first?.id == first.id)
+		// Still marked as what opened it.
+		#expect(store.state.terminalSessions.first?.automaticRun == .takenOver)
+	}
+
+	@Test("a retried tab is still an automatic fix's")
+	func retryKeepsMark() async throws {
+		let store = makeStore(turnedOn(), terminalLayout: TerminalLayoutReducer.State())
+		await fetch(details(), store)
+		let first = try #require(store.state.terminalSessions.first)
+		await store.send(.view(.terminalSessionStatusChanged(sessionId: first.id, status: .failed("exited"))))
+		await store.send(.terminalLayout(.retryTab(sessionId: first.id)))
+		let retried = try #require(store.state.terminalSessions.first)
+		#expect(retried.id != first.id)
+		#expect(retried.automaticRun == .running)
+	}
+
+	@Test("a tab opened by Fix with Claude is not replaced")
+	func keepsManualFix() async throws {
+		let folder = LockIsolated<String?>(clean())
+		let store = makeStore(turnedOn(), folder: folder)
+		await store.send(rowAction(.runInNewTerminalTab(command: "claude 'Resolve the conflicts'")))
+		let manual = try #require(store.state.terminalSessions.first)
+		await finishTurn(manual.id, store)
+		await fetch(details(), store)
+		#expect(store.state.terminalSessions.count == 2)
+		#expect(store.state.terminalSessions.first?.id == manual.id)
+		#expect(store.state.terminalSessions.first?.automaticRun == nil)
 	}
 
 	// MARK: - Stopping

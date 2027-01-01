@@ -363,6 +363,20 @@ struct RepositoryListView: View {
 						tooltip: sortModeTooltip,
 						action: { send(.sortModeButtonTapped) }
 					)
+
+					// Only while there is something to filter on, and an icon rather than a switch like
+					// the filter beside it: in a narrow window the header has little room to spare.
+					let filter = store.automaticRunFilter.effective(activeTerminalsOnly: store.showsActiveTerminalsOnly)
+					if filter != .all || !store.terminalSessions.automaticRunPaths.isEmpty {
+						HeaderButton(
+							icon: AutomaticRunStyle.systemImage,
+							tooltip: filter.tooltip(activeTerminalsOnly: store.showsActiveTerminalsOnly),
+							color: filter == .all ? .secondary : AutomaticRunStyle.color,
+							action: { send(.automaticRunFilterTapped) }
+						)
+						.automaticRunSlash(filter == .hidden)
+						.accessibilityAddTraits(filter == .all ? [] : .isSelected)
+					}
 				}
 			}
 			.headerButtonCapsule()
@@ -564,12 +578,7 @@ struct RepositoryListView: View {
 			store.terminalSessions.map { ($0.repositoryPath, $0.status) },
 			uniquingKeysWith: { first, _ in first }
 		)
-		// Only sessions with a usable terminal count; `.failed` ones linger in state but show no
-		// dot. Built from the sessions array rather than `statusByPath` so a repo whose first tab
-		// died but whose second is alive still counts as active.
-		let livePaths: Set<String>? = store.showsActiveTerminalsOnly
-			? Set(store.terminalSessions.filter(\.status.isLive).map(\.repositoryPath))
-			: nil
+		let livePaths = store.state.filteredTerminalPaths
 
 		// Checked per group rather than as `livePaths.isEmpty` so a live session that maps to no
 		// row (e.g. the home-directory terminal) still counts as "nothing to show".
@@ -578,11 +587,23 @@ struct RepositoryListView: View {
 				$0.rowVisibility(query: store.searchText, livePaths: livePaths).isHidden
 			})
 		{
-			EmptyStateView(
-				title: "No Active Terminals",
-				systemImage: "terminal",
-				description: "Open a terminal in a repository, or turn off the Active terminals filter."
-			)
+			let filter = store.automaticRunFilter.effective(activeTerminalsOnly: store.showsActiveTerminalsOnly)
+			if filter == .only {
+				EmptyStateView(
+					title: "No Automatic Fixes",
+					systemImage: AutomaticRunStyle.systemImage,
+					description: "No open tab was opened by an automatic fix. Turn off the filter to see all repositories."
+				)
+			}
+			else {
+				EmptyStateView(
+					title: "No Active Terminals",
+					systemImage: "terminal",
+					description: filter == .hidden
+						? "Tabs opened by automatic fixes are hidden. Show them with the wand, or turn off the Active terminals filter."
+						: "Open a terminal in a repository, or turn off the Active terminals filter."
+				)
+			}
 		}
 		else {
 			// Scope into the stored groups, not a filtered copy of them: each group resolves the filters
