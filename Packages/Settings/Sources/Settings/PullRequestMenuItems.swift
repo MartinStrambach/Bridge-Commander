@@ -15,6 +15,15 @@ public struct PullRequestCommand: Codable, Equatable, Identifiable, Sendable {
 		self.prompt = prompt
 	}
 
+	/// A missing text reads as empty: failing would take the other commands and the hidden entries,
+	/// or the whole backup file, with it.
+	public init(from decoder: any Decoder) throws {
+		let container = try decoder.container(keyedBy: CodingKeys.self)
+		id = try container.decode(UUID.self, forKey: .id)
+		title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
+		prompt = try container.decodeIfPresent(String.self, forKey: .prompt) ?? ""
+	}
+
 	/// The title on one line: an imported one can hold line breaks.
 	public var menuTitle: String {
 		title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
@@ -86,6 +95,17 @@ public struct PullRequestMenuItems: Equatable, Sendable {
 	/// The commands the menu shows.
 	public var completeCommands: [PullRequestCommand] {
 		commands.filter(\.isComplete)
+	}
+
+	/// Those of `imported` that change something here. An unfinished one never takes the place of a
+	/// command: it may have been exported before its prompt was written, which nothing else keeps.
+	func changes(from imported: [PullRequestCommand]) -> [PullRequestCommand] {
+		imported.filter { command in
+			guard let current = commands[id: command.id] else {
+				return true
+			}
+			return command.isComplete && command != current
+		}
 	}
 
 	/// Spelled out: as a `RawRepresentable` the type would otherwise pick up the standard library's

@@ -232,7 +232,7 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 			if let pullRequestHiddenEntries {
 				items.hiddenEntries = PullRequestMenuItems(hiddenEntryNames: pullRequestHiddenEntries, commands: []).hiddenEntries
 			}
-			for command in pullRequestCommands ?? [] {
+			for command in items.changes(from: pullRequestCommands ?? []) {
 				items.commands.updateOrAppend(command)
 			}
 		}
@@ -348,9 +348,10 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 				commands.append("Prompt for “\(kind.title)”: \(text ?? "the default, in place of yours")")
 			}
 		}
-		for command in pullRequestCommands ?? [] where command.isComplete {
-			guard command != state.pullRequestMenuItems.commands[id: command.id] else { continue }
-			commands.append("Pull request command “\(command.menuTitle)”: \(command.prompt)")
+		for command in state.pullRequestMenuItems.changes(from: pullRequestCommands ?? [])
+			where !command.prompt.allSatisfy(\.isWhitespace) {
+			let name = command.menuTitle.isEmpty ? "without a name" : "“\(command.menuTitle)”"
+			commands.append("Pull request command \(name): \(command.prompt)")
 		}
 		return commands
 	}

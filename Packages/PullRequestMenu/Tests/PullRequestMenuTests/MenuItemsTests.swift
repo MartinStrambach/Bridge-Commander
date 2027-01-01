@@ -59,6 +59,13 @@ struct MenuItemsTests {
 		#expect(titles(menu(details(), hidden: hidden, commands: [review, unfinished])) == ["[Your Commands]", "Review"])
 	}
 
+	@Test("the tooltip names only what the menu offers")
+	func tooltip() {
+		#expect(menu(details()).tooltip == "Fix with Claude or merge when ready")
+		let all = Set(PullRequestMenuItems.DefaultEntry.allCases)
+		#expect(menu(details(), hidden: all, commands: [review]).tooltip == "Run your commands")
+	}
+
 	@Test("a menu with nothing left in it is not there")
 	func nothingLeft() {
 		let all = Set(PullRequestMenuItems.DefaultEntry.allCases)

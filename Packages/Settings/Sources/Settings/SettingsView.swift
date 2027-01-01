@@ -1209,7 +1209,7 @@ public struct SettingsView<Updates: View>: View {
 	private var menuEntriesSection: some View {
 		SettingsSection("Menu Entries") {
 			Text(
-				"Which of its own entries a repository row's pull request menu (the wand) shows, when they apply. One that is on for a pull request stays in that pull request's menu while it is, so that it can be turned off. The wand itself goes when nothing is left in its menu."
+				"Which of its own entries a repository row's pull request menu (the wand) shows, when they apply. One that is on for a pull request stays in that pull request's menu while it is, so that it can be turned off. Fix All appears when two or more of the problems shown here need fixing. The wand itself goes when nothing is left in its menu."
 			)
 			.scaledFont(.caption)
 			.foregroundColor(.secondary)

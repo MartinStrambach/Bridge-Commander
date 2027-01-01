@@ -77,6 +77,29 @@ struct PullRequestMenuItemsTests {
 		#expect(state.pullRequestMenuItems.commands == [changed, mine, added])
 	}
 
+	@Test("an unfinished command in a backup replaces nothing; one without a name is still named in the question")
+	@MainActor
+	func unfinishedBackup() throws {
+		var state = SettingsReducer.State()
+		state.$pullRequestMenuItems.withLock { $0.commands = [review] }
+		let unnamed = PullRequestCommand(id: UUID(3), prompt: "/unnamed")
+		var backup = SettingsBackup()
+		backup.pullRequestCommands = [PullRequestCommand(id: review.id), unnamed, PullRequestCommand(id: UUID(4))]
+		#expect(backup.commandsChanged(from: state) == ["Pull request command without a name: /unnamed"])
+
+		backup.apply(to: &state)
+		#expect(state.pullRequestMenuItems.commands == [review, unnamed, PullRequestCommand(id: UUID(4))])
+	}
+
+	@Test("a command stored without one of its texts does not take the rest with it")
+	func missingText() {
+		let items = PullRequestMenuItems(
+			rawValue: #"{"hidden": ["fixAll"], "commands": [{"id": "00000000-0000-0000-0000-000000000000", "title": "Review"}]}"#
+		)
+		#expect(items?.hiddenEntries == [.fixAll])
+		#expect(items?.commands == [PullRequestCommand(id: UUID(0), title: "Review")])
+	}
+
 	@Test("edited in Settings; removing a command asks first when it has a prompt")
 	@MainActor
 	func reducer() async {

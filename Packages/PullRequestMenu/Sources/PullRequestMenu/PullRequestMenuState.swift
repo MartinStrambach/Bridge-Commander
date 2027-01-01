@@ -88,7 +88,18 @@ extension PullRequestMenuReducer.State {
 	}
 
 	var tooltip: String {
-		var parts = ["Fix with Claude or merge when ready"]
+		var offers: [String] = []
+		if !offeredAutomaticFixes.isEmpty || !offeredProblems.isEmpty {
+			offers.append("fix with Claude")
+		}
+		if !menuItems.completeCommands.isEmpty {
+			offers.append("run your commands")
+		}
+		if offeredAutoMerge != nil {
+			offers.append("merge when ready")
+		}
+		let offered = offers.joined(separator: " or ")
+		var parts = [offered.prefix(1).uppercased() + offered.dropFirst()]
 		if pullRequest?.openDetails?.autoMerge?.isOn == true {
 			parts.append("merges when ready")
 		}
