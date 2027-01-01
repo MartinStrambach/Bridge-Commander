@@ -2,6 +2,7 @@ import ClaudeCode
 import ComposableArchitecture
 import Foundation
 import GitHosting
+import Settings
 import Testing
 @testable import PullRequestMenu
 
@@ -64,7 +65,7 @@ struct FixWithClaudeTests {
 	@Test("the prompt names the MR, only the problems asked about, and the host's tool")
 	func promptNamesWhatWasAsked() throws {
 		let gitLab = try #require(
-			[PullRequestProblem.failedPipeline(url: pipeline)].claudePrompt(url: mergeRequest, provider: .gitlab)
+			[PullRequestProblem.failedPipeline(url: pipeline)].claudePrompt(PullRequestPrompts(), url: mergeRequest, headCommit: nil, provider: .gitlab)
 		)
 		#expect(gitLab.contains("merge request \(mergeRequest) "))
 		#expect(gitLab.contains("pipeline \(pipeline) failed"))
@@ -74,11 +75,37 @@ struct FixWithClaudeTests {
 
 		let gitHub = try #require(
 			[PullRequestProblem.unresolvedDiscussions(1)]
-				.claudePrompt(url: "https://github.com/owner/app/pull/7", provider: .github)
+				.claudePrompt(PullRequestPrompts(), url: "https://github.com/owner/app/pull/7", headCommit: nil, provider: .github)
 		)
 		#expect(gitHub.contains("pull request https://github.com/owner/app/pull/7 "))
 		#expect(gitHub.contains("Use gh "))
 		#expect(gitHub.contains("Do not push"))
+	}
+
+	@Test("the user's own prompt is what Claude is started with, its placeholders filled in")
+	func ownPrompt() async {
+		let menu = menu(details(hasConflicts: true))
+		@Shared(.pullRequestPrompts)
+		var prompts = PullRequestPrompts()
+		$prompts.withLock { $0.setText("/fix-ci {pipeline} of {request} {url} at {commit} with {tool}", for: .failedPipeline) }
+
+		let store = TestStore(initialState: menu) {
+			PullRequestMenuReducer()
+		}
+		await store.send(.fixWithClaudeTapped([.failedPipeline]))
+		await store.receive(
+			\.delegate.claudeRequested,
+			"claude '/fix-ci \(prUrl)/checks of pull request \(prUrl) at aaa with gh'"
+		)
+	}
+
+	@Test("without a pipeline address the prompt closes the gap")
+	func noPipelineAddress() throws {
+		let prompt = try #require(
+			[PullRequestProblem.failedPipeline(url: nil)]
+				.claudePrompt(PullRequestPrompts(), url: mergeRequest, headCommit: nil, provider: .gitlab)
+		)
+		#expect(prompt.contains("Its pipeline failed:"))
 	}
 
 	@Test("asking for everything, with long links, still fits the line the tty keeps")
@@ -89,7 +116,7 @@ struct FixWithClaudeTests {
 				PullRequestProblem.conflicts,
 				.failedPipeline(url: project + "/-/pipelines/1234567890"),
 				.unresolvedDiscussions(120),
-			].claudePrompt(url: project + "/-/merge_requests/12345", provider: .gitlab)
+			].claudePrompt(PullRequestPrompts(), url: project + "/-/merge_requests/12345", headCommit: nil, provider: .gitlab)
 		)
 		#expect(ClaudeCommand.make(prompt: prompt).utf8.count < 1024)
 	}
@@ -97,7 +124,7 @@ struct FixWithClaudeTests {
 	@Test("a link cannot press keys, run a command or be anything but a web link")
 	func hostileLinks() throws {
 		let link = "https://gitlab.example/a'$(touch x)`id`&\u{3}\n\u{1B}[A"
-		let prompt = try #require([PullRequestProblem.conflicts].claudePrompt(url: link, provider: .gitlab))
+		let prompt = try #require([PullRequestProblem.conflicts].claudePrompt(PullRequestPrompts(), url: link, headCommit: nil, provider: .gitlab))
 		#expect(!prompt.unicodeScalars.contains { $0.properties.generalCategory == .control })
 
 		// Read back by a real shell, the command is still `claude` with one argument.
@@ -111,7 +138,7 @@ struct FixWithClaudeTests {
 		shell.waitUntilExit()
 		#expect(String(decoding: read, as: UTF8.self) == "1|" + prompt)
 
-		#expect([PullRequestProblem.conflicts].claudePrompt(url: "file:///etc/hosts", provider: nil) == nil)
-		#expect([PullRequestProblem]().claudePrompt(url: mergeRequest, provider: .gitlab) == nil)
+		#expect([PullRequestProblem.conflicts].claudePrompt(PullRequestPrompts(), url: "file:///etc/hosts", headCommit: nil, provider: nil) == nil)
+		#expect([PullRequestProblem]().claudePrompt(PullRequestPrompts(), url: mergeRequest, headCommit: nil, provider: .gitlab) == nil)
 	}
 }

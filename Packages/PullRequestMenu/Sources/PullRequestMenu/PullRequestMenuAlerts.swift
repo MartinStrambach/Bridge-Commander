@@ -2,6 +2,7 @@ import AppUI
 import ComposableArchitecture
 import Foundation
 import GitHosting
+import Settings
 
 extension AlertState<PullRequestMenuReducer.Action.Alert> {
 	static let otherPullRequest = Self.okAlert(
@@ -38,7 +39,7 @@ extension AlertState<PullRequestMenuReducer.Action.Alert> {
 				+ "Only what is on \(host) is merged."
 		}
 		if AutomaticFixKind.allCases.contains(where: { state.automaticFix($0) != .off }) {
-			message += "\n\nClaude pushes automatic fixes to it, so one can be merged before you have seen it."
+			message += "\n\nClaude can push automatic fixes to it, so one can be merged before you have seen it."
 		}
 		return AlertState {
 			TextState("Merge “\(branch)” When Ready?")
@@ -82,8 +83,12 @@ extension AlertState<PullRequestMenuReducer.Action.Alert> {
 			problemNow = pullRequest.details.pipeline?.state == .failed ? "The pipeline has failed now." : nil
 		}
 
+		// The user's own prompt can ask for anything, so it speaks for itself.
+		let asked = state.prompts.customText(for: kind.prompt)
+			.map { "with your prompt from Settings ▸ Fix with Claude:\n\n“\($0)”\n\n" }
+			?? "and asked to \(request). "
 		var message = "\(trigger), Claude Code is started in a new terminal tab, in the background, "
-			+ "and asked to \(request). It keeps to the permissions Claude Code has here, "
+			+ "\(asked)It keeps to the permissions Claude Code has here, "
 			+ "and stops after \(limit)."
 		if let problemNow {
 			message += "\n\n\(problemNow) "

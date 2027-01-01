@@ -7,6 +7,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
 	case worktrees
 	case terminal
 	case externalApps
+	case fixWithClaude
 	case tuist
 	case xcodeGen
 	case activityLog
@@ -23,6 +24,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
 		case .worktrees: "Branches & Worktrees"
 		case .terminal: "Terminal"
 		case .externalApps: "External Apps"
+		case .fixWithClaude: "Fix with Claude"
 		case .tuist: "Tuist"
 		case .xcodeGen: "XcodeGen"
 		case .activityLog: "Activity Log"
@@ -39,6 +41,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
 		case .worktrees: "arrow.triangle.branch"
 		case .terminal: "terminal"
 		case .externalApps: "app.badge"
+		case .fixWithClaude: "wand.and.sparkles"
 		case .tuist: "hammer"
 		case .xcodeGen: "gearshape.2"
 		case .activityLog: "list.bullet.rectangle"

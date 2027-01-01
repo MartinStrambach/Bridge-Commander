@@ -68,6 +68,9 @@ public struct SettingsReducer {
 		@Shared(.claudeCodeOpeningBehavior)
 		public var claudeCodeOpeningBehavior = TerminalOpeningBehavior.newWindow
 
+		@Shared(.pullRequestPrompts)
+		public var pullRequestPrompts = PullRequestPrompts()
+
 		@Shared(.switchesToOpenBrowserTab)
 		public var switchesToOpenBrowserTab = true
 
@@ -204,6 +207,8 @@ public struct SettingsReducer {
 		case setTerminalApp(TerminalApp)
 		case setTerminalOpeningBehavior(TerminalOpeningBehavior)
 		case setClaudeCodeOpeningBehavior(TerminalOpeningBehavior)
+		case setPullRequestPrompt(PullRequestPrompts.Kind, String)
+		case resetPullRequestPromptButtonTapped(PullRequestPrompts.Kind)
 		case setSwitchesToOpenBrowserTab(Bool)
 		case fileOpenApplicationSelected(fileType: String, application: URL)
 		case removeFileOpenApplicationButtonTapped(fileType: String)
@@ -405,7 +410,7 @@ public struct SettingsReducer {
 		message += " Terminal settings apply to tabs opened afterwards."
 		let commands = backup.commandsChanged(from: state)
 		if !commands.isEmpty {
-			message += "\n\nCommands it sets, which new terminal tabs, Tuist or XcodeGen will run:\n"
+			message += "\n\nCommands and prompts it sets, which new terminal tabs, Tuist, XcodeGen or Claude will run:\n"
 				+ commands.map { "• \($0)" }.joined(separator: "\n")
 		}
 		if !skippedRepositoryPaths.isEmpty {
@@ -989,6 +994,14 @@ public struct SettingsReducer {
 
 			case let .setClaudeCodeOpeningBehavior(behavior):
 				state.$claudeCodeOpeningBehavior.withLock { $0 = behavior }
+				return .none
+
+			case let .setPullRequestPrompt(kind, text):
+				state.$pullRequestPrompts.withLock { $0.setText(text, for: kind) }
+				return .none
+
+			case let .resetPullRequestPromptButtonTapped(kind):
+				state.$pullRequestPrompts.withLock { $0.reset(kind) }
 				return .none
 
 			case let .setSwitchesToOpenBrowserTab(value):

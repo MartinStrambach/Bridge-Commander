@@ -64,6 +64,8 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 	public var terminalApp: String?
 	public var terminalOpeningBehavior: String?
 	public var claudeCodeOpeningBehavior: String?
+	/// `PullRequestPrompts.texts`: menu entry to the user's own prompt for it.
+	public var pullRequestPrompts: [String: String]?
 	public var switchesToOpenBrowserTab: Bool?
 	/// `FileOpenApplications.bundleIdentifiers`: file type to application bundle identifier.
 	public var fileOpenApplications: [String: String]?
@@ -131,6 +133,7 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 		terminalApp = state.terminalApp.rawValue
 		terminalOpeningBehavior = state.terminalOpeningBehavior.rawValue
 		claudeCodeOpeningBehavior = state.claudeCodeOpeningBehavior.rawValue
+		pullRequestPrompts = state.pullRequestPrompts.texts
 		switchesToOpenBrowserTab = state.switchesToOpenBrowserTab
 		fileOpenApplications = state.fileOpenApplications.bundleIdentifiers
 
@@ -218,6 +221,7 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 		set(\.$terminalApp, terminalApp.flatMap(TerminalApp.init(rawValue:)), in: &state)
 		set(\.$terminalOpeningBehavior, terminalOpeningBehavior.flatMap(TerminalOpeningBehavior.init(rawValue:)), in: &state)
 		set(\.$claudeCodeOpeningBehavior, claudeCodeOpeningBehavior.flatMap(TerminalOpeningBehavior.init(rawValue:)), in: &state)
+		set(\.$pullRequestPrompts, pullRequestPrompts.map(PullRequestPrompts.init(texts:)), in: &state)
 		set(\.$switchesToOpenBrowserTab, switchesToOpenBrowserTab, in: &state)
 		set(\.$fileOpenApplications, fileOpenApplications.map(FileOpenApplications.init(bundleIdentifiers:)), in: &state)
 
@@ -305,6 +309,7 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 
 	/// Shell commands the file would put in place of the current ones: the global and per-group
 	/// terminal startup commands, typed into new terminal tabs, and the mise executable Tuist and XcodeGen run.
+	/// Also the prompts Claude is started with, some of them without being asked each time.
 	/// Listed in the import confirmation, since a backup from someone else could carry any command.
 	public func commandsChanged(from state: SettingsReducer.State) -> [String] {
 		var commands: [String] = []
@@ -320,6 +325,14 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 		}
 		if let misePath, misePath != state.misePath {
 			commands.append("mise executable: \(misePath)")
+		}
+		if let prompts = pullRequestPrompts.map(PullRequestPrompts.init(texts:)) {
+			for kind in PullRequestPrompts.Kind.allCases {
+				let text = prompts.customText(for: kind)
+				guard text != state.pullRequestPrompts.customText(for: kind) else { continue }
+				// The default counts too: it can push where the user's own prompt said not to.
+				commands.append("Prompt for “\(kind.title)”: \(text ?? "the default, in place of yours")")
+			}
 		}
 		return commands
 	}
