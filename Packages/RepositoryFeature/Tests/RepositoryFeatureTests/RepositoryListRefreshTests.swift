@@ -477,7 +477,8 @@ struct RepositoryListRefreshTests {
 		]))
 		await store.send(.terminalLayout(.stagingButtonTapped(
 			repositoryPath: "/repos/alpha",
-			iosSubfolderPath: ""
+			iosSubfolderPath: "",
+			reviewTarget: BranchReviewTarget()
 		)))
 		store.exhaustivity = .on
 

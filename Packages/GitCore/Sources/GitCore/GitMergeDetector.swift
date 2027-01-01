@@ -13,6 +13,14 @@ public nonisolated enum GitMergeDetector {
 		return isMergeInProgress(gitPath: actualGitPath) || isRebaseInProgress(gitPath: actualGitPath)
 	}
 
+	static func isRebaseInProgress(at path: String) -> Bool {
+		GitDirectoryResolver.resolveGitDirectory(at: path).map(isRebaseInProgress(gitPath:)) ?? false
+	}
+
+	static func isMergeInProgress(at path: String) -> Bool {
+		GitDirectoryResolver.resolveGitDirectory(at: path).map(isMergeInProgress(gitPath:)) ?? false
+	}
+
 	/// Checks if a repository is currently in the middle of a rebase
 	private static func isRebaseInProgress(gitPath: String) -> Bool {
 		let rebaseMergePath = (gitPath as NSString).appendingPathComponent("rebase-merge")

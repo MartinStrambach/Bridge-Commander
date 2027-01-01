@@ -155,7 +155,7 @@ struct DiffNotesReducerTests {
 	private func loadedState(repositoryPath: String = "/repo") -> FileDiffViewer.State {
 		var state = FileDiffViewer.State(repositoryPath: repositoryPath)
 		state.fileId = file.id
-		state.fileIsStaged = false
+		state.fileVersion = .unstaged
 		state.fileDiff = diff(for: file)
 		state.displayDiff = diff(for: file).toAppUI()
 		return state
@@ -265,7 +265,7 @@ struct DiffNotesReducerTests {
 		await store.send(.lineSelectionChanged(ids))
 		await store.send(.noteDraftChanged("typed"))
 
-		await store.send(.load(file, isStaged: false))
+		await store.send(.load(file, .unstaged))
 		await store.receive(\.loadResponse)
 		return store
 	}
@@ -306,9 +306,9 @@ struct DiffNotesReducerTests {
 			as: twinLeft,
 			selecting: ["@@ -10,0 +10,2 @@:0"]
 		)
-		for (isStaged, shown) in [(true, diff(hunks: [(10, ["a", "b"])])), (false, twinLeft)] {
+		for (version, shown) in [(DiffVersion.staged, diff(hunks: [(10, ["a", "b"])])), (.unstaged, twinLeft)] {
 			store.dependencies[GitStagingClient.self].fetchFileDiff = { _, _, _ in shown }
-			await store.send(.load(file, isStaged: isStaged))
+			await store.send(.load(file, version))
 			await store.receive(\.loadResponse)
 			#expect(store.state.notes.notes.map(\.location.lineDescription) == ["10"])
 		}
@@ -323,7 +323,7 @@ struct DiffNotesReducerTests {
 			for await _ in gate.stream {}
 			return answer
 		}
-		await store.send(.load(file, isStaged: true))
+		await store.send(.load(file, .staged))
 		await store.send(.lineSelectionChanged(ids(0)))
 		#expect(store.state.noteLocation?.isStaged == false)
 		gate.continuation.finish()
@@ -354,7 +354,7 @@ struct DiffNotesReducerTests {
 			for await _ in gate.stream {}
 			return answer
 		}
-		await store.send(.load(other, isStaged: false))
+		await store.send(.load(other, .unstaged))
 		await store.send(.lineSelectionChanged(ids(0)))
 		#expect(store.state.noteLocation?.path == file.path)
 		gate.continuation.finish()
@@ -385,11 +385,11 @@ struct DiffNotesReducerTests {
 	@Test("the other version of the file, or another file, starts with nothing selected")
 	func otherDiffClearsSelection() async {
 		let other = GitCore.FileChange(path: "Other.swift", status: .modified)
-		for (next, isStaged) in [(file, true), (other, false)] {
+		for (next, version) in [(file, DiffVersion.staged), (other, .unstaged)] {
 			let store = makeStore(reloading: diff(for: next))
 			await store.send(.lineSelectionChanged(ids(0)))
 
-			await store.send(.load(next, isStaged: isStaged))
+			await store.send(.load(next, version))
 			#expect(store.state.selectedLineIds.isEmpty)
 			#expect(store.state.noteLocation == nil)
 			await store.finish()

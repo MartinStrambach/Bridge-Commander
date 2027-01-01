@@ -77,7 +77,7 @@ struct FileDiffViewerDisplayTests {
 		let loaded = diff(for: file)
 		let store = makeStore(returning: loaded)
 
-		await store.send(.load(file, isStaged: false))
+		await store.send(.load(file, .unstaged))
 		await store.receive(\.loadResponse)
 
 		let display = store.state.displayDiff
@@ -96,7 +96,7 @@ struct FileDiffViewerDisplayTests {
 		let file = modifiedFile()
 		let store = makeStore(returning: diff(for: file))
 
-		await store.send(.load(file, isStaged: false))
+		await store.send(.load(file, .unstaged))
 		await store.receive(\.loadResponse)
 
 		let addition = store.state.displayDiff?.hunks.first?.lines.last
@@ -117,7 +117,7 @@ struct FileDiffViewerDisplayTests {
 		)
 		let store = makeStore(returning: loaded)
 
-		await store.send(.load(file, isStaged: false))
+		await store.send(.load(file, .unstaged))
 		await store.receive(\.loadResponse)
 
 		let display = store.state.displayDiff
@@ -132,7 +132,7 @@ struct FileDiffViewerDisplayTests {
 		let file = GitCore.FileChange(path: "Assets/font.ttf", status: .modified)
 		let store = makeStore(returning: GitCore.FileDiff(fileChange: file, hunks: [], isBinary: true))
 
-		await store.send(.load(file, isStaged: false))
+		await store.send(.load(file, .unstaged))
 		await store.receive(\.loadResponse)
 
 		#expect(store.state.displayDiff?.isBinary == true)
@@ -144,11 +144,11 @@ struct FileDiffViewerDisplayTests {
 		let file = modifiedFile()
 		let store = makeStore(returning: diff(for: file))
 
-		await store.send(.load(file, isStaged: false))
+		await store.send(.load(file, .unstaged))
 		await store.receive(\.loadResponse)
 		#expect(store.state.displayDiff != nil)
 
-		await store.send(.loadResponse(nil))
+		await store.send(.loadResponse(.success(nil), file: file, version: .unstaged))
 
 		#expect(store.state.fileDiff == nil)
 		#expect(store.state.displayDiff == nil)
@@ -160,14 +160,14 @@ struct FileDiffViewerDisplayTests {
 		let file = modifiedFile()
 		var state = FileDiffViewer.State(repositoryPath: "/repos/app")
 		state.fileId = file.id
-		state.fileIsStaged = false
+		state.fileVersion = .unstaged
 		state.fileDiff = diff(for: file)
 		state.displayDiff = diff(for: file).toAppUI()
 
 		state.clearSelection()
 
 		#expect(state.fileId == nil)
-		#expect(state.fileIsStaged == nil)
+		#expect(state.fileVersion == nil)
 		#expect(state.fileDiff == nil)
 		#expect(state.displayDiff == nil, "a stale display diff would keep rendering the old file")
 	}
@@ -179,7 +179,7 @@ struct FileDiffViewerDisplayTests {
 		initial.unstaged.files = [file]
 		initial.unstaged.selectedFileIds = [file.id]
 		initial.diffViewer.fileId = file.id
-		initial.diffViewer.fileIsStaged = false
+		initial.diffViewer.fileVersion = .unstaged
 		initial.diffViewer.fileDiff = diff(for: file)
 		initial.diffViewer.displayDiff = diff(for: file).toAppUI()
 
@@ -201,7 +201,7 @@ struct FileDiffViewerDisplayTests {
 		let loaded = diff(for: file)
 		let store = makeStore(returning: loaded)
 
-		await store.send(.load(file, isStaged: false))
+		await store.send(.load(file, .unstaged))
 		await store.receive(\.loadResponse)
 
 		await store.send(.stageHunk(hunkId: Self.hunkHeader))
@@ -216,9 +216,9 @@ struct FileDiffViewerDisplayTests {
 		let store = makeStore(returning: diff(for: file))
 		store.exhaustivity = .on
 
-		await store.send(.load(file, isStaged: false)) {
+		await store.send(.load(file, .unstaged)) {
 			$0.fileId = file.id
-			$0.fileIsStaged = false
+			$0.fileVersion = .unstaged
 		}
 		await store.receive(\.loadResponse) {
 			$0.fileDiff = self.diff(for: file)

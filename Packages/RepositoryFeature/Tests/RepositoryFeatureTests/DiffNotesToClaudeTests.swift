@@ -29,7 +29,11 @@ struct DiffNotesToClaudeTests {
 		let alpha = store.state.terminalSessions.filter { $0.repositoryPath == "/repos/alpha" }.map(\.id)
 		#expect(alpha.count == 2)
 
-		await store.send(.terminalLayout(.stagingButtonTapped(repositoryPath: "/repos/alpha", iosSubfolderPath: "")))
+		await store.send(.terminalLayout(.stagingButtonTapped(
+			repositoryPath: "/repos/alpha",
+			iosSubfolderPath: "",
+			reviewTarget: BranchReviewTarget()
+		)))
 		await store.send(.terminalLayout(.stagingDetail(.presented(.delegate(
 			.sendNotesToClaude(repositoryPath: "/repos/alpha", messages: messages)
 		)))))

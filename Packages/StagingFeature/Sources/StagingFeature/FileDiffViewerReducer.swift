@@ -8,15 +8,22 @@ import GitCore
 public struct FileDiffViewer: Sendable {
 	@ObservableState
 	public struct State: Equatable {
+		struct LoadFailure: Equatable {
+			let path: String
+			let message: String
+		}
+
 		let repositoryPath: String
 		/// The git model, kept so hunk actions can be resolved back to a patchable hunk.
 		var fileDiff: GitCore.FileDiff?
 		/// The same diff in AppUI's models, converted once here rather than on every render.
 		var displayDiff: AppUI.FileDiff?
-		/// Which version `displayDiff` shows. `fileIsStaged` is already the other one's while that loads.
-		var displayIsStaged = false
+		/// Which version `displayDiff` shows. `fileVersion` is already the other one's while that loads.
+		var displayVersion = DiffVersion.unstaged
+		/// Why there is no diff of the selected file, although it has changes.
+		var loadFailure: LoadFailure?
 		var fileId: String?
-		var fileIsStaged: Bool?
+		var fileVersion: DiffVersion?
 		/// The diff's selected lines. Kept here rather than in the view, so a note is always about
 		/// the lines shown as selected, also after the diff was loaded again.
 		var selectedLineIds: Set<AppUI.DiffLine.ID> = []
@@ -70,7 +77,7 @@ public struct FileDiffViewer: Sendable {
 		mutating func selectLines(_ ids: Set<AppUI.DiffLine.ID>) {
 			selectedLineIds = ids
 			noteLocation = displayDiff.flatMap {
-				DiffNote.Location(diff: $0, selectedLineIds: ids, isStaged: displayIsStaged)
+				DiffNote.Location(diff: $0, selectedLineIds: ids, isStaged: displayVersion == .staged)
 			}
 		}
 
@@ -79,11 +86,13 @@ public struct FileDiffViewer: Sendable {
 		mutating func show(_ diff: GitCore.FileDiff) {
 			let earlier = displayDiff
 			let new = diff.toAppUI()
-			let isStaged = fileIsStaged ?? false
-			let isSameVersion = displayIsStaged == isStaged
+			let version = fileVersion ?? .unstaged
+			let isStaged = version == .staged
+			let isSameVersion = displayVersion.isSameKind(as: version)
 			fileDiff = diff
 			displayDiff = new
-			displayIsStaged = isStaged
+			displayVersion = version
+			loadFailure = nil
 			guard let earlier, isSameVersion, earlier.fileChange.id == new.fileChange.id else {
 				// Lines clicked while the previous diff was still on screen.
 				selectLines([])
@@ -121,21 +130,31 @@ public struct FileDiffViewer: Sendable {
 			}
 		}
 
+		/// Keeps the file selected, so the next refresh tries again, but leaves no older diff on screen.
+		mutating func showFailure(_ failure: GitFileDiffFailure, path: String) {
+			fileDiff = nil
+			displayDiff = nil
+			loadFailure = LoadFailure(path: path, message: failure.message)
+			selectLines([])
+		}
+
 		/// Drops the current file. Every caller must clear all these properties together, so the
 		/// display diff cannot outlive the selection it belongs to.
 		mutating func clearSelection() {
 			fileId = nil
-			fileIsStaged = nil
+			fileVersion = nil
 			fileDiff = nil
 			displayDiff = nil
-			displayIsStaged = false
+			displayVersion = .unstaged
+			loadFailure = nil
 			selectLines([])
 		}
 	}
 
 	public enum Action {
-		case load(FileChange, isStaged: Bool)
-		case loadResponse(GitCore.FileDiff?)
+		case load(FileChange, DiffVersion)
+		/// Names the file and version that were asked for.
+		case loadResponse(Result<GitCore.FileDiff?, GitFileDiffFailure>, file: FileChange, version: DiffVersion)
 		case stageHunk(hunkId: String)
 		case unstageHunk(hunkId: String)
 		case discardHunk(hunkId: String)
@@ -148,7 +167,7 @@ public struct FileDiffViewer: Sendable {
 
 		@CasePathable
 		public enum Delegate {
-			case fileHasNoChanges(fileId: String, isStaged: Bool)
+			case fileHasNoChanges(fileId: String, version: DiffVersion)
 			case stageHunk(FileChange, GitCore.DiffHunk)
 			case unstageHunk(FileChange, GitCore.DiffHunk)
 			case discardHunk(FileChange, GitCore.DiffHunk)
@@ -164,36 +183,57 @@ public struct FileDiffViewer: Sendable {
 	@Dependency(GitStagingClient.self)
 	private var gitStagingClient
 
+	@Dependency(GitBranchReviewClient.self)
+	private var gitBranchReviewClient
+
 	@Dependency(\.uuid)
 	private var uuid
 
 	public var body: some Reducer<State, Action> {
 		Reduce { state, action in
 			switch action {
-			case let .load(file, isStaged):
-				if file.id != state.fileId || isStaged != state.fileIsStaged {
+			case let .load(file, version):
+				if file.id != state.fileId || state.fileVersion?.isSameKind(as: version) != true {
 					state.selectLines([])
 				}
 				state.fileId = file.id
-				state.fileIsStaged = isStaged
+				state.fileVersion = version
 				return .run { [path = state.repositoryPath] send in
-					let diff = await gitStagingClient.fetchFileDiff(path, file, isStaged)
-					await send(.loadResponse(diff))
+					let result: Result<GitCore.FileDiff?, GitFileDiffFailure> = switch version {
+					case .staged,
+					     .unstaged:
+						await .success(gitStagingClient.fetchFileDiff(path, file, version == .staged))
+					case let .branch(mergeBase):
+						await gitBranchReviewClient.fetchFileDiff(path, file, mergeBase)
+					}
+					await send(.loadResponse(result, file: file, version: version))
 				}
 				.cancellable(id: CancellableId.loadDiff, cancelInFlight: true)
 
-			case let .loadResponse(diff):
-				guard let diff else {
-					guard let fileId = state.fileId, let isStaged = state.fileIsStaged else {
-						state.clearSelection()
-						return .none
-					}
-
-					state.clearSelection()
-					return .send(.delegate(.fileHasNoChanges(fileId: fileId, isStaged: isStaged)))
+			case let .loadResponse(result, file, version):
+				// Nothing waits for it any more when the selection was cleared meanwhile.
+				guard file.id == state.fileId, version == state.fileVersion else {
+					return .none
 				}
 
-				state.show(diff)
+				switch result {
+				case let .success(diff?):
+					state.show(diff)
+					return .none
+
+				case .success(nil):
+					state.clearSelection()
+					return .send(.delegate(.fileHasNoChanges(fileId: file.id, version: version)))
+
+				case let .failure(failure):
+					state.showFailure(failure, path: file.path)
+					return .none
+				}
+
+			// A branch's diff holds commits too, so none of its hunks can be staged or discarded.
+			case .stageHunk where state.displayVersion.isBranch,
+			     .unstageHunk where state.displayVersion.isBranch,
+			     .discardHunk where state.displayVersion.isBranch:
 				return .none
 
 			case let .stageHunk(hunkId):

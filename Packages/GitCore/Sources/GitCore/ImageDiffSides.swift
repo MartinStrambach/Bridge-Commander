@@ -104,4 +104,20 @@ public nonisolated struct ImageDiffSides: Equatable, Sendable {
 			)
 		}
 	}
+
+	/// Resolves the two versions of an image a branch changed: the one at the commit it left its
+	/// base branch at, and the one on disk.
+	///
+	/// Returns nil when the file is not an image.
+	static func resolve(for file: FileChange, mergeBase: String) -> ImageDiffSides? {
+		guard ImageFileDetector.isImage(path: file.path) else {
+			return nil
+		}
+
+		let isNew = file.status == .added || file.status == .untracked
+		return ImageDiffSides(
+			old: isNew ? nil : .revision(revision: mergeBase, path: file.oldPath ?? file.path),
+			new: file.status == .deleted ? nil : .workingTree(path: file.path)
+		)
+	}
 }

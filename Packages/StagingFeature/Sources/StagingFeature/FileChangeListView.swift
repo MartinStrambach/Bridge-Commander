@@ -15,9 +15,9 @@ struct FileChangeListView: View {
 	var body: some View {
 		VStack(spacing: 0) {
 			SectionHeader(
-				title: store.listType == .staged ? "Staged Changes" : "Unstaged Changes",
+				title: store.listType.title,
 				count: store.files.count,
-				actionTitle: store.listType == .staged ? "Unstage All" : "Stage All",
+				actionTitle: store.listType.toggleAllTitle,
 				action: { store.send(.toggleAllTapped) }
 			)
 			Divider()
@@ -27,13 +27,7 @@ struct FileChangeListView: View {
 					.frame(maxWidth: .infinity, maxHeight: .infinity)
 			}
 			else if store.files.isEmpty {
-				EmptyStateView(
-					title: store.listType == .staged ? "No Staged Changes" : "No Unstaged Changes",
-					systemImage: store.listType == .staged ? "tray" : "checkmark.circle",
-					description: store.listType == .staged
-						? "Files you stage will appear here"
-						: "Your working directory is clean"
-				)
+				store.listType.emptyState
 			}
 			else {
 				ScrollViewReader { proxy in
@@ -44,21 +38,17 @@ struct FileChangeListView: View {
 						)
 					) {
 						ForEach(store.files) { file in
-							FileChangeRow(
-								file: file.toAppUI(),
-								isStaged: store.listType == .staged,
-								onToggle: { store.send(.toggleTapped(file)) }
-							)
-							.tag(file.id)
-							.background(
-								ClickCatcher(
-									onClick: { isListFocused = true },
-									onDoubleClick: {
-										store.send(.updateSelection([file.id]))
-										store.send(.openInIDE(file))
-									}
+							row(for: file)
+								.tag(file.id)
+								.background(
+									ClickCatcher(
+										onClick: { isListFocused = true },
+										onDoubleClick: {
+											store.send(.updateSelection([file.id]))
+											store.send(.openInIDE(file))
+										}
+									)
 								)
-							)
 						}
 					}
 					// A single list-level context menu driven by the current selection.
@@ -104,6 +94,11 @@ struct FileChangeListView: View {
 						return .handled
 					}
 					.onKeyPress(.space) {
+						// Left to beep, as there is nothing to stage here.
+						guard !store.isReadOnly else {
+							return .ignored
+						}
+
 						store.send(.spaceKeyPressed)
 						return .handled
 					}
@@ -118,6 +113,20 @@ struct FileChangeListView: View {
 		}
 	}
 
+	@ViewBuilder
+	private func row(for file: FileChange) -> some View {
+		if store.isReadOnly {
+			FileChangeRow(file: file.toAppUI())
+		}
+		else {
+			FileChangeRow(
+				file: file.toAppUI(),
+				isStaged: store.listType == .staged,
+				onToggle: { store.send(.toggleTapped(file)) }
+			)
+		}
+	}
+
 	// Built lazily by AppKit only when a context menu is actually requested
 	// (right-click), so the O(n) filtering here runs once per interaction — never
 	// per row and never during ⌘A select-all.
@@ -126,12 +135,16 @@ struct FileChangeListView: View {
 		if ids.count > 1 {
 			let selectedFiles = store.files.filter { ids.contains($0.id) }
 
-			if store.listType == .staged {
+			switch store.listType {
+			case .branch:
+				EmptyView()
+
+			case .staged:
 				Button("Unstage All Selected (\(ids.count) files)") {
 					store.send(.toggleSelectedTapped)
 				}
-			}
-			else {
+
+			case .unstaged:
 				let allTracked = selectedFiles.allSatisfy { $0.status != .untracked }
 				let allUntracked = selectedFiles.allSatisfy { $0.status == .untracked }
 
@@ -163,10 +176,14 @@ struct FileChangeListView: View {
 				NSPasteboard.general.setString(file.fileName, forType: .string)
 			}
 
-			if store.listType == .staged {
+			switch store.listType {
+			case .branch:
+				EmptyView()
+
+			case .staged:
 				Button("Unstage") { store.send(.delegate(.toggleAll([file]))) }
-			}
-			else {
+
+			case .unstaged:
 				Button("Stage") { store.send(.delegate(.toggleAll([file]))) }
 
 				if file.status == .untracked {
@@ -193,6 +210,49 @@ struct FileChangeListView: View {
 			URL(fileURLWithPath: store.repositoryPath).appendingPathComponent(file.path)
 		}
 		NSWorkspace.shared.activateFileViewerSelecting(urls)
+	}
+}
+
+private extension FileChangeList.ListType {
+	var title: String {
+		switch self {
+		case .staged: "Staged Changes"
+		case .unstaged: "Unstaged Changes"
+		case .branch: "Changed Files"
+		}
+	}
+
+	/// `nil` for a list whose files cannot be staged or unstaged.
+	var toggleAllTitle: String? {
+		switch self {
+		case .staged: "Unstage All"
+		case .unstaged: "Stage All"
+		case .branch: nil
+		}
+	}
+
+	@MainActor
+	var emptyState: EmptyStateView {
+		switch self {
+		case .staged:
+			EmptyStateView(
+				title: "No Staged Changes",
+				systemImage: "tray",
+				description: "Files you stage will appear here"
+			)
+		case .unstaged:
+			EmptyStateView(
+				title: "No Unstaged Changes",
+				systemImage: "checkmark.circle",
+				description: "Your working directory is clean"
+			)
+		case .branch:
+			EmptyStateView(
+				title: "No Changes",
+				systemImage: "checkmark.circle",
+				description: "The files are as they were where this branch left its base branch"
+			)
+		}
 	}
 }
 

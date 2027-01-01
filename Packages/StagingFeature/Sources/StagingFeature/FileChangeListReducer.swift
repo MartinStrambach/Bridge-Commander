@@ -9,6 +9,8 @@ public struct FileChangeList: Sendable {
 	enum ListType: Equatable {
 		case staged
 		case unstaged
+		/// A whole branch's files, which can only be looked at.
+		case branch
 	}
 
 	@ObservableState
@@ -22,6 +24,10 @@ public struct FileChangeList: Sendable {
 
 		@Presents
 		var alert: AlertState<Action.Alert>?
+
+		var isReadOnly: Bool {
+			listType == .branch
+		}
 
 		init(repositoryPath: String, iosSubfolderPath: String, listType: ListType) {
 			self.repositoryPath = repositoryPath
@@ -57,6 +63,12 @@ public struct FileChangeList: Sendable {
 			switch action {
 			case let .updateSelection(ids):
 				state.selectedFileIds = ids
+				return .none
+
+			case .toggleTapped where state.isReadOnly,
+			     .toggleSelectedTapped where state.isReadOnly,
+			     .toggleAllTapped where state.isReadOnly,
+			     .spaceKeyPressed where state.isReadOnly:
 				return .none
 
 			case let .toggleTapped(file):

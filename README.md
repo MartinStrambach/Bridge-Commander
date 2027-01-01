@@ -20,6 +20,7 @@ A macOS application for managing Git repositories and worktrees, built with Swif
 - **Delete Worktree**: Remove worktrees safely
 - **Clean Up Merged Worktrees**: Remove the worktrees whose pull request is merged, all at once
 - **Push Changes**: Push commits to remote repository
+- **Review a Whole Branch**: In the changes panel, switch from the uncommitted changes to everything since the branch left its base (the open pull request's target, or the default branch), uncommitted edits included, and send Claude notes about it
 - **Abort Merge**: Cancel merge operations in progress
 
 ### IDE & Tool Integration

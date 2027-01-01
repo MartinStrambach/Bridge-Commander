@@ -150,6 +150,8 @@ public nonisolated struct PullRequestDetails: Equatable, Sendable {
 	/// branch at this commit has nothing a merged PR/MR did not take. `nil` when the provider did
 	/// not report it.
 	public let headCommit: String?
+	/// The branch the PR/MR is to be merged into, by its name on the host. `nil` when not reported.
+	public let targetBranch: String?
 	/// "Merge when ready" of an open PR/MR; `nil` when it is not open or the provider did not
 	/// report enough to switch it. Writable so that a change can show before the next fetch.
 	public var autoMerge: AutoMerge?
@@ -164,6 +166,7 @@ public nonisolated struct PullRequestDetails: Equatable, Sendable {
 		hasConflicts: Bool? = nil,
 		mergeTrain: MergeTrainStatus? = nil,
 		headCommit: String? = nil,
+		targetBranch: String? = nil,
 		autoMerge: AutoMerge? = nil
 	) {
 		self.url = url
@@ -175,6 +178,7 @@ public nonisolated struct PullRequestDetails: Equatable, Sendable {
 		self.hasConflicts = hasConflicts
 		self.mergeTrain = mergeTrain
 		self.headCommit = headCommit
+		self.targetBranch = targetBranch
 		self.autoMerge = autoMerge
 	}
 }

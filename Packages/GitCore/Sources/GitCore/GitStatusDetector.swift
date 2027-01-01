@@ -176,7 +176,9 @@ public nonisolated enum GitStatusDetector {
 			arguments: ["--no-optional-locks", "status", "--porcelain=v2", "--branch", "--untracked-files=all"],
 			at: path
 		)
-		var status = GitPorcelainStatus(parsing: result.outputString, didSucceed: result.success)
+		// Lossy: with `core.quotePath` off, one name that is not UTF-8 would empty the whole status.
+		let output = String(decoding: result.output, as: UTF8.self)
+		var status = GitPorcelainStatus(parsing: output, didSucceed: result.success)
 		// A rebase detaches HEAD until it finishes; the row should stay on the branch being rebased.
 		if
 			status.didSucceed,
