@@ -590,9 +590,9 @@ struct RepositoryListView: View {
 			let filter = store.automaticRunFilter.effective(activeTerminalsOnly: store.showsActiveTerminalsOnly)
 			if filter == .only {
 				EmptyStateView(
-					title: "No Automatic Fixes",
+					title: "No Automatic Runs",
 					systemImage: AutomaticRunStyle.systemImage,
-					description: "No open tab was opened by an automatic fix. Turn off the filter to see all repositories."
+					description: "No open tab was opened by an automatic run. Turn off the filter to see all repositories."
 				)
 			}
 			else {
@@ -600,7 +600,7 @@ struct RepositoryListView: View {
 					title: "No Active Terminals",
 					systemImage: "terminal",
 					description: filter == .hidden
-						? "Tabs opened by automatic fixes are hidden. Show them with the wand, or turn off the Active terminals filter."
+						? "Tabs opened by automatic runs are hidden. Show them with the wand, or turn off the Active terminals filter."
 						: "Open a terminal in a repository, or turn off the Active terminals filter."
 				)
 			}

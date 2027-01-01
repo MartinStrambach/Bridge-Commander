@@ -111,6 +111,16 @@ public nonisolated struct DueFix: Equatable, Sendable {
 	var task: AutomaticTask
 	/// Tells this occurrence of the problem from the next one, so that each gets one Claude.
 	var occurrence: String
+
+	/// Starts with the same kind make each other's tabs obsolete. The app's own fixes are one kind:
+	/// what they did is in the branch. What a command of the user's found, a review say, may be in
+	/// its tab alone, so only the same command makes it obsolete.
+	public var tabKind: String {
+		switch task {
+		case .fix: "fix"
+		case .command: task.rawValue
+		}
+	}
 }
 
 enum AutomaticFixStatus: Equatable {

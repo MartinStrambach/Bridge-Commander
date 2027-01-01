@@ -4,7 +4,7 @@ import PullRequestMenu
 import SwiftUI
 import TerminalFeature
 
-/// What the wand beside a terminal filter does with the tabs automatic fixes opened.
+/// What the wand beside a terminal filter does with the tabs automatic runs opened.
 enum AutomaticRunFilter: String {
 	case all
 	case only
@@ -33,11 +33,11 @@ enum AutomaticRunFilter: String {
 	func tooltip(activeTerminalsOnly: Bool) -> String {
 		let now = switch effective(activeTerminalsOnly: activeTerminalsOnly) {
 		case .all:
-			"Tabs opened by automatic fixes are not filtered"
+			"Tabs opened by automatic runs are not filtered"
 		case .only:
-			"Showing only repositories with a tab opened by an automatic fix"
+			"Showing only repositories with a tab opened by an automatic run"
 		case .hidden:
-			"Hiding repositories whose only tabs were opened by automatic fixes"
+			"Hiding repositories whose only tabs were opened by automatic runs"
 		}
 		let click = switch next(activeTerminalsOnly: activeTerminalsOnly) {
 		case .all:
@@ -58,12 +58,12 @@ extension Sequence<TerminalSession> {
 		Set(filter(\.status.isLive).map(\.repositoryPath))
 	}
 
-	/// The repositories with a usable tab an automatic fix opened.
+	/// The repositories with a usable tab an automatic run opened.
 	var automaticRunPaths: Set<String> {
 		filter { $0.automaticRun != nil }.livePaths
 	}
 
-	/// The tabs automatic fixes did not open.
+	/// The tabs automatic runs did not open.
 	var withoutAutomaticRuns: [TerminalSession] {
 		filter { $0.automaticRun == nil }
 	}
@@ -84,10 +84,10 @@ extension RepositoryListReducer.State {
 	}
 }
 
-/// How a tab opened by an automatic fix is marked, and the filters for it.
+/// How a tab opened by an automatic run is marked, and the filters for it.
 @MainActor
 enum AutomaticRunStyle {
-	/// The wand the fixes are turned on under.
+	/// The wand they are turned on under.
 	static let systemImage = PullRequestMenuView.systemImage
 	/// The wand's colour in a repository's row while something in its menu is switched on
 	/// (`ActionMenuButton`), so it is one colour everywhere. Purple is a merged pull request's.
@@ -95,14 +95,14 @@ enum AutomaticRunStyle {
 }
 
 extension View {
-	/// Strikes the wand through while it hides the automatic fixes' tabs; the symbol has no slashed
+	/// Strikes the wand through while it hides the automatic runs' tabs; the symbol has no slashed
 	/// variant.
-	func automaticRunSlash(_ isShown: Bool) -> some View {
+	func automaticRunSlash(_ isShown: Bool, scale: CGFloat = 1) -> some View {
 		overlay {
 			if isShown {
 				Capsule()
 					.fill(AutomaticRunStyle.color)
-					.frame(width: 1.5, height: 18)
+					.frame(width: 1.5, height: 18 * scale)
 					// Across the wand, which leans the other way.
 					.rotationEffect(.degrees(45))
 					.allowsHitTesting(false)

@@ -18,6 +18,8 @@ struct TerminalLayoutView: View {
 	let terminalViewStore: TerminalViewStore
 	let paneEvents: TerminalPaneEvents
 
+	@Environment(\.uiFontScale) private var uiFontScale
+
 	@AppStorage("terminalSidebar.showOnlyWithTerminals") private var showOnlyWithTerminals = false
 	@AppStorage("terminalSidebar.automaticRuns") private var automaticRuns = AutomaticRunFilter.all
 	/// Set by dragging the sidebar's trailing edge. Clamped where it is read as well as where it is
@@ -166,7 +168,7 @@ struct TerminalLayoutView: View {
 					tooltip: automaticRunFilter.tooltip(activeTerminalsOnly: showOnlyWithTerminals),
 					action: { automaticRuns = automaticRuns.next(activeTerminalsOnly: showOnlyWithTerminals) }
 				)
-				.automaticRunSlash(automaticRunFilter == .hidden)
+				.automaticRunSlash(automaticRunFilter == .hidden, scale: uiFontScale)
 				filterButton(
 					isOn: showOnlyWithTerminals,
 					systemImage: showOnlyWithTerminals ? "terminal.fill" : "terminal",
@@ -183,7 +185,7 @@ struct TerminalLayoutView: View {
 			ScrollView {
 				LazyVStack(alignment: .leading, spacing: 2) {
 					if automaticRunFilter != .all, visiblePaths?.isEmpty == true {
-						Text(automaticRunFilter == .only ? "No tab was opened by an automatic fix." : "Every tab was opened by an automatic fix.")
+						Text(automaticRunFilter == .only ? "No tab was opened by an automatic run." : "Every tab was opened by an automatic run.")
 							.scaledFont(.caption)
 							.foregroundColor(.secondary)
 							.padding(8)

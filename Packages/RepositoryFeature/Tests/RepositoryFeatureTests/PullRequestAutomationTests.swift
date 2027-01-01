@@ -76,7 +76,8 @@ struct AutomaticFixTests {
 		terminalLayout: TerminalLayoutReducer.State? = nil,
 		folder: LockIsolated<String?> = LockIsolated(clean()),
 		blockedSessions: LockIsolated<[UUID]> = LockIsolated([]),
-		now: LockIsolated<Date> = LockIsolated(.now)
+		now: LockIsolated<Date> = LockIsolated(.now),
+		removedNotifications: LockIsolated<[UUID]> = LockIsolated([])
 	) -> TestStoreOf<RepositoryListReducer> {
 		var state = RepositoryListReducer.State()
 		state.repositoryGroups = [
@@ -102,7 +103,7 @@ struct AutomaticFixTests {
 			}
 			$0[TerminalNotificationClient.self].isAppActive = { false }
 			$0[TerminalNotificationClient.self].post = { _ in }
-			$0[TerminalNotificationClient.self].remove = { _ in }
+			$0[TerminalNotificationClient.self].remove = { id in removedNotifications.withValue { $0.append(id) } }
 			$0.continuousClock = ImmediateClock()
 			$0.date = DateGenerator { now.value }
 		}
@@ -338,7 +339,8 @@ struct AutomaticFixTests {
 		var shell = TerminalSession(repositoryPath: "/repos/app-fix")
 		shell.status = .waitingForInput
 		let folder = LockIsolated<String?>(clean())
-		let store = makeStore(turnedOn(), sessions: [shell], folder: folder)
+		let removed = LockIsolated<[UUID]>([])
+		let store = makeStore(turnedOn(), sessions: [shell], folder: folder, removedNotifications: removed)
 		await fetch(details(), store)
 		let first = try #require(store.state.terminalSessions.last)
 		await finishTurn(first.id, store)
@@ -349,6 +351,7 @@ struct AutomaticFixTests {
 		let second = try #require(store.state.terminalSessions.last)
 		#expect(second.id != first.id)
 		#expect(second.automaticRun == .running)
+		#expect(removed.value.last == first.id)
 		#expect(second.tabIndex == first.tabIndex)
 		#expect(fix(in: store)?.attempts == 2)
 	}
@@ -411,6 +414,35 @@ struct AutomaticFixTests {
 		let retried = try #require(store.state.terminalSessions.first)
 		#expect(retried.id != first.id)
 		#expect(retried.automaticRun == .running)
+	}
+
+	@Test("a fix does not replace the tab of a command of the user's")
+	func keepsOtherKind() async throws {
+		var review = TerminalSession(repositoryPath: "/repos/app-fix")
+		review.status = .waitingForInput
+		review.automaticRun = .finished
+		review.automaticRunKind = "command review"
+		let store = makeStore(turnedOn(), sessions: [review])
+		await fetch(details(), store)
+		#expect(store.state.terminalSessions.map(\.automaticRunKind) == ["command review", "fix"])
+	}
+
+	@Test("a declined permission ends the turn: carrying on after it makes the tab the user's")
+	func declinedPermission() async throws {
+		let store = makeStore(turnedOn())
+		await fetch(details(), store)
+		let id = try #require(store.state.terminalSessions.first?.id)
+		let statuses: [(TerminalSessionStatus, TerminalProgramReport.State?)] = [
+			(.active, nil), (.working, nil), (.waitingForInput, .blocked(.permission)), (.waitingForInput, .idle), (.working, nil),
+		]
+		for (status, state) in statuses {
+			await store.send(.view(.terminalSessionStatusChanged(
+				sessionId: id,
+				status: status,
+				report: state.map { TerminalProgramReport(program: "claude-code", state: $0, message: nil) }
+			)))
+		}
+		#expect(store.state.terminalSessions.first?.automaticRun == .takenOver)
 	}
 
 	@Test("a tab opened by Fix with Claude is not replaced")

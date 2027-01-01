@@ -94,12 +94,21 @@ struct TerminalTabRestoreTests {
 		var fix = TerminalSession(repositoryPath: "/repos/alpha", startupCommand: "claude 'fix'", runsCommandOnce: true)
 		fix.status = .waitingForInput
 		fix.automaticRun = .finished
+		fix.automaticRunKind = "fix"
+		// Claude had been left for the shell, so there is no conversation to resume.
+		var left = TerminalSession(repositoryPath: "/repos/beta")
+		left.automaticRun = .running
 		let shell = TerminalSession(repositoryPath: "/repos/alpha", tabIndex: 2)
-		let saved = SavedTerminalTabs(sessions: [fix, shell], layout: nil, panes: [:])
+		let saved = SavedTerminalTabs(
+			sessions: [fix, left, shell],
+			layout: nil,
+			panes: [fix.id: TerminalPaneSnapshot(directory: "/repos/alpha", claudeSessionId: conversation)]
+		)
 
 		let store = makeStore(loading: try JSONDecoder().decode(SavedTerminalTabs.self, from: JSONEncoder().encode(saved)))
 		await store.send(.restoreTerminalTabs)
-		#expect(store.state.terminalSessions.map(\.automaticRun) == [.finished, nil])
+		#expect(store.state.terminalSessions.map(\.automaticRun) == [.finished, .takenOver, nil])
+		#expect(store.state.terminalSessions.map(\.automaticRunKind) == ["fix", nil, nil])
 	}
 
 	@Test("the save action writes the tabs open now")

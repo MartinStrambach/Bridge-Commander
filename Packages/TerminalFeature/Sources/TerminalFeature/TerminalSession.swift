@@ -24,7 +24,7 @@ public enum TerminalSessionStatus: Equatable, Sendable {
 	}
 }
 
-/// How far a tab the app opened unasked (an automatic fix) has got. Saved with the tab, by raw value.
+/// How far a tab the app opened unasked (an automatic run) has got. Saved with the tab, by raw value.
 public enum AutomaticRun: String, Codable, Equatable, Sendable {
 	case running
 	/// The program ended its turn. Work after this is the user's, carrying on in the tab.
@@ -64,6 +64,8 @@ public struct TerminalSession: Identifiable, Equatable, Sendable {
 	/// Set on a tab the app opened unasked, for as long as the tab is open: it is highlighted and can
 	/// be filtered on. Until the user takes it over, the next such tab may replace it.
 	public var automaticRun: AutomaticRun?
+	/// What the automatic run was for. Only a run of the same kind may replace the tab.
+	public var automaticRunKind: String?
 	/// Set on a tab opened to run something — an app built for the simulator pane — rather than
 	/// as a shell, and shown as its name. Running it again replaces the tab, and it is not reopened
 	/// at the next launch, which would run it again.

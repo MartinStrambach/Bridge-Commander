@@ -76,6 +76,17 @@ struct ProgramStatusDetectorTests {
 		#expect(reported.statuses == [.waitingForInput, .working, .waitingForInput, .working, .waitingForInput])
 	}
 
+	@Test func aDeclinedDialogIsPassedUpAsTheTurnEnding() {
+		let reported = Reported()
+		let detector = makeDetector(reported: reported)
+
+		detector.statusReported(Self.report(.blocked(.permission)))
+		detector.statusReported(Self.report(.idle))
+		detector.statusReported(Self.report(.done))
+
+		#expect(reported.reports.map(\.?.state) == [.blocked(.permission), .idle])
+	}
+
 	@Test func aChangeToWaitingCarriesTheReport() {
 		let blocked = Self.report(.blocked(.permission), program: "codex", message: "Allow write?")
 		let reported = Reported()

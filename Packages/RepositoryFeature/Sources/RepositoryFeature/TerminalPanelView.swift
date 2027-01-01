@@ -652,8 +652,8 @@ struct TerminalPanelView: View {
 				Image(systemName: AutomaticRunStyle.systemImage)
 					.scaledFont(.caption)
 					.foregroundStyle(AutomaticRunStyle.color)
-					.help("Opened by an automatic fix")
-					.accessibilityLabel("Automatic fix")
+					.help("Opened by an automatic run")
+					.accessibilityLabel("Automatic run")
 			}
 
 			if let runTitle = session.runTitle {

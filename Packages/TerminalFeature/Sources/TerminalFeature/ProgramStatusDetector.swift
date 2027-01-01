@@ -36,6 +36,8 @@ final class ProgramStatusDetector {
 	private let onStatusChange: (TerminalSessionStatus, TerminalProgramReport?) -> Void
 
 	private var currentStatus: TerminalSessionStatus = .active
+	/// Whether the last status passed up was a dialog waiting for an answer.
+	private var wasBlocked = false
 	private var pendingForegroundCheck: DispatchWorkItem?
 
 	/// Set once the pane's session is killed. The shell's exit writes a last frame, and acting on it
@@ -178,9 +180,14 @@ final class ProgramStatusDetector {
 	}
 
 	private func reportStatus(_ status: TerminalSessionStatus, reason: @autoclosure () -> String) {
-		guard status != currentStatus else {
+		// A dialog the user declines can end the turn with no work in between. The pane waits either
+		// way, but whoever tells a finished turn from a question needs to hear of it.
+		let hasDialogEnded = wasBlocked && !isBlocked
+		guard status != currentStatus || hasDialogEnded else {
 			return
 		}
+
+		wasBlocked = isBlocked
 
 		trace("\(currentStatus) → \(status) on \(reason())")
 		currentStatus = status
