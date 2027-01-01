@@ -1,6 +1,8 @@
-import AppSettings
 import Foundation
 import Testing
+// `@testable` so that `make test` runs these when a default prompt is reworded in AppSettings:
+// that changes none of its public API, which is all that otherwise selects a dependent's tests.
+@testable import AppSettings
 @testable import Settings
 
 @Suite("Pull request prompt length")
