@@ -18,7 +18,10 @@ struct TerminalLayoutView: View {
 	let terminalViewStore: TerminalViewStore
 	let paneEvents: TerminalPaneEvents
 
+	@Environment(\.uiFontScale) private var uiFontScale
+
 	@AppStorage("terminalSidebar.showOnlyWithTerminals") private var showOnlyWithTerminals = false
+	@AppStorage("terminalSidebar.automaticRuns") private var automaticRuns = AutomaticRunFilter.all
 	/// Set by dragging the sidebar's trailing edge. Clamped where it is read as well as where it is
 	/// written, since it comes back from user defaults.
 	@AppStorage("terminalSidebar.width") private var sidebarWidth = Self.defaultSidebarWidth
@@ -107,26 +110,72 @@ struct TerminalLayoutView: View {
 
 	// MARK: - Sidebar
 
+	private func filterButton(
+		isOn: Bool,
+		systemImage: String,
+		color: Color,
+		tooltip: String,
+		action: @escaping () -> Void
+	) -> some View {
+		Button(action: action) {
+			Image(systemName: systemImage)
+				.scaledFont(.caption)
+				.foregroundColor(isOn ? color : .secondary)
+				.padding(8)
+				.background(isOn ? Color.secondary.badgeFill : Color.secondary.softFill, in: RoundedRectangle(cornerRadius: CornerRadius.control))
+				.contentShape(Rectangle())
+		}
+		.buttonStyle(.plain)
+		.help(tooltip)
+		.accessibilityLabel(tooltip)
+		.accessibilityAddTraits(isOn ? .isSelected : [])
+	}
+
+	private var automaticRunFilter: AutomaticRunFilter {
+		automaticRuns.effective(activeTerminalsOnly: showOnlyWithTerminals)
+	}
+
+	private var isFiltered: Bool {
+		showOnlyWithTerminals || automaticRunFilter != .all
+	}
+
+	/// The repositories the sidebar's filters let through, or nil when both are off. Counts a failed
+	/// tab as a terminal, unlike the list's filter: the panel is where it is retried or closed.
+	private func filteredPaths(statusByPath: [String: TerminalSessionStatus]) -> Set<String>? {
+		switch automaticRunFilter {
+		case .only:
+			Set(sessions.filter { $0.automaticRun != nil }.map(\.repositoryPath))
+		case .hidden:
+			Set(sessions.withoutAutomaticRuns.map(\.repositoryPath))
+		case .all:
+			showOnlyWithTerminals ? Set(statusByPath.keys) : nil
+		}
+	}
+
 	private func sidebar(statusByPath: [String: TerminalSessionStatus]) -> some View {
-		VStack(spacing: 0) {
+		let visiblePaths = filteredPaths(statusByPath: statusByPath)
+		return VStack(spacing: 0) {
 			HStack {
 				Text("REPOSITORIES")
 					.scaledFont(.caption2)
 					.fontWeight(.semibold)
 					.foregroundColor(.secondary)
 				Spacer()
-				Button {
-					showOnlyWithTerminals.toggle()
-				} label: {
-					Image(systemName: showOnlyWithTerminals ? "terminal.fill" : "terminal")
-						.scaledFont(.caption)
-						.foregroundColor(showOnlyWithTerminals ? .green : .secondary)
-						.padding(8)
-						.background(showOnlyWithTerminals ? Color.secondary.badgeFill : Color.secondary.softFill, in: RoundedRectangle(cornerRadius: CornerRadius.control))
-						.contentShape(Rectangle())
-				}
-				.buttonStyle(.plain)
-				.help(showOnlyWithTerminals ? "Showing only repos with active terminals" : "Show only repos with active terminals")
+				filterButton(
+					isOn: automaticRunFilter != .all,
+					systemImage: AutomaticRunStyle.systemImage,
+					color: AutomaticRunStyle.color,
+					tooltip: automaticRunFilter.tooltip(activeTerminalsOnly: showOnlyWithTerminals),
+					action: { automaticRuns = automaticRuns.next(activeTerminalsOnly: showOnlyWithTerminals) }
+				)
+				.automaticRunSlash(automaticRunFilter == .hidden, scale: uiFontScale)
+				filterButton(
+					isOn: showOnlyWithTerminals,
+					systemImage: showOnlyWithTerminals ? "terminal.fill" : "terminal",
+					color: .statusSuccess,
+					tooltip: showOnlyWithTerminals ? "Showing only repos with active terminals" : "Show only repos with active terminals",
+					action: { showOnlyWithTerminals.toggle() }
+				)
 			}
 			.padding(.horizontal, 8)
 			.padding(.top, 12)
@@ -135,14 +184,20 @@ struct TerminalLayoutView: View {
 
 			ScrollView {
 				LazyVStack(alignment: .leading, spacing: 2) {
-					if let status = statusByPath[NSHomeDirectory()] {
+					if automaticRunFilter != .all, visiblePaths?.isEmpty == true {
+						Text(automaticRunFilter == .only ? "No tab was opened by an automatic run." : "Every tab was opened by an automatic run.")
+							.scaledFont(.caption)
+							.foregroundColor(.secondary)
+							.padding(8)
+					}
+					if let status = statusByPath[NSHomeDirectory()], visiblePaths?.contains(NSHomeDirectory()) != false {
 						homeSessionRow(status: status)
 					}
 					// Every group is walked and resolves the terminal filter against its own rows,
 					// rather than the sidebar pre-building a filtered copy of the groups: that
 					// copy was plain values, which is what went stale. Same shape as RepoGroupView.
 					ForEach(repositoryGroups) { groupStore in
-						sidebarGroup(groupStore, statusByPath: statusByPath)
+						sidebarGroup(groupStore, statusByPath: statusByPath, visiblePaths: visiblePaths)
 					}
 				}
 				.padding(.vertical, 4)
@@ -169,17 +224,18 @@ struct TerminalLayoutView: View {
 		}
 	}
 
-	/// One group's label, header row and worktree rows, or nothing at all when the terminal
-	/// filter is on and none of its rows has a session.
+	/// One group's label, header row and worktree rows, or nothing at all when the filters leave
+	/// none of its rows.
 	@ViewBuilder
 	private func sidebarGroup(
 		_ groupStore: StoreOf<RepoGroupReducer>,
-		statusByPath: [String: TerminalSessionStatus]
+		statusByPath: [String: TerminalSessionStatus],
+		visiblePaths: Set<String>?
 	) -> some View {
-		let showsHeader = !showOnlyWithTerminals || statusByPath[groupStore.header.path] != nil
-		// Row ids are repository paths, so whether a worktree has a session is answerable from
+		let showsHeader = visiblePaths?.contains(groupStore.header.path) != false
+		// Row ids are repository paths, so whether a worktree passes the filters is answerable from
 		// the group's ids alone — no need to read any row's state to lay the group out.
-		let hasVisibleWorktrees = groupStore.worktrees.ids.contains { statusByPath[$0] != nil }
+		let hasVisibleWorktrees = groupStore.worktrees.ids.contains { visiblePaths?.contains($0) != false }
 
 		if showsHeader || hasVisibleWorktrees {
 			sidebarGroupLabel(rootPath: groupStore.id)
@@ -187,7 +243,7 @@ struct TerminalLayoutView: View {
 				sidebarRow(for: groupStore.scope(\.header, action: \.header), statusByPath: statusByPath)
 			}
 			ForEach(Array(groupStore.scope(\.worktrees, action: \.worktrees))) { rowStore in
-				if !showOnlyWithTerminals || statusByPath[rowStore.id] != nil {
+				if visiblePaths?.contains(rowStore.id) != false {
 					sidebarRow(for: rowStore, statusByPath: statusByPath)
 				}
 			}
@@ -211,7 +267,7 @@ struct TerminalLayoutView: View {
 			store.send(.selectRepo(repositoryPath: NSHomeDirectory()))
 		} label: {
 			HStack(spacing: 8) {
-				TerminalStatusDotView(status: status, size: 12, showsActive: !showOnlyWithTerminals)
+				TerminalStatusDotView(status: status, size: 12, showsActive: !isFiltered)
 				VStack(alignment: .leading, spacing: 2) {
 					Text("Home Directory")
 						.scaledFont(.caption)
@@ -250,7 +306,7 @@ struct TerminalLayoutView: View {
 			store: rowStore,
 			isActive: store.activeRepositoryPath == path,
 			sessionStatus: statusByPath[path],
-			showsActiveDot: !showOnlyWithTerminals,
+			showsActiveDot: !isFiltered,
 			onTap: {
 				store.send(.selectRepo(repositoryPath: path))
 			},

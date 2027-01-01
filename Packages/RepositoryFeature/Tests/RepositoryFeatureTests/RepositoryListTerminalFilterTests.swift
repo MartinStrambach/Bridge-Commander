@@ -126,6 +126,50 @@ struct RepositoryListTerminalFilterTests {
 		#expect(!TerminalSessionStatus.failed("exited (1)").isLive)
 	}
 
+	// MARK: - Automatic fixes
+
+	@Test("the wand shows only repositories with a live tab an automatic fix opened, or hides those with no other")
+	func automaticRuns() async {
+		func session(_ path: String, _ run: AutomaticRun? = nil, _ status: TerminalSessionStatus = .active) -> TerminalSession {
+			var session = TerminalSession(repositoryPath: path)
+			session.automaticRun = run
+			session.status = status
+			return session
+		}
+		var state = RepositoryListReducer.State()
+		state.terminalSessions = [
+			session("/shell"), session("/mixed"), session("/mixed", .finished),
+			session("/taken", .takenOver), session("/dead", .finished, .failed("exited")),
+		]
+		let store = TestStore(initialState: state) { RepositoryListReducer() }
+		store.exhaustivity = .off
+		#expect(store.state.filteredTerminalPaths == nil)
+
+		// Without the active filter there is nothing to hide them from: on and off.
+		await store.send(.view(.automaticRunFilterTapped))
+		#expect(store.state.filteredTerminalPaths == ["/mixed", "/taken"])
+		await store.send(.view(.automaticRunFilterTapped))
+		#expect(store.state.filteredTerminalPaths == nil)
+
+		await store.send(.view(.activeTerminalFilterChanged(true)))
+		#expect(store.state.filteredTerminalPaths == ["/shell", "/mixed", "/taken"])
+		// Hidden: a repository with a tab of the user's own stays.
+		await store.send(.view(.automaticRunFilterTapped))
+		#expect(store.state.filteredTerminalPaths == ["/shell", "/mixed"])
+
+		// Hiding waits while the active filter is off, and a click then starts from "all".
+		await store.send(.view(.activeTerminalFilterChanged(false)))
+		#expect(store.state.filteredTerminalPaths == nil)
+		#expect(store.state.automaticRunFilter.next(activeTerminalsOnly: false) == .only)
+		await store.send(.view(.activeTerminalFilterChanged(true)))
+		#expect(store.state.filteredTerminalPaths == ["/shell", "/mixed"])
+
+		await store.send(.view(.automaticRunFilterTapped))
+		#expect(store.state.filteredTerminalPaths == ["/mixed", "/taken"])
+		await store.send(.view(.automaticRunFilterTapped))
+		#expect(store.state.filteredTerminalPaths == ["/shell", "/mixed", "/taken"])
+	}
+
 	// MARK: - Toggle wiring
 
 	@Test("the toggle flips the flag without touching the stored groups")

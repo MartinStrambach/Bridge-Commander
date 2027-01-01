@@ -4,8 +4,8 @@ import WorktreeRemovalFeature
 
 /// What the list's filters reveal inside one repo group.
 ///
-/// Two filters resolve to this: the branch-name query and the active-terminal toggle. They compose
-/// with AND — a row shows only when it satisfies both.
+/// Two filters resolve to this: the branch-name query and the terminal toggles
+/// (`RepositoryListReducer.State.filteredTerminalPaths`). They compose with AND — a row shows only when it satisfies both.
 ///
 /// The list scopes its `ForEach` into the *stored* groups and asks each group what to reveal, so a
 /// keystroke never rebuilds group state. Deriving a filtered copy of the groups instead — however
@@ -47,8 +47,8 @@ extension RepoGroupReducer.State {
 	///
 	/// - Parameters:
 	///   - query: Branch-name substring to match, case-insensitively. Empty matches every row.
-	///   - livePaths: Repository paths that have a live terminal session, or `nil` when the
-	///     active-terminal filter is off.
+	///   - livePaths: Repository paths whose terminals pass the terminal toggles, or `nil` when
+	///     those are off.
 	func rowVisibility(query: String, livePaths: Set<String>? = nil) -> RowVisibility {
 		guard !query.isEmpty || livePaths != nil else {
 			return .unfiltered

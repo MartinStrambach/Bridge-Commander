@@ -644,8 +644,17 @@ struct TerminalPanelView: View {
 
 	private func tabPill(session: TerminalSession, totalCount: Int) -> some View {
 		let isActive = session.id == activeSessionId
+		let isAutomatic = session.automaticRun != nil
 		return HStack(spacing: 4) {
 			tabStatusDot(status: session.status)
+
+			if isAutomatic {
+				Image(systemName: AutomaticRunStyle.systemImage)
+					.scaledFont(.caption)
+					.foregroundStyle(AutomaticRunStyle.color)
+					.help("Opened by an automatic run")
+					.accessibilityLabel("Automatic run")
+			}
 
 			if let runTitle = session.runTitle {
 				Label(runTitle, systemImage: "play.fill")
@@ -679,6 +688,13 @@ struct TerminalPanelView: View {
 		.padding(.vertical, 6)
 		.background(isActive ? Color.selectionFill : Color.clear)
 		.cornerRadius(CornerRadius.control)
+		// An outline, not a fill: a blue fill is the selected tab's.
+		.overlay {
+			if isAutomatic {
+				RoundedRectangle(cornerRadius: CornerRadius.control)
+					.strokeBorder(AutomaticRunStyle.color.opacity(0.8), lineWidth: 1)
+			}
+		}
 		.contentShape(Rectangle())
 		.onTapGesture {
 			onSelectTab(session.id)

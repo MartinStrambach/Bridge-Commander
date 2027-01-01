@@ -24,6 +24,15 @@ public enum TerminalSessionStatus: Equatable, Sendable {
 	}
 }
 
+/// How far a tab the app opened unasked (an automatic run) has got. Saved with the tab, by raw value.
+public enum AutomaticRun: String, Codable, Equatable, Sendable {
+	case running
+	/// The program ended its turn. Work after this is the user's, carrying on in the tab.
+	case finished
+	/// The user carried on once the work was finished, or left the program for the shell.
+	case takenOver
+}
+
 public struct TerminalSession: Identifiable, Equatable, Sendable {
 	public let id: UUID
 	public let repositoryPath: String
@@ -52,6 +61,11 @@ public struct TerminalSession: Identifiable, Equatable, Sendable {
 	/// the shell is up, seconds before Claude reports that it works. Nil once it has reported. A
 	/// limit, because a program that is missing or too old never does.
 	public var firstReportDeadline: Date?
+	/// Set on a tab the app opened unasked, for as long as the tab is open: it is highlighted and can
+	/// be filtered on. Until the user takes it over, the next such tab may replace it.
+	public var automaticRun: AutomaticRun?
+	/// What the automatic run was for. Only a run of the same kind may replace the tab.
+	public var automaticRunKind: String?
 	/// Set on a tab opened to run something — an app built for the simulator pane — rather than
 	/// as a shell, and shown as its name. Running it again replaces the tab, and it is not reopened
 	/// at the next launch, which would run it again.
@@ -63,6 +77,42 @@ public struct TerminalSession: Identifiable, Equatable, Sendable {
 
 	public var isRunTab: Bool {
 		runTitle != nil
+	}
+
+	/// Whether the next tab the app opens unasked may take this one's place. A program with a dialog
+	/// up is `.waitingForInput` as well, so its pane has to be asked first
+	/// (`TerminalViewStore.isBlockedOnDialog(inAnyOf:)`).
+	public var isReplaceable: Bool {
+		guard automaticRun == .running || automaticRun == .finished else {
+			return false
+		}
+
+		return switch status {
+		case .waitingForInput, .failed:
+			true
+		case .launching:
+			// Restored at launch and not started yet, since the panel has not been open.
+			automaticRun == .finished
+		case .active, .working:
+			false
+		}
+	}
+
+	/// Takes a status the pane reports, and with it whether the user has taken the tab over.
+	/// `report` is what the program said as it started waiting.
+	public mutating func changeStatus(to newStatus: TerminalSessionStatus, report: TerminalProgramReport?) {
+		switch newStatus {
+		case .working where automaticRun == .finished:
+			automaticRun = .takenOver
+		case .active where automaticRun != nil && status != .launching:
+			// The program is gone, and the shell is the user's.
+			automaticRun = .takenOver
+		case .waitingForInput where automaticRun == .running && report?.isBlocked != true:
+			automaticRun = .finished
+		case .launching, .active, .working, .waitingForInput, .failed:
+			break
+		}
+		status = newStatus
 	}
 
 	/// The tab's name in the tab bar and in notifications: what it was opened to run, else the
