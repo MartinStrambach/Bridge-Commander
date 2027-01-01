@@ -6,9 +6,10 @@ import SwiftUI
 /// What can be done about the branch's open PR/MR: have Claude fix what keeps it from merging, now
 /// or whenever it comes up, and have the host merge it once it is ready.
 ///
-/// Drawn like the icon buttons it stands beside; callers hide it unless `State.isAvailable`. Every entry that sets something going names it before the
-/// click, or asks first. What it asks is presented by the view around it
-/// (`pullRequestMenuPresentations`).
+/// Drawn like the icon buttons it stands beside, coloured and with a count while something in it
+/// is switched on; callers hide it unless `State.isAvailable`. Every entry that sets something
+/// going names it before the click, or asks first. What it asks is presented by the view around
+/// it (`pullRequestMenuPresentations`).
 public struct PullRequestMenuView: View {
 	public static let title = "Pull Request Actions"
 	public static let systemImage = "wand.and.sparkles"
@@ -23,6 +24,7 @@ public struct PullRequestMenuView: View {
 		ActionMenuButton(
 			icon: .systemImage(Self.systemImage),
 			tooltip: store.tooltip,
+			activeCount: store.enabledCount,
 			isProcessing: store.isChangingAutoMerge
 		) {
 			Self.entries(store: store)
