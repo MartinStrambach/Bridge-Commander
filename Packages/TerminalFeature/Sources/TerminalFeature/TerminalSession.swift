@@ -90,7 +90,10 @@ public struct TerminalSession: Identifiable, Equatable, Sendable {
 		return switch status {
 		case .waitingForInput, .failed:
 			true
-		case .launching, .active, .working:
+		case .launching:
+			// Restored at launch and not started yet, since the panel has not been open.
+			automaticRun == .finished
+		case .active, .working:
 			false
 		}
 	}

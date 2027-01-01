@@ -416,6 +416,18 @@ struct AutomaticFixTests {
 		#expect(retried.automaticRun == .running)
 	}
 
+	@Test("a finished tab restored at launch is replaced although its shell was never started")
+	func replacesRestored() async throws {
+		var restored = TerminalSession(repositoryPath: "/repos/app-fix")
+		restored.automaticRun = .finished
+		restored.automaticRunKind = "fix"
+		#expect(restored.status == .launching)
+		let store = makeStore(turnedOn(), sessions: [restored])
+		await fetch(details(), store)
+		#expect(store.state.terminalSessions.count == 1)
+		#expect(store.state.terminalSessions.first?.id != restored.id)
+	}
+
 	@Test("a fix does not replace the tab of a command of the user's")
 	func keepsOtherKind() async throws {
 		var review = TerminalSession(repositoryPath: "/repos/app-fix")

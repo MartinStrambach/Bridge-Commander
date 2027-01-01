@@ -144,7 +144,7 @@ struct TerminalLayoutView: View {
 	private func filteredPaths(statusByPath: [String: TerminalSessionStatus]) -> Set<String>? {
 		switch automaticRunFilter {
 		case .only:
-			sessions.automaticRunPaths
+			Set(sessions.filter { $0.automaticRun != nil }.map(\.repositoryPath))
 		case .hidden:
 			Set(sessions.withoutAutomaticRuns.map(\.repositoryPath))
 		case .all:
@@ -172,7 +172,7 @@ struct TerminalLayoutView: View {
 				filterButton(
 					isOn: showOnlyWithTerminals,
 					systemImage: showOnlyWithTerminals ? "terminal.fill" : "terminal",
-					color: .green,
+					color: .statusSuccess,
 					tooltip: showOnlyWithTerminals ? "Showing only repos with active terminals" : "Show only repos with active terminals",
 					action: { showOnlyWithTerminals.toggle() }
 				)
