@@ -29,7 +29,7 @@ A macOS application for managing Git repositories and worktrees, built with Swif
 - **Android Studio**: Detect and open Android/Gradle projects
 - **Claude Code**: Launch Claude Code CLI in repository context, and send notes about selected diff lines to the Claude running in a worktree's terminal tab
 - **Merge conflicts**: See on the row and in the terminal panel when a pull request conflicts with its target branch, with or without a pipeline
-- **Fix with Claude**: Ask Claude Code to resolve a pull request's conflicts, fix its failed pipeline or address its unresolved discussions, in a new terminal tab
+- **Fix with Claude**: Ask Claude Code to resolve a pull request's conflicts, fix its failed pipeline or address its unresolved discussions, in a new terminal tab; hide the menu's entries you do not use and add commands of your own, such as a review
 - **Automatic conflict resolution**: Per pull request, have Claude Code started in a background tab whenever a refresh finds conflicts, to rebase onto the target branch, resolve them and force-push with a lease; it stops after three tries in a row
 - **Automatic pipeline fixing**: Per pull request, have Claude Code started in a background tab whenever a refresh finds its pipeline failed, to fix, commit and push; it stops after three tries in a row
 - **Merge when ready**: Turn GitHub's auto-merge or GitLab's "merge when checks pass" on and off from the repository list or the terminal toolbar

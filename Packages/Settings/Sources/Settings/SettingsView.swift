@@ -181,7 +181,9 @@ public struct SettingsView<Updates: View>: View {
 			fileOpenApplicationsSection
 
 		case .fixWithClaude:
+			menuEntriesSection
 			manualPromptsSection
+			pullRequestCommandsSection
 			automaticPromptsSection
 
 		case .tuist:
@@ -1204,6 +1206,99 @@ public struct SettingsView<Updates: View>: View {
 
 	// MARK: - Fix with Claude
 
+	private var menuEntriesSection: some View {
+		SettingsSection("Menu Entries") {
+			Text(
+				"Which of its own entries a repository row's pull request menu (the wand) shows, when they apply. One that is on for a pull request stays in that pull request's menu while it is, so that it can be turned off. The wand itself goes when nothing is left in its menu."
+			)
+			.scaledFont(.caption)
+			.foregroundColor(.secondary)
+
+			ForEach(PullRequestMenuItems.DefaultEntry.allCases) { entry in
+				Toggle(
+					entry.title,
+					isOn: Binding(
+						get: { !store.pullRequestMenuItems.hiddenEntries.contains(entry) },
+						set: { store.send(.setPullRequestMenuEntryShown(entry, $0)) }
+					)
+				)
+			}
+		}
+	}
+
+	private var pullRequestCommandsSection: some View {
+		SettingsSection("Your Commands") {
+			Text(
+				"Entries of your own, in the menu of every open pull request checked out here. Choosing one starts Claude Code with its prompt in a new terminal tab. The placeholders above work here too."
+			)
+			.scaledFont(.caption)
+			.foregroundColor(.secondary)
+
+			ForEach(store.pullRequestMenuItems.commands) { command in
+				pullRequestCommandEditor(command)
+			}
+
+			Button {
+				store.send(.addPullRequestCommandButtonTapped)
+			} label: {
+				Label("Add Command", systemImage: "plus")
+			}
+			.buttonStyle(.scaledBordered)
+			.padding(.top, 8)
+		}
+	}
+
+	private func pullRequestCommandEditor(_ command: PullRequestCommand) -> some View {
+		VStack(alignment: .leading, spacing: 6) {
+			HStack {
+				TextField(
+					"Name",
+					text: Binding(
+						get: { command.title },
+						set: { store.send(.setPullRequestCommandTitle(command.id, $0)) }
+					),
+					prompt: Text("Name, such as Review")
+				)
+				.labelsHidden()
+				.textFieldStyle(.roundedBorder)
+				.scaledFont(.body)
+
+				Button {
+					store.send(.removePullRequestCommandButtonTapped(command.id))
+				} label: {
+					Image(systemName: "minus.circle")
+				}
+				.buttonStyle(.borderless)
+				.help("Remove this command")
+				.accessibilityLabel("Remove \(command.menuTitle.isEmpty ? "Command" : command.menuTitle)")
+			}
+
+			TextField(
+				"Prompt",
+				text: Binding(
+					get: { command.prompt },
+					set: { store.send(.setPullRequestCommandPrompt(command.id, $0)) }
+				),
+				prompt: Text("Prompt or slash command, such as /review {url}"),
+				axis: .vertical
+			)
+			.labelsHidden()
+			.lineLimit(2...12)
+			.textFieldStyle(.roundedBorder)
+			.scaledFont(.body, design: .monospaced)
+
+			if !command.isComplete {
+				Text("Not in the menu until it has a name and a prompt.")
+					.scaledFont(.caption)
+					.foregroundColor(.secondary)
+			}
+			else if command.canBeTooLong {
+				promptLengthWarning("With long links this can be too long: a terminal may cut it off.")
+			}
+		}
+		.padding(.top, 8)
+	}
+
 	private var manualPromptsSection: some View {
 		SettingsSection("When You Ask") {
 			Text(
@@ -1213,7 +1308,7 @@ public struct SettingsView<Updates: View>: View {
 			.foregroundColor(.secondary)
 
 			Text(
-				"{url} is the pull or merge request's address, {pipeline} its failed pipeline's, {commit} its last commit, {request} 'pull request' or 'merge request', and {tool} 'gh' or 'glab'."
+				"{url} is the pull or merge request's address, {pipeline} its pipeline's, {commit} its last commit, {request} 'pull request' or 'merge request', and {tool} 'gh' or 'glab'."
 			)
 			.scaledFont(.caption)
 			.foregroundColor(.secondary)

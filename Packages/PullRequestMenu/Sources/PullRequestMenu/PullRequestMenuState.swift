@@ -2,6 +2,7 @@ import ClaudeCode
 import ComposableArchitecture
 import Foundation
 import GitHosting
+import Settings
 
 // What the menu offers for the PR/MR and the folder at hand, and when Claude is started by itself.
 
@@ -19,9 +20,40 @@ extension PullRequestMenuReducer.State {
 		return pullRequest
 	}
 
-	/// Whether there is anything to show a menu for.
+	/// Whether there is anything to show a menu for: an open PR/MR, and an entry for it that the
+	/// user has not hidden.
 	public var isAvailable: Bool {
-		checkedOutPullRequest != nil
+		checkedOutPullRequest != nil && (
+			!offeredAutomaticFixes.isEmpty
+				|| !menuItems.completeCommands.isEmpty
+				|| offeredAutoMerge != nil
+				|| !offeredProblems.isEmpty
+		)
+	}
+
+	/// The problems with an entry in the menu.
+	var offeredProblems: [PullRequestProblem] {
+		problems.filter { !menuItems.hiddenEntries.contains($0.menuEntry) }
+	}
+
+	/// The automatic fixes with an entry in the menu. Also a hidden one that is on for this PR/MR:
+	/// Claude would otherwise go on being started with no way to stop it.
+	var offeredAutomaticFixes: [AutomaticFixKind] {
+		AutomaticFixKind.allCases.filter {
+			!menuItems.hiddenEntries.contains($0.menuEntry) || automaticFix($0) != .off
+		}
+	}
+
+	/// The PR/MR's auto-merge when the menu has an entry for it; while it is on, also a hidden one.
+	var offeredAutoMerge: AutoMerge? {
+		guard
+			let autoMerge = pullRequest?.openDetails?.autoMerge,
+			!menuItems.hiddenEntries.contains(.mergeWhenReady) || autoMerge.isOn
+		else {
+			return nil
+		}
+
+		return autoMerge
 	}
 
 	var isChangingAutoMerge: Bool {
@@ -254,7 +286,7 @@ extension PullRequestMenuReducer.State {
 		if details.pipeline?.state == .success, record.fixes[.failedPipeline] != nil {
 			updated.fixes[.failedPipeline] = AutomaticFixes.Fix()
 		}
-		if isAvailable {
+		if checkedOutPullRequest != nil {
 			// The branch may have moved to this folder, whose removal is then the one to forget it at.
 			updated.path = path
 			updated.repositoryPath = repositoryPath

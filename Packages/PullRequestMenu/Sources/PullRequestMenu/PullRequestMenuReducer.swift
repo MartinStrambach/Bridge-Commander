@@ -83,6 +83,9 @@ public struct PullRequestMenuReducer: Sendable {
 		@SharedReader(.pullRequestPrompts)
 		var prompts = PullRequestPrompts()
 
+		@SharedReader(.pullRequestMenuItems)
+		var menuItems = PullRequestMenuItems()
+
 		public init(path: String, repositoryPath: String, checkout: Checkout) {
 			self.path = path
 			self.repositoryPath = repositoryPath
@@ -92,6 +95,8 @@ public struct PullRequestMenuReducer: Sendable {
 
 	public enum Action {
 		case fixWithClaudeTapped([PullRequestProblem.Kind])
+		/// One of the user's own entries.
+		case commandTapped(PullRequestCommand.ID)
 		case mergeWhenReadyToggled(Bool)
 		/// `prUrl` is the PR/MR the change was made to, which the folder may have left since.
 		case mergeWhenReadyChanged(isOn: Bool, prUrl: String, provider: PullRequestProvider, Result<Void, any Error>)
@@ -108,7 +113,8 @@ public struct PullRequestMenuReducer: Sendable {
 
 		@CasePathable
 		public enum Delegate: Equatable, Sendable {
-			/// The user sent Claude to a problem: `command` starts it, in a new terminal tab here.
+			/// The user sent Claude to a problem or chose a command of their own: `command` starts it,
+			/// in a new terminal tab here.
 			case claudeRequested(command: String)
 			/// Claude can be started on this once the parent has read the folder again
 			/// (`State.startAutomaticFix`).
@@ -148,6 +154,18 @@ public struct PullRequestMenuReducer: Sendable {
 				for kind in AutomaticFixKind.allCases where problems.contains(where: { $0.kind == kind.problem }) {
 					state.recordFixStarted(kind, automatically: false)
 				}
+				return .send(.delegate(.claudeRequested(command: ClaudeCommand.make(prompt: prompt))))
+
+			case let .commandTapped(id):
+				// Read afresh, like the problems: the PR can be gone by the time the entry is chosen.
+				guard
+					let details = state.checkedOutPullRequest?.details,
+					let command = state.menuItems.commands[id: id], command.isComplete,
+					let prompt = command.claudePrompt(for: details)
+				else {
+					return .none
+				}
+
 				return .send(.delegate(.claudeRequested(command: ClaudeCommand.make(prompt: prompt))))
 
 			case let .mergeWhenReadyToggled(isOn):

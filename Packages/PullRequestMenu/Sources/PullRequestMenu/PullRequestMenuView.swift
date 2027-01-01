@@ -1,6 +1,7 @@
 import AppUI
 import ComposableArchitecture
 import GitHosting
+import Settings
 import SwiftUI
 
 /// What can be done about the branch's open PR/MR: have Claude fix what keeps it from merging, now
@@ -34,34 +35,47 @@ public struct PullRequestMenuView: View {
 	/// The menu's entries, shared with the submenu in a "⋯" menu.
 	@PopUpMenuBuilder
 	public static func entries(store: StoreOf<PullRequestMenuReducer>) -> [PopUpMenuEntry] {
-		let problems = store.problems
-		PopUpMenuEntry.section("Fix with Claude") {
-			for problem in problems {
-				PopUpMenuAction(problem.menuTitle, systemImage: problem.systemImage) {
-					store.send(.fixWithClaudeTapped([problem.kind]))
+		let problems = store.offeredProblems
+		let automaticFixes = store.offeredAutomaticFixes
+		let commands = store.menuItems.completeCommands
+		if !problems.isEmpty || !automaticFixes.isEmpty {
+			PopUpMenuEntry.section("Fix with Claude") {
+				for problem in problems {
+					PopUpMenuAction(problem.menuTitle, systemImage: problem.systemImage) {
+						store.send(.fixWithClaudeTapped([problem.kind]))
+					}
 				}
-			}
-			if problems.count > 1 {
-				PopUpMenuAction("Fix All", systemImage: systemImage) {
-					store.send(.fixWithClaudeTapped(problems.map(\.kind)))
+				if problems.count > 1, !store.menuItems.hiddenEntries.contains(.fixAll) {
+					PopUpMenuAction(PullRequestMenuItems.DefaultEntry.fixAll.title, systemImage: systemImage) {
+						store.send(.fixWithClaudeTapped(problems.map(\.kind)))
+					}
 				}
-			}
-			for kind in AutomaticFixKind.allCases {
-				let status = store.state.automaticFix(kind)
-				PopUpMenuAction(
-					kind.menuTitle,
-					subtitle: status.explanation,
-					systemImage: "arrow.trianglehead.2.clockwise.rotate.90",
-					isOn: status != .off
-				) {
-					store.send(.automaticFixToggled(kind, status == .off))
+				for kind in automaticFixes {
+					let status = store.state.automaticFix(kind)
+					PopUpMenuAction(
+						kind.menuTitle,
+						subtitle: status.explanation,
+						systemImage: "arrow.trianglehead.2.clockwise.rotate.90",
+						isOn: status != .off
+					) {
+						store.send(.automaticFixToggled(kind, status == .off))
+					}
 				}
 			}
 		}
-		if let autoMerge = store.pullRequest?.openDetails?.autoMerge {
+		if !commands.isEmpty {
+			PopUpMenuEntry.section("Your Commands") {
+				for command in commands {
+					PopUpMenuAction(command.menuTitle, systemImage: "sparkles") {
+						store.send(.commandTapped(command.id))
+					}
+				}
+			}
+		}
+		if let autoMerge = store.offeredAutoMerge {
 			PopUpMenuEntry.section("Merge") {
 				PopUpMenuAction(
-					"Merge When Ready",
+					PullRequestMenuItems.DefaultEntry.mergeWhenReady.title,
 					subtitle: autoMerge.unavailableReason,
 					systemImage: "checkmark.arrow.trianglehead.counterclockwise",
 					isEnabled: autoMerge.unavailableReason == nil && !store.isChangingAutoMerge,
