@@ -351,7 +351,8 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 		for command in state.pullRequestMenuItems.changes(from: pullRequestCommands ?? [])
 			where !command.prompt.allSatisfy(\.isWhitespace) {
 			let name = command.menuTitle.isEmpty ? "without a name" : "“\(command.menuTitle)”"
-			commands.append("Pull request command \(name): \(command.prompt)")
+			let trigger = command.trigger.map { ", by itself when \($0.condition)" } ?? ""
+			commands.append("Pull request command \(name)\(trigger): \(command.prompt)")
 		}
 		return commands
 	}

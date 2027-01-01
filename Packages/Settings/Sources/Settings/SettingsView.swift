@@ -1234,6 +1234,12 @@ public struct SettingsView<Updates: View>: View {
 			.scaledFont(.caption)
 			.foregroundColor(.secondary)
 
+			Text(
+				"A command can also run by itself, for the pull requests you turn that on for: its menu then has an entry for it, which is off at first. It starts once each time a refresh finds the condition met, and for a passed pipeline once per commit. It waits while there are uncommitted changes here or another Claude is at work, and stops after three starts: for conflicts and a failed pipeline the count begins again once they are gone, otherwise when you turn it off and on. Choosing another condition turns it off."
+			)
+			.scaledFont(.caption)
+			.foregroundColor(.secondary)
+
 			ForEach(store.pullRequestMenuItems.commands) { command in
 				pullRequestCommandEditor(command)
 			}
@@ -1291,6 +1297,20 @@ public struct SettingsView<Updates: View>: View {
 			.lineLimit(2...12)
 			.textFieldStyle(.roundedBorder)
 			.scaledFont(.body, design: .monospaced)
+
+			Picker(
+				"Runs by itself",
+				selection: Binding(
+					get: { command.trigger },
+					set: { store.send(.setPullRequestCommandTrigger(command.id, $0)) }
+				)
+			) {
+				Text("Never").tag(PullRequestTrigger?.none)
+				ForEach(PullRequestTrigger.allCases) { trigger in
+					Text("When \(trigger.condition)").tag(Optional(trigger))
+				}
+			}
+			.fixedSize()
 
 			if !command.isComplete {
 				Text("Not in the menu until it has a name and a prompt.")

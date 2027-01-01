@@ -51,14 +51,14 @@ public struct PullRequestMenuView: View {
 					}
 				}
 				for kind in automaticFixes {
-					let status = store.state.automaticFix(kind)
+					let status = store.state.automaticFix(.fix(kind))
 					PopUpMenuAction(
 						kind.menuTitle,
 						subtitle: status.explanation,
 						systemImage: "arrow.trianglehead.2.clockwise.rotate.90",
 						isOn: status != .off
 					) {
-						store.send(.automaticFixToggled(kind, status == .off))
+						store.send(.automaticFixToggled(.fix(kind), status == .off))
 					}
 				}
 			}
@@ -68,6 +68,17 @@ public struct PullRequestMenuView: View {
 				for command in commands {
 					PopUpMenuAction(command.menuTitle, systemImage: "sparkles") {
 						store.send(.commandTapped(command.id))
+					}
+				}
+				for command in store.state.automaticCommands {
+					let status = store.state.automaticFix(.command(command.id))
+					PopUpMenuAction(
+						"Run “\(command.title)” Automatically",
+						subtitle: status.explanation ?? "When \(command.trigger.condition)",
+						systemImage: "arrow.trianglehead.2.clockwise.rotate.90",
+						isOn: status != .off
+					) {
+						store.send(.automaticFixToggled(.command(command.id), status == .off))
 					}
 				}
 			}

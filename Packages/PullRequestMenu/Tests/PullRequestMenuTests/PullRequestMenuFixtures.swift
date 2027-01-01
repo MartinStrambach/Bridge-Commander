@@ -15,18 +15,21 @@ let autoMerge = AutoMerge(
 func details(
 	url: String = prUrl,
 	state: PullRequestState = .ready,
+	provider: PullRequestProvider = .github,
 	pipeline: PipelineState? = .failed,
 	hasConflicts: Bool? = nil,
 	discussions: Int? = nil,
 	head: String = "aaa",
+	approvals: ApprovalStatus? = nil,
 	autoMerge: AutoMerge? = autoMerge
 ) -> PullRequestDetails {
 	PullRequestDetails(
 		url: url,
 		state: state,
-		provider: .github,
+		provider: provider,
 		pipeline: pipeline.map { PipelineStatus(state: $0, url: url + "/checks") },
 		unresolvedDiscussionsCount: discussions,
+		approvals: approvals,
 		hasConflicts: hasConflicts,
 		headCommit: head,
 		autoMerge: autoMerge
@@ -45,13 +48,13 @@ func menu(_ details: PullRequestDetails = details()) -> PullRequestMenuReducer.S
 }
 
 func fixes(
-	_ kinds: Set<AutomaticFixKind> = [.failedPipeline],
+	_ tasks: Set<AutomaticTask> = [.failedPipeline],
 	path: String = "/repos/app-fix"
 ) -> AutomaticFixes {
 	AutomaticFixes(
 		repositoryPath: "/repos/app",
 		path: path,
-		fixes: Dictionary(uniqueKeysWithValues: kinds.map { ($0, AutomaticFixes.Fix()) })
+		fixes: Dictionary(uniqueKeysWithValues: tasks.map { ($0, AutomaticFixes.Fix()) })
 	)
 }
 
@@ -62,7 +65,7 @@ extension PullRequestMenuReducer.State {
 		return self
 	}
 
-	func fix(_ kind: AutomaticFixKind) -> AutomaticFixes.Fix? {
-		automaticFixes[prUrl]?.fixes[kind]
+	func fix(_ task: AutomaticTask) -> AutomaticFixes.Fix? {
+		automaticFixes[prUrl]?.fixes[task]
 	}
 }

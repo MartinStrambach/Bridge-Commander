@@ -8,20 +8,26 @@ public struct PullRequestCommand: Codable, Equatable, Identifiable, Sendable {
 	/// Both kept as typed, so that a field being cleared and written anew stays clear.
 	public var title: String
 	public var prompt: String
+	/// Nil for one that is only run when chosen.
+	public var trigger: PullRequestTrigger?
 
-	public init(id: UUID, title: String = "", prompt: String = "") {
+	public init(id: UUID, title: String = "", prompt: String = "", trigger: PullRequestTrigger? = nil) {
 		self.id = id
 		self.title = title
 		self.prompt = prompt
+		self.trigger = trigger
 	}
 
 	/// A missing text reads as empty: failing would take the other commands and the hidden entries,
-	/// or the whole backup file, with it.
+	/// or the whole backup file, with it. So would a trigger this version does not know, which reads
+	/// as none.
 	public init(from decoder: any Decoder) throws {
 		let container = try decoder.container(keyedBy: CodingKeys.self)
 		id = try container.decode(UUID.self, forKey: .id)
 		title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
 		prompt = try container.decodeIfPresent(String.self, forKey: .prompt) ?? ""
+		trigger = try container.decodeIfPresent(String.self, forKey: .trigger)
+			.flatMap(PullRequestTrigger.init(rawValue:))
 	}
 
 	/// The title on one line: an imported one can hold line breaks.

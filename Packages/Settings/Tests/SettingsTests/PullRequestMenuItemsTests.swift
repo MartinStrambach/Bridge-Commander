@@ -100,6 +100,34 @@ struct PullRequestMenuItemsTests {
 		#expect(items?.commands == [PullRequestCommand(id: UUID(0), title: "Review")])
 	}
 
+	@Test("a command's trigger reads back; one this version does not know leaves it run by hand")
+	func trigger() {
+		var items = PullRequestMenuItems()
+		items.commands = [PullRequestCommand(id: UUID(0), title: "Review", prompt: "/review", trigger: .approved)]
+		#expect(PullRequestMenuItems(rawValue: items.rawValue) == items)
+
+		let newer = items.rawValue.replacingOccurrences(of: #""approved""#, with: #""someFutureTrigger""#)
+		#expect(PullRequestMenuItems(rawValue: newer)?.commands == [
+			PullRequestCommand(id: UUID(0), title: "Review", prompt: "/review"),
+		])
+	}
+
+	@Test("the question before an import names the trigger a command comes with")
+	@MainActor
+	func triggerInBackup() {
+		var state = SettingsReducer.State()
+		state.$pullRequestMenuItems.withLock { $0.commands = [review] }
+		var triggered = review
+		triggered.trigger = .passedPipeline
+		var backup = SettingsBackup()
+		backup.pullRequestCommands = [triggered]
+		#expect(backup.commandsChanged(from: state) == [
+			"Pull request command “Review”, by itself when its pipeline passed: /review {url}",
+		])
+		backup.apply(to: &state)
+		#expect(state.pullRequestMenuItems.commands == [triggered])
+	}
+
 	@Test("a command changes places with its neighbour, stays put at the ends, and the order is stored")
 	@MainActor
 	func order() async {
@@ -163,9 +191,12 @@ struct PullRequestMenuItemsTests {
 		await store.send(.setPullRequestCommandPrompt(UUID(1), "/review")) {
 			$0.$pullRequestMenuItems.withLock { $0.commands[id: UUID(1)]?.prompt = "/review" }
 		}
+		await store.send(.setPullRequestCommandTrigger(UUID(1), .approved)) {
+			$0.$pullRequestMenuItems.withLock { $0.commands[id: UUID(1)]?.trigger = .approved }
+		}
 		await store.send(.removePullRequestCommandButtonTapped(UUID(1))) {
 			$0.alert = SettingsReducer.removePullRequestCommandAlert(
-				PullRequestCommand(id: UUID(1), title: "Review", prompt: "/review")
+				PullRequestCommand(id: UUID(1), title: "Review", prompt: "/review", trigger: .approved)
 			)
 		}
 		await store.send(.alert(.presented(.confirmRemovePullRequestCommand(UUID(1))))) {
