@@ -24,7 +24,7 @@ public nonisolated enum AutomaticFixKind: String, CaseIterable, Sendable {
 }
 
 /// What Claude can be started on without being asked each time: a fix of the app's own, or one of
-/// the user's commands that has a trigger.
+/// the user's commands that has triggers.
 public nonisolated enum AutomaticTask: Codable, CodingKeyRepresentable, Hashable, RawRepresentable, Sendable {
 	case fix(AutomaticFixKind)
 	case command(PullRequestCommand.ID)
@@ -65,9 +65,9 @@ public nonisolated struct AutomaticFixes: Codable, Equatable, Sendable {
 		var attempts = 0
 		/// What Claude was last started on, as `DueFix.occurrence`.
 		var startedFor: String?
-		/// The trigger a command was turned on with; nil for the app's own fixes. Given another one,
-		/// the command is off, since nobody agreed to that.
-		var trigger: PullRequestTrigger?
+		/// The triggers a command was turned on with; nil for the app's own fixes. Given others, the
+		/// command is off, since nobody agreed to those.
+		var triggers: Set<PullRequestTrigger>?
 	}
 
 	/// Claude pushes its fix, after which the host looks again, so a problem it cannot fix would
@@ -99,7 +99,7 @@ nonisolated extension SharedKey where Self == FileStorageKey<[String: AutomaticF
 	}
 }
 
-/// A problem Claude can be started on now, or a command whose trigger's condition is met.
+/// A problem Claude can be started on now, or a command whose triggers' conditions are all met.
 public nonisolated struct DueFix: Equatable, Sendable {
 	var task: AutomaticTask
 	/// Tells this occurrence of the problem from the next one, so that each gets one Claude.

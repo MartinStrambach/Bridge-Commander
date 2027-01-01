@@ -74,7 +74,7 @@ public struct PullRequestMenuView: View {
 					let status = store.state.automaticFix(.command(command.id))
 					PopUpMenuAction(
 						"Run “\(command.title)” Automatically",
-						subtitle: status.explanation ?? "When \(command.trigger.condition)",
+						subtitle: status.explanation ?? "When \(command.triggers.condition)",
 						systemImage: "arrow.trianglehead.2.clockwise.rotate.90",
 						isOn: status != .off
 					) {

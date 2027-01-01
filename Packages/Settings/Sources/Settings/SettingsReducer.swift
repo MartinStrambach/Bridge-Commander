@@ -216,7 +216,7 @@ public struct SettingsReducer {
 		case addPullRequestCommandButtonTapped
 		case setPullRequestCommandTitle(PullRequestCommand.ID, String)
 		case setPullRequestCommandPrompt(PullRequestCommand.ID, String)
-		case setPullRequestCommandTrigger(PullRequestCommand.ID, PullRequestTrigger?)
+		case setPullRequestCommandTrigger(PullRequestCommand.ID, PullRequestTrigger, isOn: Bool)
 		case movePullRequestCommandButtonTapped(PullRequestCommand.ID, PullRequestMenuItems.MoveDirection)
 		case removePullRequestCommandButtonTapped(PullRequestCommand.ID)
 		case setSwitchesToOpenBrowserTab(Bool)
@@ -1057,8 +1057,15 @@ public struct SettingsReducer {
 				state.$pullRequestMenuItems.withLock { $0.commands[id: id]?.prompt = prompt }
 				return .none
 
-			case let .setPullRequestCommandTrigger(id, trigger):
-				state.$pullRequestMenuItems.withLock { $0.commands[id: id]?.trigger = trigger }
+			case let .setPullRequestCommandTrigger(id, trigger, isOn):
+				state.$pullRequestMenuItems.withLock {
+					if isOn {
+						$0.commands[id: id]?.triggers.insert(trigger)
+					}
+					else {
+						$0.commands[id: id]?.triggers.remove(trigger)
+					}
+				}
 				return .none
 
 			case let .movePullRequestCommandButtonTapped(id, direction):

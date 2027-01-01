@@ -1235,7 +1235,7 @@ public struct SettingsView<Updates: View>: View {
 			.foregroundColor(.secondary)
 
 			Text(
-				"A command can also run by itself, for the pull requests you turn that on for: its menu then has an entry for it, which is off at first. It starts once each time a refresh finds the condition met, and for a passed pipeline once per commit. It waits while there are uncommitted changes here or another Claude is at work, and stops after three starts: for conflicts and a failed pipeline the count begins again once they are gone, otherwise when you turn it off and on. Choosing another condition turns it off."
+				"A command can also run by itself, for the pull requests you turn that on for: its menu then has an entry for it, which is off at first. With several conditions, all of them have to be met; for either of two, add the command twice. It starts once each time a refresh finds that so, and with a passed pipeline once per commit. It waits while there are uncommitted changes here or another Claude is at work, and stops after three starts: with conflicts or a failed pipeline among its conditions the count begins again once those are gone, otherwise when you turn it off and on. Adding or removing a condition turns it off."
 			)
 			.scaledFont(.caption)
 			.foregroundColor(.secondary)
@@ -1298,19 +1298,7 @@ public struct SettingsView<Updates: View>: View {
 			.textFieldStyle(.roundedBorder)
 			.scaledFont(.body, design: .monospaced)
 
-			Picker(
-				"Runs by itself",
-				selection: Binding(
-					get: { command.trigger },
-					set: { store.send(.setPullRequestCommandTrigger(command.id, $0)) }
-				)
-			) {
-				Text("Never").tag(PullRequestTrigger?.none)
-				ForEach(PullRequestTrigger.allCases) { trigger in
-					Text("When \(trigger.condition)").tag(Optional(trigger))
-				}
-			}
-			.fixedSize()
+			pullRequestCommandTriggers(command)
 
 			if !command.isComplete {
 				Text("Not in the menu until it has a name and a prompt.")
@@ -1322,6 +1310,42 @@ public struct SettingsView<Updates: View>: View {
 			}
 		}
 		.padding(.top, 8)
+	}
+
+	@ViewBuilder
+	private func pullRequestCommandTriggers(_ command: PullRequestCommand) -> some View {
+		let triggers = command.triggers.ordered
+		Text(triggers.isEmpty ? "Runs only when you choose it" : "Can run by itself when")
+			.scaledFont(.body)
+
+		ForEach(triggers) { trigger in
+			HStack {
+				Text(trigger == triggers.first ? trigger.condition : "and \(trigger.condition)")
+					.scaledFont(.body)
+
+				Button {
+					store.send(.setPullRequestCommandTrigger(command.id, trigger, isOn: false))
+				} label: {
+					Image(systemName: "minus.circle")
+				}
+				.buttonStyle(.borderless)
+				.help("Remove this condition")
+				.accessibilityLabel(
+					"Remove the condition “\(trigger.condition)” from \(pullRequestCommandName(command))"
+				)
+			}
+			.padding(.leading, 12)
+		}
+
+		if !command.triggers.addable.isEmpty {
+			PopUpMenuButton("Add Condition") {
+				for trigger in command.triggers.addable {
+					PopUpMenuAction("When \(trigger.condition)") {
+						store.send(.setPullRequestCommandTrigger(command.id, trigger, isOn: true))
+					}
+				}
+			}
+		}
 	}
 
 	private func movePullRequestCommandButton(

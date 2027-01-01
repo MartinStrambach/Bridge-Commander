@@ -4,30 +4,44 @@ import Foundation
 /// An entry the user added to the pull request menu: a name, and what Claude is asked when it is
 /// chosen. The prompt takes the same placeholders as `PullRequestPrompts`.
 public struct PullRequestCommand: Codable, Equatable, Identifiable, Sendable {
+	private enum CodingKeys: CodingKey {
+		case id, title, prompt, triggers
+	}
+
 	public let id: UUID
 	/// Both kept as typed, so that a field being cleared and written anew stays clear.
 	public var title: String
 	public var prompt: String
-	/// Nil for one that is only run when chosen.
-	public var trigger: PullRequestTrigger?
+	/// What all has to be so for it to run by itself; empty for one that is only run when chosen.
+	public var triggers: Set<PullRequestTrigger>
 
-	public init(id: UUID, title: String = "", prompt: String = "", trigger: PullRequestTrigger? = nil) {
+	public init(id: UUID, title: String = "", prompt: String = "", triggers: Set<PullRequestTrigger> = []) {
 		self.id = id
 		self.title = title
 		self.prompt = prompt
-		self.trigger = trigger
+		self.triggers = triggers
 	}
 
 	/// A missing text reads as empty: failing would take the other commands and the hidden entries,
-	/// or the whole backup file, with it. So would a trigger this version does not know, which reads
-	/// as none.
+	/// or the whole backup file, with it. So would a trigger this version does not know, with which
+	/// the command reads as having none: without that one alone it would run when it was not to.
 	public init(from decoder: any Decoder) throws {
 		let container = try decoder.container(keyedBy: CodingKeys.self)
 		id = try container.decode(UUID.self, forKey: .id)
 		title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
 		prompt = try container.decodeIfPresent(String.self, forKey: .prompt) ?? ""
-		trigger = try container.decodeIfPresent(String.self, forKey: .trigger)
-			.flatMap(PullRequestTrigger.init(rawValue:))
+		let names = try container.decodeIfPresent([String].self, forKey: .triggers) ?? []
+		let known = names.compactMap(PullRequestTrigger.init(rawValue:))
+		triggers = known.count == names.count ? Set(known) : []
+	}
+
+	public func encode(to encoder: any Encoder) throws {
+		var container = encoder.container(keyedBy: CodingKeys.self)
+		try container.encode(id, forKey: .id)
+		try container.encode(title, forKey: .title)
+		try container.encode(prompt, forKey: .prompt)
+		// Not as the set, whose order changes from one launch to the next.
+		try container.encode(triggers.ordered, forKey: .triggers)
 	}
 
 	/// The title on one line: an imported one can hold line breaks.
