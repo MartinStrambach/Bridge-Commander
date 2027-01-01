@@ -3,6 +3,7 @@ import AppUI
 import ComposableArchitecture
 import CreateWorktreeFeature
 import GitActionsMenu
+import GitCore
 import GitGraphFeature
 import GitHosting
 import PullRequestMenu
@@ -227,8 +228,8 @@ struct RepositoryRowView: View {
 							}
 							.foregroundStyle(.secondary)
 
-							if store.gitActionsMenu.isMergeInProgress {
-								RowChip(systemImage: "arrow.triangle.merge", text: "Merge", color: .statusWarning)
+							if let operation = store.gitActionsMenu.ongoingOperation {
+								RowChip(systemImage: "arrow.triangle.merge", text: operation.title, color: .statusWarning)
 							}
 
 							if !store.hasRemoteBranch {

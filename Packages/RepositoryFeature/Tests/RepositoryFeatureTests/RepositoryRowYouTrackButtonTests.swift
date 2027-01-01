@@ -107,7 +107,7 @@ struct RepositoryRowYouTrackButtonTests {
 		}
 		store.exhaustivity = .off
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head master"), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head master"), nil))
 		await store.finish()
 
 		#expect(store.state.ticketId == nil)

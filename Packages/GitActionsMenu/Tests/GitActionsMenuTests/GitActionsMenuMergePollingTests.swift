@@ -1,5 +1,6 @@
 import ComposableArchitecture
 import Foundation
+import GitCore
 import Testing
 @testable import GitActionsMenu
 
@@ -28,8 +29,8 @@ struct GitActionsMenuMergePollingTests {
 			$0.continuousClock = clock
 		}
 
-		await store.send(.didCheckGitStatus(isMergeInProgress: true)) {
-			$0.isMergeInProgress = true
+		await store.send(.didCheckGitStatus(.merge)) {
+			$0.ongoingOperation = .merge
 		}
 
 		// Merge still in progress: a poll tick must not emit anything.
@@ -40,7 +41,7 @@ struct GitActionsMenuMergePollingTests {
 		await clock.advance(by: .seconds(2))
 
 		await store.receive(\.didCheckGitStatus) {
-			$0.isMergeInProgress = false
+			$0.ongoingOperation = nil
 		}
 	}
 }

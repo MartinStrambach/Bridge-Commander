@@ -9,7 +9,8 @@ import GitCore
 public struct GitActionsMenuReducer {
 	@ObservableState
 	public struct State: Equatable {
-		public var isMergeInProgress = false
+		/// The merge, rebase or `git am` under way. Changed through `setOngoingOperation`.
+		public var ongoingOperation: GitOngoingOperation?
 		/// Write through `setCurrentBranch` — the stash button keeps its own copy to look
 		/// stashes up by branch, and it has to move with this one.
 		public private(set) var currentBranch: String
@@ -26,11 +27,21 @@ public struct GitActionsMenuReducer {
 		var pushButton: PushButtonReducer.State
 		var mergeMasterButton: MergeMasterButtonReducer.State
 		var checkoutDefaultBranchButton: CheckoutDefaultBranchButtonReducer.State
-		var abortMergeButton: AbortMergeButtonReducer.State
+		var abortButton: AbortButtonReducer.State
 		@Presents
 		var alert: ScrollableAlertReducer.State?
 		/// The branch a "Push Failed" alert offers to force-push; its Force Push button pushes this.
 		var forcePushOffer: GitRejectedPush?
+
+		/// Whether any of them is under way; all hold back the same things.
+		public var isMergeInProgress: Bool {
+			ongoingOperation != nil
+		}
+
+		/// For the merge banner beside the menu, which offers the same abort.
+		public var isAborting: Bool {
+			abortButton.abortingOperation != nil
+		}
 
 		fileprivate var isLoaded = false
 
@@ -49,7 +60,7 @@ public struct GitActionsMenuReducer {
 				repositoryPath: repositoryPath,
 				defaultBranch: defaultBranch
 			)
-			self.abortMergeButton = AbortMergeButtonReducer.State(repositoryPath: repositoryPath)
+			self.abortButton = AbortButtonReducer.State(repositoryPath: repositoryPath)
 			self.stashButton = StashButtonReducer.State(repositoryPath: repositoryPath, currentBranch: currentBranch)
 			self.discardButton = DiscardButtonReducer.State(repositoryPath: repositoryPath)
 		}
@@ -63,6 +74,14 @@ public struct GitActionsMenuReducer {
 		public mutating func setCurrentBranch(_ branch: String) {
 			currentBranch = branch
 			stashButton.currentBranch = branch
+		}
+
+		/// Updates the operation under way. A question whether to abort the one before goes with it.
+		public mutating func setOngoingOperation(_ operation: GitOngoingOperation?) {
+			if operation != ongoingOperation {
+				abortButton.confirmationDialog = nil
+			}
+			ongoingOperation = operation
 		}
 
 		/// Updates the configured default branch and keeps the merge and checkout buttons in sync.
@@ -80,13 +99,13 @@ public struct GitActionsMenuReducer {
 		/// Merge status is owned by the parent: `RepositoryRowReducer` probes the repository once
 		/// per status fetch and feeds the result in here, rather than the menu running the same
 		/// filesystem check a second time on every refresh.
-		case didCheckGitStatus(isMergeInProgress: Bool)
+		case didCheckGitStatus(GitOngoingOperation?)
 		case fetchButton(FetchButtonReducer.Action)
 		case pullButton(PullButtonReducer.Action)
 		case pushButton(PushButtonReducer.Action)
 		case mergeMasterButton(MergeMasterButtonReducer.Action)
 		case checkoutDefaultBranchButton(CheckoutDefaultBranchButtonReducer.Action)
-		case abortMergeButton(AbortMergeButtonReducer.Action)
+		case abortButton(AbortButtonReducer.Action)
 		case stashButton(StashButtonReducer.Action)
 		case discardButton(DiscardButtonReducer.Action)
 		case alert(PresentationAction<ScrollableAlertReducer.Action>)
@@ -120,8 +139,8 @@ public struct GitActionsMenuReducer {
 			CheckoutDefaultBranchButtonReducer()
 		}
 
-		Scope(\.abortMergeButton, action: \.abortMergeButton) {
-			AbortMergeButtonReducer()
+		Scope(\.abortButton, action: \.abortButton) {
+			AbortButtonReducer()
 		}
 
 		Scope(\.stashButton, action: \.stashButton) {
@@ -270,14 +289,18 @@ public struct GitActionsMenuReducer {
 				}
 				return refreshStashStatusEffect
 
-			case let .abortMergeButton(.abortMergeCompleted(success, error)):
+			case let .abortButton(.abortCompleted(operation, success, error)):
 				if let error {
-					state.alert = ScrollableAlertReducer.State(title: "Abort Merge Failed", message: error, isError: true)
+					state.alert = ScrollableAlertReducer.State(
+						title: "Abort \(operation.title) Failed",
+						message: error,
+						isError: true
+					)
 				}
 				else if success {
 					state.alert = ScrollableAlertReducer.State(
-						title: "Merge Aborted",
-						message: "The merge has been successfully aborted.",
+						title: "\(operation.title) Aborted",
+						message: "The \(operation.name) has been successfully aborted.",
 						isError: false
 					)
 				}
@@ -385,19 +408,21 @@ public struct GitActionsMenuReducer {
 			case .refresh:
 				return refreshStashStatusEffect
 
-			case let .didCheckGitStatus(isMergeInProgress):
-				state.isMergeInProgress = isMergeInProgress
-				guard isMergeInProgress else {
+			case let .didCheckGitStatus(operation):
+				state.setOngoingOperation(operation)
+				guard let operation else {
 					return .cancel(id: CancelID.mergeStatusPolling(state.repositoryPath))
 				}
 				// A merge can be finished (or aborted) from the embedded terminal, where
-				// no app action fires. Poll the cheap MERGE_HEAD file check until the
-				// operation ends so the banner clears without waiting for the periodic refresh.
+				// no app action fires. Poll the cheap file check until the operation ends, or
+				// gives way to the other one, so the banner follows without waiting for the
+				// periodic refresh.
 				return .run { [path = state.repositoryPath, clock] send in
 					while true {
 						try await clock.sleep(for: .seconds(2))
-						if !GitMergeDetector.isGitOperationInProgress(at: path) {
-							await send(.didCheckGitStatus(isMergeInProgress: false))
+						let current = GitMergeDetector.ongoingOperation(at: path)
+						if current != operation {
+							await send(.didCheckGitStatus(current))
 							return
 						}
 					}

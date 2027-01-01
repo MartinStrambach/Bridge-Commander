@@ -95,8 +95,8 @@ public struct RepositoryDetailView: View {
 			Divider()
 
 			// Merge Status Banner
-			if store.mergeStatus.isMergeInProgress {
-				MergeStatusBannerView(store: store.scope(\.mergeStatus, action: \.mergeStatus))
+			if let operation = store.mergeStatus.ongoingOperation {
+				MergeStatusBannerView(operation: operation, store: store.scope(\.mergeStatus, action: \.mergeStatus))
 			}
 
 			// Main Content

@@ -1,5 +1,6 @@
 import AppUI
 import ComposableArchitecture
+import GitCore
 import Testing
 @testable import GitActionsMenu
 
@@ -35,13 +36,13 @@ struct GitActionsMenuEntriesTests {
 		}.prefix(3) == ["Fetch", "Pull", "Push"])
 	}
 
-	@Test("during a merge only aborting it and the remote actions are offered")
-	func mergeInProgress() {
+	@Test("during a merge or rebase only aborting it and the remote actions are offered", arguments: GitOngoingOperation.allCases)
+	func mergeInProgress(operation: GitOngoingOperation) {
 		#expect(titles {
 			$0.hasRemoteBranch = true
-			$0.isMergeInProgress = true
+			$0.ongoingOperation = operation
 			$0.stashButton.hasChanges = true
-		} == ["Abort Merge", "Fetch", "Pull"])
+		} == ["Abort \(operation.title)", "Fetch", "Pull"])
 	}
 
 	@Test("changes offer stashing and discarding")

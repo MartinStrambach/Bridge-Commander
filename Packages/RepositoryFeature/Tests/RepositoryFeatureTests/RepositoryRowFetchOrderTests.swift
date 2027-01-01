@@ -22,8 +22,8 @@ struct RepositoryRowFetchOrderTests {
 			return Self.pullRequest(number: branch == "feature-a" ? 1 : 2, pipeline: .running)
 		}
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head feature-a"), false))
-		await store.send(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: "# branch.head feature-b"), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head feature-a"), nil))
+		await store.send(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: "# branch.head feature-b"), nil))
 		await store.receive(\.didFetchPullRequest)
 		#expect(store.state.prUrl == Self.pullRequest(number: 2).url)
 
@@ -48,8 +48,8 @@ struct RepositoryRowFetchOrderTests {
 			return Self.pullRequest(number: 1, pipeline: .success)
 		}
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head feature-a"), false))
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head feature-a"), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head feature-a"), nil))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head feature-a"), nil))
 		await store.receive(\.didFetchPullRequest)
 		#expect(store.state.pipelineState == .success)
 
@@ -77,8 +77,8 @@ struct RepositoryRowFetchOrderTests {
 			return Self.issue(state: .inProgress)
 		}
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-1_first"), false))
-		await store.send(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: "# branch.head LS-2_second"), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-1_first"), nil))
+		await store.send(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: "# branch.head LS-2_second"), nil))
 		await store.receive(\.didFetchYouTrack)
 		#expect(store.state.ticketState == .inProgress)
 

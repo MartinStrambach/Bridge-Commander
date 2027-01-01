@@ -85,8 +85,8 @@ struct TerminalPanelView: View {
 			// beside this banner acts on, and which is re-synced on every merge-status report
 			// from the opened row. `activeRowStore?.gitActionsMenu` would be equivalent now
 			// that the row is a store — this keeps banner and menu on one source.
-			if store.gitActionsMenu?.isMergeInProgress == true {
-				mergeStatusBanner
+			if let operation = store.gitActionsMenu?.ongoingOperation {
+				mergeStatusBanner(operation)
 			}
 			if store.activeRepositoryPath != nil {
 				tabBar
@@ -380,18 +380,26 @@ struct TerminalPanelView: View {
 
 	// MARK: - Merge Status Banner
 
-	private var mergeStatusBanner: some View {
+	private func mergeStatusBanner(_ operation: GitOngoingOperation) -> some View {
 		BannerView(
 			icon: "arrow.triangle.merge",
-			title: "Merge in Progress",
+			title: "\(operation.title) in Progress",
 			actionLabel: "Finish Merge",
 			actionSystemImage: "checkmark.circle",
 			actionHelp: "Complete merge with git commit --no-edit",
-			isLoading: store.isFinishingMerge,
-			onAction: {
+			destructiveActionLabel: "Abort \(operation.title)",
+			destructiveActionSystemImage: "xmark.circle",
+			destructiveActionHelp: "Go back to before the \(operation.name) with git \(operation.rawValue) --abort",
+			isLoading: store.isFinishingMerge || store.gitActionsMenu?.isAborting == true,
+			// A commit finishes only a merge.
+			onAction: operation == .merge ? {
 				if let path = store.activeRepositoryPath {
 					store.send(.finishMergeButtonTapped(repositoryPath: path))
 				}
+			} : nil,
+			// The menu in the toolbar asks, aborts and reports.
+			onDestructiveAction: {
+				store.send(.gitActionsMenu(.abortButton(.abortTapped(operation))))
 			}
 		)
 	}

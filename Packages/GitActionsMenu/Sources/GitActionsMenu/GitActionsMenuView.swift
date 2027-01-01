@@ -57,9 +57,9 @@ public extension Store where State == GitActionsMenuReducer.State, Action == Git
 extension Store where State == GitActionsMenuReducer.State, Action == GitActionsMenuReducer.Action {
 	@PopUpMenuBuilder
 	var menuEntries: [PopUpMenuEntry] {
-		if self.isMergeInProgress {
-			PopUpMenuAction("Abort Merge", systemImage: "xmark.circle", isDestructive: true) {
-				self.send(.abortMergeButton(.abortMergeTapped))
+		if let operation = self.ongoingOperation {
+			PopUpMenuAction("Abort \(operation.title)", systemImage: "xmark.circle", isDestructive: true) {
+				self.send(.abortButton(.abortTapped(operation)))
 			}
 		}
 
@@ -179,6 +179,9 @@ private struct GitActionsMenuPresentations: ViewModifier {
 			.confirmationDialog(
 				$store.scope(\.stashButton.$confirmationDialog, action: \.stashButton.confirmationDialog)
 			)
+			.confirmationDialog(
+				$store.scope(\.abortButton.$confirmationDialog, action: \.abortButton.confirmationDialog)
+			)
 	}
 }
 
@@ -222,8 +225,12 @@ extension GitActionsMenuReducer.State {
 				helpText: "Checking out \(defaultBranchName) branch..."
 			)
 		}
-		if abortMergeButton.isAbortingMerge {
-			return GitRunningOperation(text: "Aborting...", color: .statusError, helpText: "Aborting merge...")
+		if let operation = abortButton.abortingOperation {
+			return GitRunningOperation(
+				text: "Aborting...",
+				color: .statusError,
+				helpText: "Aborting \(operation.name)..."
+			)
 		}
 		if let operation = stashButton.operation {
 			return GitRunningOperation(

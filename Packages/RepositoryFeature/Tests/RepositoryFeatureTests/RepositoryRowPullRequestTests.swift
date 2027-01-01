@@ -205,7 +205,7 @@ struct RepositoryRowPullRequestTests {
 	func failedFetchKeepsState() async {
 		let store = makeFailingFetchStore(state: makePopulatedRow())
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-1234_feature"), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-1234_feature"), nil))
 		await store.finish()
 
 		#expect(store.state.prUrl == "https://gitlab.com/g/app/-/merge_requests/7")
@@ -222,7 +222,7 @@ struct RepositoryRowPullRequestTests {
 	func branchSwitchClearsStateDespiteFailedFetch() async {
 		let store = makeFailingFetchStore(state: makePopulatedRow())
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-9999_other"), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-9999_other"), nil))
 		await store.finish()
 
 		#expect(store.state.prUrl == nil)
@@ -241,7 +241,7 @@ struct RepositoryRowPullRequestTests {
 	func failedFetchSetsErrorMessage() async {
 		let store = makeFailingFetchStore(state: makeRow())
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-1234_feature"), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-1234_feature"), nil))
 		await store.receive(\.didFetchPullRequestFailed)
 
 		#expect(store.state.prFetchError == "GitLab MR fetch failed: HTTP 500")
@@ -252,7 +252,7 @@ struct RepositoryRowPullRequestTests {
 	func unauthorizedFetchHintsAtSettings() async {
 		let store = makeFailingFetchStore(state: makeRow(), error: .httpFailure(statusCode: 401))
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-1234_feature"), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-1234_feature"), nil))
 		await store.receive(\.didFetchPullRequestFailed)
 
 		#expect(store.state.prFetchError == "GitLab MR fetch failed: HTTP 401 — check your token in Settings")
@@ -263,7 +263,7 @@ struct RepositoryRowPullRequestTests {
 	func inaccessibleProjectSetsErrorMessage() async {
 		let store = makeFailingFetchStore(state: makeRow(), error: .unauthenticated(reason: nil))
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-1234_feature"), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-1234_feature"), nil))
 		await store.receive(\.didFetchPullRequestFailed)
 
 		#expect(
@@ -278,7 +278,7 @@ struct RepositoryRowPullRequestTests {
 		let reason = "The 'acme' organization forbids access via a fine-grained personal access token."
 		let store = makeFailingFetchStore(state: makeRow(), error: .unauthenticated(reason: reason))
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-1234_feature"), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-1234_feature"), nil))
 		await store.receive(\.didFetchPullRequestFailed)
 
 		#expect(
@@ -291,7 +291,7 @@ struct RepositoryRowPullRequestTests {
 	func missingTokenShowsNoError() async {
 		let store = makeFailingFetchStore(state: makeRow(), error: .missingToken)
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-1234_feature"), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-1234_feature"), nil))
 		await store.finish()
 		// Apply anything the effects did send, so the nil below can't pass on a
 		// buffered-but-unapplied failure action.
@@ -321,7 +321,7 @@ struct RepositoryRowPullRequestTests {
 		// could only be the stale one.
 		let store = makeFailingFetchStore(state: row, error: .missingToken)
 
-		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-9999_other"), false))
+		await store.send(.didFetchStatus(GitPorcelainStatus(parsing: "# branch.head LS-9999_other"), nil))
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
 

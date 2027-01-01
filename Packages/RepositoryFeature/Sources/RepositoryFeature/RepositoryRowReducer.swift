@@ -253,9 +253,9 @@ struct RepositoryRowReducer {
 		/// terminal, an edit, a commit, a fetch. Unlike `refresh`, it asks the network only when the
 		/// branch or its upstream moved — it can arrive on every save.
 		case changedOnDisk(GitRepositoryChange.Kind)
-		case didFetchStatus(GitPorcelainStatus, Bool)
+		case didFetchStatus(GitPorcelainStatus, GitOngoingOperation?)
 		/// `didFetchStatus` for a fetch started by `changedOnDisk`.
-		case didFetchStatusAfterChangeOnDisk(GitPorcelainStatus, Bool)
+		case didFetchStatusAfterChangeOnDisk(GitPorcelainStatus, GitOngoingOperation?)
 		/// `ticketId` is the ticket the fetch asked about; an answer for another one is dropped.
 		case didFetchYouTrack(IssueDetails?, ticketId: String?)
 		/// `branch` is the branch the fetch asked about; an answer for another one is dropped.
@@ -425,12 +425,12 @@ struct RepositoryRowReducer {
 				}
 				return fetchBranchInfo(for: &state, afterChangeOnDisk: true)
 
-			case let .didFetchStatus(status, isMerge):
+			case let .didFetchStatus(status, operation):
 				state.isRefreshingStatus = false
-				return applyStatus(status, isMerge: isMerge, afterChangeOnDisk: false, to: &state)
+				return applyStatus(status, ongoingOperation: operation, afterChangeOnDisk: false, to: &state)
 
-			case let .didFetchStatusAfterChangeOnDisk(status, isMerge):
-				return applyStatus(status, isMerge: isMerge, afterChangeOnDisk: true, to: &state)
+			case let .didFetchStatusAfterChangeOnDisk(status, operation):
+				return applyStatus(status, ongoingOperation: operation, afterChangeOnDisk: true, to: &state)
 
 			case let .didFetchYouTrack(details, ticketId):
 				// The row moved to another ticket while this was in flight; `applyStatus` already
@@ -494,7 +494,7 @@ struct RepositoryRowReducer {
 
 			case let .gitActionsMenu(action):
 				switch action {
-				case .abortMergeButton(.abortMergeCompleted),
+				case .abortButton(.abortCompleted),
 				     .checkoutDefaultBranchButton(.checkoutAndPullCompleted),
 				     .checkoutDefaultBranchButton(.checkoutCompleted),
 				     .discardButton(.discardCompleted),
@@ -595,7 +595,7 @@ struct RepositoryRowReducer {
 	/// or its upstream moved.
 	private func applyStatus(
 		_ status: GitPorcelainStatus,
-		isMerge: Bool,
+		ongoingOperation: GitOngoingOperation?,
 		afterChangeOnDisk: Bool,
 		to state: inout State
 	) -> EffectOf<RepositoryRowReducer> {
@@ -604,7 +604,7 @@ struct RepositoryRowReducer {
 		// now takes the answer from here instead. Sent before the success guard so the
 		// banner still clears when the status fetch itself fails.
 		let syncMergeStatus: EffectOf<RepositoryRowReducer> =
-			.send(.gitActionsMenu(.didCheckGitStatus(isMergeInProgress: isMerge)))
+			.send(.gitActionsMenu(.didCheckGitStatus(ongoingOperation)))
 		// Sent after this reduce has written the branch, so the check reads under the new one.
 		let pendingStashCheck: EffectOf<RepositoryRowReducer> =
 			state.isStashCheckPending ? .send(.gitActionsMenu(.refresh)) : .none
@@ -636,6 +636,7 @@ struct RepositoryRowReducer {
 		let upstreamMoved = status.hasRemoteBranch != state.hasRemoteBranch
 			|| status.behindCount != state.commitsBehindCount
 			|| status.unpushedCount < state.unpushedCommitCount
+		let isMerge = ongoingOperation != nil
 		let unstaged = isMerge ? 0 : status.unstagedCount
 		let staged = isMerge ? 0 : status.stagedCount
 		// Failed YouTrack/PR fetches keep last-known state, so it must be dropped
@@ -737,11 +738,11 @@ struct RepositoryRowReducer {
 		state.isRefreshingStatus = reportsAsRefresh
 		return .run { [path = state.path, fix = state.fixAwaitingStatus] send in
 			let info = await gitClient.getCurrentBranch(at: path)
-			let isMerge = GitMergeDetector.isGitOperationInProgress(at: path)
+			let operation = GitMergeDetector.ongoingOperation(at: path)
 			await send(
 				reportsAsRefresh
-					? .didFetchStatus(info, isMerge)
-					: .didFetchStatusAfterChangeOnDisk(info, isMerge)
+					? .didFetchStatus(info, operation)
+					: .didFetchStatusAfterChangeOnDisk(info, operation)
 			)
 			if let fix {
 				await send(.automaticFixDue(fix))

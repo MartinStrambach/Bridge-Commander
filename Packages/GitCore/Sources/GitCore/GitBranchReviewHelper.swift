@@ -30,7 +30,7 @@ public nonisolated enum GitBranchReviewHelper {
 					base: base,
 					files: files,
 					branch: status.branch,
-					isRebaseInProgress: GitMergeDetector.isRebaseInProgress(at: path),
+					isRebaseInProgress: GitMergeDetector.ongoingOperation(at: path) == .rebase,
 					isMergeInProgress: GitMergeDetector.isMergeInProgress(at: path),
 					unpushedCount: status.unpushedCount
 				)
