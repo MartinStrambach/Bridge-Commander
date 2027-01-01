@@ -3,6 +3,10 @@ import ProcessExecution
 
 public nonisolated enum GitStagingHelper {
 
+	/// Makes git take the paths of a command as names. It reads them as patterns otherwise, and an
+	/// action on `[id].txt` also reaches `i.txt` (`git add -f` even when it is ignored).
+	private static let literalPaths = "--literal-pathspecs"
+
 	// MARK: - Fetch File Changes
 
 	public static func fetchFileChanges(at path: String) async -> GitFileChanges {
@@ -129,9 +133,7 @@ public nonisolated enum GitStagingHelper {
 		// Build arguments with all file paths
 		// Use -f to handle tracked files that match .gitignore patterns (git add exits 1 with a
 		// warning for these even though it stages them successfully).
-		// The paths are names, not patterns: without --literal-pathspecs `[id].txt` also stages `i.txt`,
-		// which -f does even when it is ignored.
-		let arguments = ["--literal-pathspecs", "add", "-f", "--"] + filePaths
+		let arguments = [literalPaths, "add", "-f", "--"] + filePaths
 		let result = await ProcessRunner.runGit(arguments: arguments, at: repositoryPath)
 		guard result.success else {
 			throw GitError.stagingFailed("Failed to stage files")
@@ -146,7 +148,7 @@ public nonisolated enum GitStagingHelper {
 		}
 
 		// Build arguments with all file paths
-		let arguments = ["reset", "HEAD", "--"] + filePaths
+		let arguments = [literalPaths, "reset", "HEAD", "--"] + filePaths
 		let result = await ProcessRunner.runGit(arguments: arguments, at: repositoryPath)
 		guard result.success else {
 			throw GitError.stagingFailed("Failed to unstage files")
@@ -217,7 +219,7 @@ public nonisolated enum GitStagingHelper {
 		}
 
 		// Restore from index (not HEAD) so staged changes are preserved
-		let arguments = ["checkout", "--"] + filePaths
+		let arguments = [literalPaths, "checkout", "--"] + filePaths
 		let result = await ProcessRunner.runGit(arguments: arguments, at: repositoryPath)
 		guard result.success else {
 			throw GitError.stagingFailed("Failed to discard changes")
@@ -231,7 +233,7 @@ public nonisolated enum GitStagingHelper {
 			return
 		}
 
-		let arguments = ["rm", "--force", "--"] + filePaths
+		let arguments = [literalPaths, "rm", "--force", "--"] + filePaths
 		let result = await ProcessRunner.runGit(arguments: arguments, at: repositoryPath)
 		guard result.success else {
 			throw GitError.stagingFailed("Failed to delete conflicted files")
