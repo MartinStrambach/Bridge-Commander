@@ -36,6 +36,15 @@ public enum PullRequestProblem: Equatable, Sendable {
 		}
 	}
 
+	/// What hides it from the menu.
+	var menuEntry: PullRequestMenuItems.DefaultEntry {
+		switch self {
+		case .conflicts: .conflicts
+		case .failedPipeline: .failedPipeline
+		case .unresolvedDiscussions: .unresolvedDiscussions
+		}
+	}
+
 	var systemImage: String {
 		switch self {
 		case .conflicts: "arrow.triangle.merge"
@@ -80,7 +89,28 @@ extension [PullRequestProblem] {
 	}
 }
 
+extension PullRequestCommand {
+	/// The prompt for the PR/MR in `details`, or `nil` when its address is no web link.
+	func claudePrompt(for details: PullRequestDetails) -> String? {
+		placeholderValues(
+			url: details.url,
+			pipelineUrl: details.pipeline?.url,
+			headCommit: details.headCommit,
+			provider: details.provider
+		)
+		.map { prompt(value: $0) }
+	}
+}
+
 extension AutomaticFixKind {
+	/// What hides it from the menu.
+	var menuEntry: PullRequestMenuItems.DefaultEntry {
+		switch self {
+		case .conflicts: .automaticConflicts
+		case .failedPipeline: .automaticFailedPipeline
+		}
+	}
+
 	var prompt: PullRequestPrompts.Kind {
 		switch self {
 		case .conflicts: .automaticConflicts
@@ -119,19 +149,31 @@ private extension PullRequestPrompts {
 		headCommit: String?,
 		provider: PullRequestProvider?
 	) -> String? {
-		guard let link = webLink(url) else {
-			return nil
-		}
+		placeholderValues(url: url, pipelineUrl: pipelineUrl, headCommit: headCommit, provider: provider)
+			.map { prompt(for: kinds, value: $0) }
+	}
+}
 
-		let isGitLab = provider == .gitlab
-		return prompt(for: kinds) { placeholder in
-			switch placeholder {
-			case .url: link
-			case .pipeline: pipelineUrl.flatMap(webLink)
-			case .commit: headCommit.flatMap(commitHash)
-			case .request: isGitLab ? "merge request" : "pull request"
-			case .tool: isGitLab ? "glab" : "gh"
-			}
+/// What the placeholders of a prompt about the PR/MR at `url` stand for, each checked before it is
+/// typed into a terminal; `nil` when `url` is no web link.
+private func placeholderValues(
+	url: String,
+	pipelineUrl: String?,
+	headCommit: String?,
+	provider: PullRequestProvider?
+) -> ((PullRequestPrompts.Placeholder) -> String?)? {
+	guard let link = webLink(url) else {
+		return nil
+	}
+
+	let isGitLab = provider == .gitlab
+	return { placeholder in
+		switch placeholder {
+		case .url: link
+		case .pipeline: pipelineUrl.flatMap(webLink)
+		case .commit: headCommit.flatMap(commitHash)
+		case .request: isGitLab ? "merge request" : "pull request"
+		case .tool: isGitLab ? "glab" : "gh"
 		}
 	}
 }

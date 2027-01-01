@@ -2001,8 +2001,9 @@ private func forgetAutomaticFixes(
 	}
 }
 
-/// Starts Claude on the row's conflicts or failed pipeline, if that is still due and no Claude is at
-/// work in the folder, where two would undo each other's changes. The next refresh asks again.
+/// Starts Claude on the row's conflicts, failed pipeline or a command of the user's, if that is still
+/// due and no Claude is at work in the folder, where two would undo each other's changes. The next
+/// refresh asks again.
 private func startAutomaticFix(_ fix: DueFix, for path: String, now: Date, in state: inout RepositoryListReducer.State) {
 	let isBusy = state.terminalSessions.contains { session in
 		session.repositoryPath == path && (

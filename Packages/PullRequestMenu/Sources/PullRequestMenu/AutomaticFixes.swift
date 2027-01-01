@@ -1,9 +1,10 @@
 import ComposableArchitecture
 import Foundation
+import Settings
 
-/// What Claude can be started on without being asked each time. With both on, the conflicts come
-/// first: the rebase that resolves them starts a new pipeline anyway.
-public nonisolated enum AutomaticFixKind: String, CaseIterable, Codable, CodingKeyRepresentable, Sendable {
+/// What the app itself can have Claude fix without being asked each time. With both on, the
+/// conflicts come first: the rebase that resolves them starts a new pipeline anyway.
+public nonisolated enum AutomaticFixKind: String, CaseIterable, Sendable {
 	case conflicts
 	case failedPipeline
 
@@ -22,13 +23,58 @@ public nonisolated enum AutomaticFixKind: String, CaseIterable, Codable, CodingK
 	}
 }
 
+/// What Claude can be started on without being asked each time: a fix of the app's own, or one of
+/// the user's commands that has triggers.
+public nonisolated enum AutomaticTask: Codable, CodingKeyRepresentable, Hashable, RawRepresentable, Sendable {
+	case fix(AutomaticFixKind)
+	case command(PullRequestCommand.ID)
+
+	static let conflicts = Self.fix(.conflicts)
+	static let failedPipeline = Self.fix(.failedPipeline)
+
+	private static let commandPrefix = "command "
+
+	public init?(rawValue: String) {
+		if let kind = AutomaticFixKind(rawValue: rawValue) {
+			self = .fix(kind)
+		}
+		else if
+			rawValue.hasPrefix(Self.commandPrefix),
+			let id = UUID(uuidString: String(rawValue.dropFirst(Self.commandPrefix.count)))
+		{
+			self = .command(id)
+		}
+		else {
+			return nil
+		}
+	}
+
+	/// What `automaticFixes.json` has it under.
+	public var rawValue: String {
+		switch self {
+		case let .fix(kind): kind.rawValue
+		case let .command(id): Self.commandPrefix + id.uuidString
+		}
+	}
+}
+
 /// What Claude is started on by itself for one PR/MR.
 public nonisolated struct AutomaticFixes: Codable, Equatable, Sendable {
 	struct Fix: Codable, Equatable, Sendable {
 		/// How many times in a row Claude was started without the problem being gone since.
 		var attempts = 0
-		/// What Claude was last started on, as `DueFix.occurrence`.
+		/// What Claude was last started on, as `DueFix.occurrence`; only for the app's own fixes.
 		var startedFor: String?
+		/// Nil for the app's own fixes.
+		var command: Command?
+	}
+
+	struct Command: Codable, Equatable, Sendable {
+		/// The triggers it was turned on with. Given others, the command is off, since nobody agreed
+		/// to those.
+		var triggers: PullRequestTriggers
+		/// What met each of them when Claude was last started on it.
+		var startedOn: [PullRequestTrigger: String] = [:]
 	}
 
 	/// Claude pushes its fix, after which the host looks again, so a problem it cannot fix would
@@ -38,8 +84,8 @@ public nonisolated struct AutomaticFixes: Codable, Equatable, Sendable {
 	/// The repository, and the worktree in it (or the repository's own folder) that has the branch.
 	var repositoryPath: String
 	var path: String
-	/// The kinds turned on; one that is off has no entry.
-	var fixes: [AutomaticFixKind: Fix] = [:]
+	/// What is turned on; what is off has no entry.
+	var fixes: [AutomaticTask: Fix] = [:]
 
 	public func isGone(from repositoryPath: String, with paths: Set<String>) -> Bool {
 		self.repositoryPath == repositoryPath && !paths.contains(path)
@@ -60,9 +106,9 @@ nonisolated extension SharedKey where Self == FileStorageKey<[String: AutomaticF
 	}
 }
 
-/// A problem Claude can be started on now.
+/// A problem Claude can be started on now, or a command whose triggers are met.
 public nonisolated struct DueFix: Equatable, Sendable {
-	var kind: AutomaticFixKind
+	var task: AutomaticTask
 	/// Tells this occurrence of the problem from the next one, so that each gets one Claude.
 	var occurrence: String
 }

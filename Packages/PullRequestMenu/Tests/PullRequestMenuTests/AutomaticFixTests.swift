@@ -19,8 +19,8 @@ struct AutomaticFixTests {
 		return store
 	}
 
-	private let dueFailure = DueFix(kind: .failedPipeline, occurrence: "aaa \(prUrl)/checks")
-	private let dueConflicts = DueFix(kind: .conflicts, occurrence: "aaa")
+	private let dueFailure = DueFix(task: .failedPipeline, occurrence: "aaa \(prUrl)/checks")
+	private let dueConflicts = DueFix(task: .conflicts, occurrence: "aaa")
 
 	private func isHeld(_ status: AutomaticFixStatus) -> Bool {
 		if case .held = status { true } else { false }

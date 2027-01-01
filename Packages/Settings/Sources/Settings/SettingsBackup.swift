@@ -1,3 +1,4 @@
+import ComposableArchitecture
 import Foundation
 import GitHosting
 import KeychainStorage
@@ -66,6 +67,9 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 	public var claudeCodeOpeningBehavior: String?
 	/// `PullRequestPrompts.texts`: menu entry to the user's own prompt for it.
 	public var pullRequestPrompts: [String: String]?
+	/// `PullRequestMenuItems.hiddenEntryNames`: the menu's own entries that are hidden.
+	public var pullRequestHiddenEntries: [String]?
+	public var pullRequestCommands: [PullRequestCommand]?
 	public var switchesToOpenBrowserTab: Bool?
 	/// `FileOpenApplications.bundleIdentifiers`: file type to application bundle identifier.
 	public var fileOpenApplications: [String: String]?
@@ -134,6 +138,8 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 		terminalOpeningBehavior = state.terminalOpeningBehavior.rawValue
 		claudeCodeOpeningBehavior = state.claudeCodeOpeningBehavior.rawValue
 		pullRequestPrompts = state.pullRequestPrompts.texts
+		pullRequestHiddenEntries = state.pullRequestMenuItems.hiddenEntryNames
+		pullRequestCommands = state.pullRequestMenuItems.commands.elements
 		switchesToOpenBrowserTab = state.switchesToOpenBrowserTab
 		fileOpenApplications = state.fileOpenApplications.bundleIdentifiers
 
@@ -156,8 +162,8 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 	///
 	/// Plain settings are replaced. Collections are merged instead, so importing a backup does not
 	/// drop what was set up since it was made: repositories missing from the current list are
-	/// appended, group settings and terminal profiles in the file replace those with the same
-	/// path or name and leave the others alone.
+	/// appended, group settings, terminal profiles and pull request commands in the file replace
+	/// those with the same path, name or id and leave the others alone.
 	public func apply(to state: inout SettingsReducer.State) {
 		// Trimmed like a pasted token: a hand-edited file can carry a trailing newline, which
 		// corrupts the Bearer header.
@@ -222,6 +228,14 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 		set(\.$terminalOpeningBehavior, terminalOpeningBehavior.flatMap(TerminalOpeningBehavior.init(rawValue:)), in: &state)
 		set(\.$claudeCodeOpeningBehavior, claudeCodeOpeningBehavior.flatMap(TerminalOpeningBehavior.init(rawValue:)), in: &state)
 		set(\.$pullRequestPrompts, pullRequestPrompts.map(PullRequestPrompts.init(texts:)), in: &state)
+		state.$pullRequestMenuItems.withLock { items in
+			if let pullRequestHiddenEntries {
+				items.hiddenEntries = PullRequestMenuItems(hiddenEntryNames: pullRequestHiddenEntries, commands: []).hiddenEntries
+			}
+			for command in items.changes(from: pullRequestCommands ?? []) {
+				items.commands.updateOrAppend(command)
+			}
+		}
 		set(\.$switchesToOpenBrowserTab, switchesToOpenBrowserTab, in: &state)
 		set(\.$fileOpenApplications, fileOpenApplications.map(FileOpenApplications.init(bundleIdentifiers:)), in: &state)
 
@@ -333,6 +347,12 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 				// The default counts too: it can push where the user's own prompt said not to.
 				commands.append("Prompt for “\(kind.title)”: \(text ?? "the default, in place of yours")")
 			}
+		}
+		for command in state.pullRequestMenuItems.changes(from: pullRequestCommands ?? [])
+			where !command.prompt.allSatisfy(\.isWhitespace) {
+			let name = command.menuTitle.isEmpty ? "without a name" : "“\(command.menuTitle)”"
+			let triggers = command.triggers.isEmpty ? "" : ", by itself when \(command.triggers.condition)"
+			commands.append("Pull request command \(name)\(triggers): \(command.prompt)")
 		}
 		return commands
 	}
