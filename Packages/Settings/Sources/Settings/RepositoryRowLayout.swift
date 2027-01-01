@@ -15,6 +15,7 @@ public enum RepositoryRowItem: String, CaseIterable, Identifiable, Sendable {
 	case copyPath
 	case showInFinder
 	case pullRequest
+	case conflicts
 	case pipeline
 	case fixWithClaude
 	case approval
@@ -60,6 +61,7 @@ public enum RepositoryRowItem: String, CaseIterable, Identifiable, Sendable {
 		case .copyPath: "Copy path"
 		case .showInFinder: "Show in Finder"
 		case .pullRequest: "Pull/merge request"
+		case .conflicts: "Merge conflicts"
 		case .pipeline: "Pipeline status"
 		case .fixWithClaude: "Pull request actions menu"
 		case .approval: "Review approval"
@@ -82,6 +84,7 @@ public enum RepositoryRowItem: String, CaseIterable, Identifiable, Sendable {
 		case .copyPath: "doc.on.doc"
 		case .showInFinder: "folder"
 		case .pullRequest: "arrow.triangle.pull"
+		case .conflicts: "arrow.triangle.merge"
 		case .pipeline: "checkmark.circle"
 		case .fixWithClaude: "wand.and.sparkles"
 		case .approval: "person.crop.circle.badge.checkmark"

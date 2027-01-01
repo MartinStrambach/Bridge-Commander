@@ -1,3 +1,4 @@
+import Foundation
 import GitActionsMenu
 import GitCore
 import GitHosting
@@ -59,10 +60,14 @@ extension RepositoryRowReducer.State {
 		openPullRequest?.mergeTrain
 	}
 
-	/// Whether the open PR/MR conflicts with its target branch; tints the pipeline badge. Nil while
-	/// the host has not worked it out, as after every push.
-	var prHasConflicts: Bool? {
-		openPullRequest?.hasConflicts
+	/// The open PR/MR's page while it conflicts with its target branch. Nil without conflicts, and
+	/// while the host has not worked them out, as after every push.
+	var prConflictsUrl: URL? {
+		guard let openPullRequest, openPullRequest.hasConflicts == true else {
+			return nil
+		}
+
+		return URL(string: openPullRequest.url)
 	}
 
 	/// Nil once merged or closed too: the discussions are no longer actionable.
