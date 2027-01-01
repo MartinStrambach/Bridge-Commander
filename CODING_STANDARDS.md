@@ -214,8 +214,8 @@ judgement those cannot make.
 - **Logic is tested with Swift Testing where it is pure**; code that shells out to git is
   tested against a real temporary repository where the README says so
   (`GitWorktreeCreatorBaseTests`), otherwise verified by a manual run that the PR describes.
-- **The diff passed `make check`**, which builds the app and tests the changed packages and
-  their dependents. A build of the app alone does not compile test targets.
+- **The diff passed `make check`**, which builds the app and tests the changed packages and,
+  where the public API changed, their dependents. A build of the app alone does not compile test targets.
 - **The public repository names no employer, client or internal project.** Sample data,
   comments, tests and READMEs use generic names (`MyApp.app`, `yt.example`); #177 removed
   one that had slipped in.
