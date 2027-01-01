@@ -9,6 +9,8 @@ public struct MergeStatus: Sendable {
 		let repositoryPath: String
 		var isMergeInProgress = false
 		var isLoading = false
+		/// Off while the panel shows the whole branch, where nothing is written to git.
+		var canFinish = true
 	}
 
 	public enum Action {
@@ -27,6 +29,9 @@ public struct MergeStatus: Sendable {
 			switch action {
 			case let .loadStatusResponse(isMergeInProgress):
 				state.isMergeInProgress = isMergeInProgress
+				return .none
+
+			case .finishMergeButtonTapped where !state.canFinish:
 				return .none
 
 			case .finishMergeButtonTapped:

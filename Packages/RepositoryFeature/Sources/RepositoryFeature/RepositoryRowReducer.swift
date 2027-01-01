@@ -359,7 +359,8 @@ struct RepositoryRowReducer {
 			case .openRepositoryDetail:
 				state.repositoryDetail = RepositoryDetail.State(
 					repositoryPath: state.path,
-					iosSubfolderPath: state.iosSubfolderPath
+					iosSubfolderPath: state.iosSubfolderPath,
+					reviewTarget: state.reviewTarget
 				)
 				return .none
 

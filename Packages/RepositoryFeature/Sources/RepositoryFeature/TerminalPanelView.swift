@@ -3,6 +3,7 @@ import AppKit
 import AppUI
 import ComposableArchitecture
 import GitActionsMenu
+import GitCore
 import GitGraphFeature
 import PullRequestMenu
 import StagingFeature
@@ -350,7 +351,8 @@ struct TerminalPanelView: View {
 				if let path = store.activeRepositoryPath {
 					store.send(.stagingButtonTapped(
 						repositoryPath: path,
-						iosSubfolderPath: activeRowStore?.iosSubfolderPath ?? ""
+						iosSubfolderPath: activeRowStore?.iosSubfolderPath ?? "",
+						reviewTarget: activeRowStore?.reviewTarget ?? BranchReviewTarget()
 					))
 				}
 			}

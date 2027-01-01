@@ -13,7 +13,7 @@ struct MergeStatusBannerView: View {
 			actionSystemImage: "checkmark.circle",
 			actionHelp: "Complete merge with git commit --no-edit",
 			isLoading: store.isLoading,
-			onAction: { store.send(.finishMergeButtonTapped) }
+			onAction: store.canFinish ? { store.send(.finishMergeButtonTapped) } : nil
 		)
 	}
 }

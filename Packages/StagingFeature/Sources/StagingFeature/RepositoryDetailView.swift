@@ -20,14 +20,18 @@ public struct RepositoryDetailView: View {
 					.scaledFont(.title2)
 					.fontWeight(.semibold)
 
+				scopePicker
+
 				if store.hasChanges {
 					LineStatsView(addedLines: store.totalAddedLines, removedLines: store.totalRemovedLines)
-						.help("Total added/removed lines across staged and unstaged changes")
+						.help(store.changesScope == .uncommitted
+							? "Total added/removed lines across staged and unstaged changes"
+							: "Total added/removed lines on this branch")
 				}
 
 				Spacer()
 
-				if !store.staged.files.isEmpty {
+				if store.canCommit {
 					Button {
 						store.send(.commitButtonTapped)
 					} label: {
@@ -96,17 +100,18 @@ public struct RepositoryDetailView: View {
 			}
 
 			// Main Content
-			NavigationSplitView(columnVisibility: .constant(.all)) {
-				// Left: File Changes Lists (Staged and Unstaged)
-				VSplitView {
-					FileChangeListView(store: store.scope(\.staged, action: \.staged))
-						.frame(minHeight: 100)
-					FileChangeListView(store: store.scope(\.unstaged, action: \.unstaged))
-						.frame(minHeight: 100)
+			if case let .failure(problem) = store.branchReview {
+				EmptyStateView(
+					title: problem.title,
+					systemImage: "arrow.triangle.branch",
+					description: problem.explanation
+				)
+			}
+			else {
+				if case let .success(review) = store.branchReview {
+					BranchReviewBar(review: review)
 				}
-				.navigationSplitViewColumnWidth(min: 250, ideal: 350, max: 500)
-			} detail: {
-				FileDiffViewerView(store: store.scope(\.diffViewer, action: \.diffViewer))
+				changes
 			}
 		}
 		.task {
@@ -121,6 +126,65 @@ public struct RepositoryDetailView: View {
 		.sheet(item: $store.scope(\.$commitSheet, action: \.commitSheet)) { commitStore in
 			CommitView(store: commitStore)
 		}
+	}
+
+	private var scopePicker: some View {
+		Picker("Changes to show", selection: $store.changesScope.sending(\.scopeChanged)) {
+			ForEach(ChangesScope.allCases, id: \.self) { scope in
+				Text(scope.title).tag(scope)
+			}
+		}
+		.pickerStyle(.segmented)
+		.labelsHidden()
+		.fixedSize()
+		.help("Whole Branch shows everything since the branch left its base branch, uncommitted changes included")
+	}
+
+	private var changes: some View {
+		NavigationSplitView(columnVisibility: .constant(.all)) {
+			// Left: File Changes Lists (Staged and Unstaged, or the branch's files)
+			Group {
+				switch store.changesScope {
+				case .uncommitted:
+					VSplitView {
+						FileChangeListView(store: store.scope(\.staged, action: \.staged))
+							.frame(minHeight: 100)
+						FileChangeListView(store: store.scope(\.unstaged, action: \.unstaged))
+							.frame(minHeight: 100)
+					}
+				case .wholeBranch:
+					FileChangeListView(store: store.scope(\.branch, action: \.branch))
+				}
+			}
+			.navigationSplitViewColumnWidth(min: 250, ideal: 350, max: 500)
+		} detail: {
+			FileDiffViewerView(store: store.scope(\.diffViewer, action: \.diffViewer))
+		}
+	}
+}
+
+// MARK: - Branch Review Bar
+
+/// What the whole branch is compared with, and what to know when reading it.
+private struct BranchReviewBar: View {
+	let review: GitBranchReview
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 4) {
+			Label(review.baseDescription, systemImage: "arrow.triangle.branch")
+				.foregroundStyle(.secondary)
+			ForEach(review.remarks, id: \.self) { remark in
+				Label(remark, systemImage: "exclamationmark.triangle")
+					.foregroundStyle(Color.statusWarning)
+			}
+		}
+		.scaledFont(.caption)
+		.textSelection(.enabled)
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.padding(.horizontal)
+		.padding(.vertical, 6)
+
+		Divider()
 	}
 }
 

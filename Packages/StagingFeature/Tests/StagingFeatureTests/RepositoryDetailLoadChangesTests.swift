@@ -82,7 +82,7 @@ struct RepositoryDetailLoadChangesTests {
 		#expect(store.state.staged.files == [a])
 		#expect(store.state.unstaged.files.isEmpty)
 		#expect(store.state.diffViewer.fileId == a.id)
-		#expect(store.state.diffViewer.fileIsStaged == true)
+		#expect(store.state.diffViewer.fileVersion == .staged)
 	}
 
 	@Test("a refresh that answers while files are being staged leaves the next selection to the list after the stage")
@@ -120,6 +120,6 @@ struct RepositoryDetailLoadChangesTests {
 		#expect(store.state.unstaged.files == [a, c])
 		#expect(store.state.unstaged.selectedFileIds == [c.id])
 		#expect(store.state.diffViewer.fileId == c.id)
-		#expect(store.state.diffViewer.fileIsStaged == false)
+		#expect(store.state.diffViewer.fileVersion == .unstaged)
 	}
 }

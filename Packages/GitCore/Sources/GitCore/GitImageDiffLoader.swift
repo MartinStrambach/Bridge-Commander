@@ -26,6 +26,15 @@ public nonisolated enum GitImageDiffLoader {
 		return await load(sides, at: repositoryPath)
 	}
 
+	/// Loads both versions of an image a branch changed, from `mergeBase` to the working tree.
+	static func load(at repositoryPath: String, file: FileChange, mergeBase: String) async -> ImageDiff? {
+		guard let sides = ImageDiffSides.resolve(for: file, mergeBase: mergeBase) else {
+			return nil
+		}
+
+		return await load(sides, at: repositoryPath)
+	}
+
 	// MARK: - Private Helpers
 
 	private static func load(_ sides: ImageDiffSides, at repositoryPath: String) async -> ImageDiff? {

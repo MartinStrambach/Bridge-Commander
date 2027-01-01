@@ -59,6 +59,7 @@ public nonisolated enum GitHubService {
 			approvals: pullRequest.approvalStatus,
 			hasConflicts: pullRequest.hasConflicts,
 			headCommit: pullRequest.headRefOid,
+			targetBranch: pullRequest.baseRefName,
 			autoMerge: decoded.autoMerge(owner: owner)
 		)
 	}
@@ -87,6 +88,7 @@ public nonisolated enum GitHubService {
 							state
 							isDraft
 							headRefOid
+							baseRefName
 							... @include(if: $mergeState) {
 								id
 								mergeable
@@ -336,6 +338,7 @@ nonisolated struct GitHubPullRequestResponse: Decodable {
 		let state: String
 		let isDraft: Bool?
 		let headRefOid: String?
+		let baseRefName: String?
 		let id: String?
 		let mergeable: String?
 		let statusCheckRollup: StatusCheckRollup?

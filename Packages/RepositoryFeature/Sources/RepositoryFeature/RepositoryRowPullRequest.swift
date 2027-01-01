@@ -1,4 +1,5 @@
 import GitActionsMenu
+import GitCore
 import GitHosting
 import PullRequestMenu
 
@@ -30,6 +31,14 @@ extension RepositoryRowReducer.State {
 	/// commits the branch has beyond this.
 	var prHeadCommit: String? {
 		pullRequest?.headCommit
+	}
+
+	/// What the changes panel compares the whole branch with.
+	var reviewTarget: BranchReviewTarget {
+		BranchReviewTarget(
+			pullRequestTarget: openPullRequest?.targetBranch,
+			configuredDefaultBranch: defaultBranch
+		)
 	}
 
 	var pipelineState: PipelineState? {

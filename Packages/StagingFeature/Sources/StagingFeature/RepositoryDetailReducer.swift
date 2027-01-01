@@ -26,10 +26,20 @@ public struct RepositoryDetail: Sendable {
 	@ObservableState
 	public struct State: Equatable {
 		let repositoryPath: String
+		/// What the whole branch is compared with.
+		let reviewTarget: BranchReviewTarget
+		/// Not `scope`, which would hide the store's own `scope` method.
+		var changesScope = ChangesScope.uncommitted
 		var diffViewer: FileDiffViewer.State
 		var mergeStatus: MergeStatus.State
 		var staged: FileChangeList.State
 		var unstaged: FileChangeList.State
+		/// The whole branch's files.
+		var branch: FileChangeList.State
+		/// What `branch` lists, or why it lists nothing. Nil until the first answer.
+		var branchReview: Result<GitBranchReview, GitBranchReviewProblem>?
+		/// The file that was open when the scope was switched, to open again in the other one.
+		var fileIdToKeep: String?
 		@Presents
 		var alert: ScrollableAlertReducer.State?
 		@Presents
@@ -39,24 +49,42 @@ public struct RepositoryDetail: Sendable {
 		var isLoadingChanges: Bool = false
 		var pendingSelection: PendingSelection?
 
+		/// The files of the scope on screen.
+		private var listedFiles: [FileChange] {
+			switch changesScope {
+			case .uncommitted: staged.files + unstaged.files
+			case .wholeBranch: branch.files
+			}
+		}
+
 		var hasChanges: Bool {
-			!staged.files.isEmpty || !unstaged.files.isEmpty
+			!listedFiles.isEmpty
+		}
+
+		var canCommit: Bool {
+			changesScope == .uncommitted && !staged.files.isEmpty
 		}
 
 		var totalAddedLines: Int {
-			(staged.files + unstaged.files).compactMap(\.addedLines).reduce(0, +)
+			listedFiles.compactMap(\.addedLines).reduce(0, +)
 		}
 
 		var totalRemovedLines: Int {
-			(staged.files + unstaged.files).compactMap(\.removedLines).reduce(0, +)
+			listedFiles.compactMap(\.removedLines).reduce(0, +)
 		}
 
-		public init(repositoryPath: String, iosSubfolderPath: String) {
+		public init(
+			repositoryPath: String,
+			iosSubfolderPath: String,
+			reviewTarget: BranchReviewTarget = BranchReviewTarget()
+		) {
 			self.repositoryPath = repositoryPath
+			self.reviewTarget = reviewTarget
 			self.diffViewer = FileDiffViewer.State(repositoryPath: repositoryPath)
 			self.mergeStatus = MergeStatus.State(repositoryPath: repositoryPath)
 			self.staged = FileChangeList.State(repositoryPath: repositoryPath, iosSubfolderPath: iosSubfolderPath, listType: .staged)
 			self.unstaged = FileChangeList.State(repositoryPath: repositoryPath, iosSubfolderPath: iosSubfolderPath, listType: .unstaged)
+			self.branch = FileChangeList.State(repositoryPath: repositoryPath, iosSubfolderPath: iosSubfolderPath, listType: .branch)
 		}
 	}
 
@@ -72,9 +100,12 @@ public struct RepositoryDetail: Sendable {
 		case diffViewer(FileDiffViewer.Action)
 		case loadChanges
 		case loadChangesResponse(GitFileChanges)
+		case loadBranchResponse(Result<GitBranchReview, GitBranchReviewProblem>)
+		case scopeChanged(ChangesScope)
 		case mergeStatus(MergeStatus.Action)
 		case openTerminalButtonTapped
 		case selectFile(FileChange, isStaged: Bool)
+		case branch(FileChangeList.Action)
 		case staged(FileChangeList.Action)
 		case stageFilesCompleted(PendingSelection)
 		case unstaged(FileChangeList.Action)
@@ -99,6 +130,9 @@ public struct RepositoryDetail: Sendable {
 	@Dependency(GitStagingClient.self)
 	private var gitStagingClient
 
+	@Dependency(GitBranchReviewClient.self)
+	private var gitBranchReviewClient
+
 	@Dependency(GitClient.self)
 	private var gitClient
 
@@ -116,6 +150,7 @@ public struct RepositoryDetail: Sendable {
 	public var body: some Reducer<State, Action> {
 		Scope(\.staged, action: \.staged) { FileChangeList() }
 		Scope(\.unstaged, action: \.unstaged) { FileChangeList() }
+		Scope(\.branch, action: \.branch) { FileChangeList() }
 		Scope(\.diffViewer, action: \.diffViewer) { FileDiffViewer() }
 		Scope(\.mergeStatus, action: \.mergeStatus) { MergeStatus() }
 
@@ -125,7 +160,43 @@ public struct RepositoryDetail: Sendable {
 			     .operationCompleted(.success):
 				return loadChanges(state: &state)
 
+			case let .scopeChanged(scope):
+				guard scope != state.changesScope else {
+					return .none
+				}
+
+				state.changesScope = scope
+				state.mergeStatus.canFinish = scope == .uncommitted
+				state.pendingSelection = nil
+				state.fileIdToKeep = state.diffViewer.fileId ?? state.fileIdToKeep
+				// The base may have moved since the branch was last looked at, so that starts afresh.
+				state.branchReview = nil
+				state.branch.files = []
+				state.branch.selectedFileIds = []
+				state.branch.isLoading = true
+				state.diffViewer.clearSelection()
+				return loadChanges(state: &state)
+
+			case let .loadBranchResponse(result):
+				guard state.changesScope == .wholeBranch else {
+					return .none
+				}
+
+				state.isLoadingChanges = false
+				state.branch.isLoading = false
+				state.branchReview = result
+				let review = try? result.get()
+				state.branch.files = review?.files ?? []
+				state.unpushedCommitsCount = review?.unpushedCount ?? state.unpushedCommitsCount
+				let fileId = state.diffViewer.fileId ?? state.fileIdToKeep
+				state.fileIdToKeep = nil
+				return selectBranchFile(at: state.branch.files.firstIndex { $0.id == fileId } ?? 0, state: &state)
+
 			case let .loadChangesResponse(changes):
+				guard state.changesScope == .uncommitted else {
+					return .none
+				}
+
 				state.isLoadingChanges = false
 				state.staged.isLoading = false
 				state.staged.files = changes.staged
@@ -134,6 +205,16 @@ public struct RepositoryDetail: Sendable {
 				state.unpushedCommitsCount = changes.unpushedCount
 				let pendingSelection = state.pendingSelection
 				state.pendingSelection = nil
+				let fileIdToKeep = state.fileIdToKeep
+				state.fileIdToKeep = nil
+				if pendingSelection == nil, state.diffViewer.fileId == nil, let fileIdToKeep {
+					if let file = changes.unstaged.first(where: { $0.id == fileIdToKeep }) {
+						return .send(.selectFile(file, isStaged: false))
+					}
+					if let file = changes.staged.first(where: { $0.id == fileIdToKeep }) {
+						return .send(.selectFile(file, isStaged: true))
+					}
+				}
 				return handleAutoSelection(
 					state: &state,
 					staged: changes.staged,
@@ -150,7 +231,7 @@ public struct RepositoryDetail: Sendable {
 					state.unstaged.selectedFileIds = [file.id]
 					state.staged.selectedFileIds = []
 				}
-				return .send(.diffViewer(.load(file, isStaged: isStaged)))
+				return .send(.diffViewer(.load(file, isStaged ? .staged : .unstaged)))
 
 			case let .unstaged(.delegate(.toggleAll(files))):
 				guard !files.isEmpty else {
@@ -236,7 +317,13 @@ public struct RepositoryDetail: Sendable {
 					}
 				}
 
-			case let .diffViewer(.delegate(.fileHasNoChanges(fileId, isStaged))):
+			case let .diffViewer(.delegate(.fileHasNoChanges(fileId, .branch))):
+				let index = state.branch.files.firstIndex { $0.id == fileId } ?? 0
+				state.branch.files.removeAll { $0.id == fileId }
+				return selectBranchFile(at: index, state: &state)
+
+			case let .diffViewer(.delegate(.fileHasNoChanges(fileId, version))):
+				let isStaged = version == .staged
 				let list = isStaged ? state.staged.files : state.unstaged.files
 				let index = list.firstIndex(where: { $0.id == fileId }) ?? 0
 				if isStaged {
@@ -293,7 +380,13 @@ public struct RepositoryDetail: Sendable {
 				return .none
 
 			// selection — child already updated its own selectedFileIds via Scope;
-			// parent clears the other list and triggers diff load
+			// parent clears the other list and triggers diff load. A list on its way out of the window
+			// can still report one, which must not replace what the scope on screen shows.
+			case .staged(.updateSelection) where state.changesScope != .uncommitted,
+			     .unstaged(.updateSelection) where state.changesScope != .uncommitted,
+			     .branch(.updateSelection) where state.changesScope != .wholeBranch:
+				return .none
+
 			case let .staged(.updateSelection(ids)):
 				state.unstaged.selectedFileIds = []
 				guard
@@ -304,7 +397,7 @@ public struct RepositoryDetail: Sendable {
 					return .none
 				}
 
-				return .send(.diffViewer(.load(file, isStaged: true)))
+				return .send(.diffViewer(.load(file, .staged)))
 
 			case let .unstaged(.updateSelection(ids)):
 				state.staged.selectedFileIds = []
@@ -316,7 +409,19 @@ public struct RepositoryDetail: Sendable {
 					return .none
 				}
 
-				return .send(.diffViewer(.load(file, isStaged: false)))
+				return .send(.diffViewer(.load(file, .unstaged)))
+
+			case let .branch(.updateSelection(ids)):
+				guard
+					case let .success(review) = state.branchReview,
+					let firstId = ids.first,
+					let file = state.branch.files.first(where: { $0.id == firstId })
+				else {
+					state.diffViewer.clearSelection()
+					return .none
+				}
+
+				return .send(.diffViewer(.load(file, .branch(mergeBase: review.base.mergeBase))))
 
 			case let .mergeStatus(.delegate(.operationCompleted(result))):
 				return .send(.operationCompleted(result))
@@ -394,11 +499,17 @@ public struct RepositoryDetail: Sendable {
 	// MARK: - Helpers
 
 	/// Every file-list load goes through here, under one cancel id: a newer load cancels the one
-	/// in flight, so an older snapshot can never answer last and overwrite a newer one.
+	/// in flight, so an older snapshot, or the other scope's, can never answer last and overwrite a
+	/// newer one.
 	private func loadChanges(state: inout State) -> EffectOf<RepositoryDetail> {
 		state.isLoadingChanges = true
 		return .merge(
-			.run { [path = state.repositoryPath] send in
+			.run { [path = state.repositoryPath, scope = state.changesScope, target = state.reviewTarget] send in
+				guard scope == .uncommitted else {
+					await send(.loadBranchResponse(gitBranchReviewClient.fetchReview(path, target)))
+					return
+				}
+
 				// Retry logic to handle git index race conditions
 				var changes = await gitStagingClient.fetchFileChanges(path)
 				if changes.staged.isEmpty, changes.unstaged.isEmpty {
@@ -415,7 +526,19 @@ public struct RepositoryDetail: Sendable {
 		.cancellable(id: CancellableId.loadChanges, cancelInFlight: true)
 	}
 
+	/// Opens the branch's file at `index`, or the last one when there are fewer by now.
+	private func selectBranchFile(at index: Int, state: inout State) -> EffectOf<RepositoryDetail> {
+		let files = state.branch.files
+		let selection: Set<FileChange.ID> = files.isEmpty ? [] : [files[min(index, files.count - 1)].id]
+		return .send(.branch(.updateSelection(selection)))
+	}
+
 	private func removeFromUnstaged(_ files: [FileChange], state: inout State) -> EffectOf<RepositoryDetail> {
+		// The scope was switched while git was still at it.
+		guard state.changesScope == .uncommitted else {
+			return loadChanges(state: &state)
+		}
+
 		let fileIds = Set(files.map(\.id))
 		let lastIndex = state.unstaged.files.lastIndex(where: { fileIds.contains($0.id) }) ?? 0
 		state.unstaged.files.removeAll { fileIds.contains($0.id) }
@@ -448,7 +571,8 @@ public struct RepositoryDetail: Sendable {
 				return .send(.selectFile(first, isStaged: !sourceIsStaged))
 			}
 		}
-		else if let selectedFileId = state.diffViewer.fileId, let wasStaged = state.diffViewer.fileIsStaged {
+		else if let selectedFileId = state.diffViewer.fileId, let version = state.diffViewer.fileVersion {
+			let wasStaged = version == .staged
 			if wasStaged, let file = staged.first(where: { $0.id == selectedFileId }) {
 				return .send(.selectFile(file, isStaged: true))
 			}

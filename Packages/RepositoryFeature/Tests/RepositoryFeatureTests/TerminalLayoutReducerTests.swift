@@ -59,14 +59,19 @@ struct TerminalLayoutReducerTests {
 
 	// MARK: - Sheets
 
-	@Test("the staging button opens the sheet on the repository and its iOS subfolder")
+	@Test("the staging button opens the sheet on the repository, its iOS subfolder and what its branch is compared with")
 	func stagingButtonPresentsDetail() async {
 		let store = TestStore(initialState: TerminalLayoutReducer.State()) {
 			TerminalLayoutReducer()
 		}
 
-		await store.send(.stagingButtonTapped(repositoryPath: "/repos/alpha", iosSubfolderPath: "ios")) {
-			$0.stagingDetail = RepositoryDetail.State(repositoryPath: "/repos/alpha", iosSubfolderPath: "ios")
+		let target = BranchReviewTarget(pullRequestTarget: "develop", configuredDefaultBranch: "main")
+		await store.send(.stagingButtonTapped(repositoryPath: "/repos/alpha", iosSubfolderPath: "ios", reviewTarget: target)) {
+			$0.stagingDetail = RepositoryDetail.State(
+				repositoryPath: "/repos/alpha",
+				iosSubfolderPath: "ios",
+				reviewTarget: target
+			)
 		}
 		await store.send(.stagingDetail(.dismiss)) {
 			$0.stagingDetail = nil

@@ -102,6 +102,21 @@ struct ImageDiffSidesTests {
 		#expect(ImageDiffSides.resolve(for: FileChange(path: "Sources/App.swift", status: .modified), commitHash: "abc123") == nil)
 	}
 
+	// MARK: - Whole branch
+
+	@Test(arguments: [
+		(FileChange(path: "a.png", status: .modified), "a.png", "a.png"),
+		(FileChange(path: "b.png", status: .renamed, oldPath: "a.png"), "a.png", "b.png"),
+		(FileChange(path: "a.png", status: .added), nil, "a.png"),
+		(FileChange(path: "a.png", status: .deleted), "a.png", nil),
+	] as [(FileChange, String?, String?)])
+	func branchComparesTheMergeBaseWithTheFileOnDisk(file: FileChange, old: String?, new: String?) {
+		#expect(ImageDiffSides.resolve(for: file, mergeBase: "abc123") == ImageDiffSides(
+			old: old.map { .revision(revision: "abc123", path: $0) },
+			new: new.map { .workingTree(path: $0) }
+		))
+	}
+
 	// MARK: - Not applicable
 
 	@Test

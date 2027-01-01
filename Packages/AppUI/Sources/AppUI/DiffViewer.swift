@@ -59,10 +59,10 @@ public struct DiffViewer: View {
 	}
 
 	/// A read-only diff: line selection and copying still work, but no hunk can be staged,
-	/// unstaged or discarded.
-	public init(diff: FileDiff) {
+	/// unstaged or discarded. `selection` is for a caller that acts on the selected lines.
+	public init(diff: FileDiff, selection: Binding<Set<DiffLine.ID>>? = nil) {
 		self.diff = diff
-		self.externalSelection = nil
+		self.externalSelection = selection
 		self.hunkActions = nil
 	}
 

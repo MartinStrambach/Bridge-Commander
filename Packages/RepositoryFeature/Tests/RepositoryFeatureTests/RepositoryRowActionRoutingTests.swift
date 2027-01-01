@@ -5,6 +5,7 @@ import Foundation
 import GitActionsMenu
 import GitCore
 import GitGraphFeature
+import GitHosting
 import StagingFeature
 import Testing
 import ToolsIntegration
@@ -82,15 +83,26 @@ struct RepositoryRowActionRoutingTests {
 		var row = RepositoryRowReducer.State(
 			path: "/repos/app",
 			name: "app",
-			branchName: "main",
-			iosSubfolderPath: "ios"
+			branchName: "trunk",
+			iosSubfolderPath: "ios",
+			defaultBranch: "trunk"
 		)
 		row.isLoaded = true
+		row.showPullRequest(PullRequestDetails(
+			url: "https://github.com/o/app/pull/1",
+			state: .ready,
+			provider: .github,
+			targetBranch: "develop"
+		))
 		let store = makeStore(row)
 		store.exhaustivity = .on
 
 		await store.send(.openRepositoryDetail) {
-			$0.repositoryDetail = RepositoryDetail.State(repositoryPath: "/repos/app", iosSubfolderPath: "ios")
+			$0.repositoryDetail = RepositoryDetail.State(
+				repositoryPath: "/repos/app",
+				iosSubfolderPath: "ios",
+				reviewTarget: BranchReviewTarget(pullRequestTarget: "develop", configuredDefaultBranch: "trunk")
+			)
 		}
 
 		store.exhaustivity = .off

@@ -46,6 +46,12 @@ struct GitLabMergeRequestResponseTests {
 		#expect(try decode(node(#""state": "merged""#)).mergeRequest?.diffHeadSha == nil)
 	}
 
+	@Test("carries the branch the MR targets")
+	func targetBranch() throws {
+		#expect(try decode(node(#""state": "opened", "targetBranch": "develop""#)).mergeRequest?.targetBranch == "develop")
+		#expect(try decode(node(#""state": "opened""#)).mergeRequest?.targetBranch == nil)
+	}
+
 	@Test("clamps resolved exceeding resolvable to zero")
 	func clampsNegativeCount() throws {
 		let json = node(#""state": "opened", "resolvableDiscussionsCount": 1, "resolvedDiscussionsCount": 2"#)
@@ -375,6 +381,14 @@ struct GitHubPullRequestResponseTests {
 	func headCommit() throws {
 		#expect(try decode(node(#""state": "MERGED", "headRefOid": "aaa""#)).pullRequest?.headRefOid == "aaa")
 		#expect(try decode(node(#""state": "MERGED""#)).pullRequest?.headRefOid == nil)
+	}
+
+	@Test("carries the branch the PR targets, which the query asks for with any token", arguments: [true, false])
+	func targetBranch(withMergeState: Bool) throws {
+		#expect(try decode(node(#""state": "OPEN", "baseRefName": "develop""#)).pullRequest?.baseRefName == "develop")
+		#expect(try decode(node(#""state": "OPEN""#)).pullRequest?.baseRefName == nil)
+		let request = GitHubService.pullRequestRequest(owner: "o", repo: "r", branch: "b", withMergeState: withMergeState)
+		#expect(request.query.contains("baseRefName"))
 	}
 
 	@Test("parses a full pull request")

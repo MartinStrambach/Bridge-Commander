@@ -47,7 +47,7 @@ public nonisolated enum GitStagingHelper {
 
 	/// Untracked files never appear in `git diff`, so count their lines directly.
 	/// Returns nil for binary or unusually large files.
-	private static func untrackedLineStats(at repositoryPath: String, file: FileChange) -> GitLineStats? {
+	static func untrackedLineStats(at repositoryPath: String, file: FileChange) -> GitLineStats? {
 		let maxCountableFileSize = 4 * 1024 * 1024
 		let fullPath = (repositoryPath as NSString).appendingPathComponent(file.path)
 
@@ -271,7 +271,7 @@ public nonisolated enum GitStagingHelper {
 
 	// MARK: - Untracked File Diff
 
-	private static func createUntrackedFileDiff(
+	static func createUntrackedFileDiff(
 		at repositoryPath: String,
 		file: FileChange,
 		isStaged: Bool
@@ -289,6 +289,11 @@ public nonisolated enum GitStagingHelper {
 			return await binaryFileDiff(at: repositoryPath, file: file, isStaged: isStaged)
 		}
 
+		return addedFileDiff(file: file, content: content)
+	}
+
+	/// The diff git would print for a new file holding `content`.
+	static func addedFileDiff(file: FileChange, content: String) -> FileDiff {
 		var lines = content.splitAtLineFeeds()
 		if lines.last?.isEmpty == true {
 			lines.removeLast()
