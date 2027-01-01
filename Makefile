@@ -8,7 +8,8 @@ SCRIPTS := scripts
 help:
 	@echo "Development:"
 	@echo "  make build          Build the app (Debug); prints only errors, warnings and the result"
-	@echo "  make test           Test packages changed since origin/main and their dependents"
+	@echo "  make test           Test packages changed since origin/main, and the"
+	@echo "                      dependents of those whose public API changed"
 	@echo "                      (PKG=all for every package, PKG=\"GitCore AppUI\" for some)"
 	@echo "  make check          Package setup, docs and secrets checks, then build and test"
 	@echo "  make secrets        Scan the branch's history for secrets (needs betterleaks)"

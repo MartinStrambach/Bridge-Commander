@@ -4,8 +4,9 @@
 #
 # Usage:
 #   scripts/test.sh                 packages changed since origin/main (committed,
-#                                   staged, unstaged or untracked) and every
-#                                   package that depends on them
+#                                   staged, unstaged or untracked), and the
+#                                   packages that depend on one whose public API
+#                                   changed (scripts/changed-api.py)
 #   scripts/test.sh all             every package
 #   scripts/test.sh GitCore AppUI   just these
 #
@@ -60,11 +61,10 @@ all_packages() {
   done
 }
 
+# Without rename detection, which would hide the package a file moved out of.
 changed_packages() {
-  local base
-  base=$(git merge-base origin/main HEAD 2>/dev/null || echo HEAD)
   {
-    git diff --name-only "$base"
+    git diff --name-only --no-renames "$base"
     git ls-files --others --exclude-standard
   } | sed -n -E 's#^Packages/([^/]+)/.*#\1#p' | sort -u
 }
@@ -89,7 +89,23 @@ with_dependents() {
   echo "$selected"
 }
 
+# The packages whose tests reach into the internals of one in the list
+# (`@testable import`), so any change there can break them.
+with_internals_users() {
+  local selected="$1" name dep
+  for name in $(all_packages); do
+    for dep in $1; do
+      if grep -rqsE "^@testable import $dep\$" "Packages/$name/Tests"; then
+        selected="$selected $name"
+        break
+      fi
+    done
+  done
+  echo "$selected"
+}
+
 if [[ $# -eq 0 ]]; then
+  base=$(git merge-base origin/main HEAD 2>/dev/null || echo HEAD)
   changed=$(changed_packages | tr '\n' ' ')
   # Keep only names that are still packages (a removed package has no manifest).
   existing=""
@@ -100,7 +116,12 @@ if [[ $# -eq 0 ]]; then
     echo "No package changed since origin/main; nothing to test (scripts/test.sh all runs every package)."
     exit 0
   fi
-  packages=$(with_dependents "$existing")
+  # Without an answer, every changed package counts as having changed its API.
+  api_changed=$(python3 scripts/changed-api.py "$base" $existing 2>"$log_dir/changed-api.log" | tr '\n' ' ') ||
+    api_changed="$existing"
+  echo "Public API changed: $(echo ${api_changed:-none}) (details: $log_dir/changed-api.log)"
+  packages=$(echo "$(with_internals_users "$existing") $(with_dependents "$api_changed")" |
+    tr ' ' '\n' | grep -v '^$' | sort -u | tr '\n' ' ')
 elif [[ "$1" == "all" ]]; then
   packages=$(all_packages | tr '\n' ' ')
 else
