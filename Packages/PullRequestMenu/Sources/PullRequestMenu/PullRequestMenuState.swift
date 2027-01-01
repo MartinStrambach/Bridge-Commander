@@ -172,8 +172,8 @@ extension PullRequestMenuReducer.State {
 		guard
 			automaticFix(fix.kind) == .due(fix),
 			let details = pullRequest?.details,
-			let prompt = PullRequestProblem.automaticFixPrompt(
-				for: fix.kind,
+			let prompt = fix.kind.claudePrompt(
+				prompts,
 				url: details.url,
 				pipelineUrl: details.pipeline?.url,
 				headCommit: details.headCommit,

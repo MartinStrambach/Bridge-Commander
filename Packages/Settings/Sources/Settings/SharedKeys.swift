@@ -167,6 +167,13 @@ public nonisolated extension SharedReaderKey where Self == AppStorageKey<Reposit
 	}
 }
 
+public nonisolated extension SharedReaderKey where Self == AppStorageKey<PullRequestPrompts> {
+	/// What the pull request menu asks Claude to do, where the user changed it.
+	static var pullRequestPrompts: Self {
+		appStorage("pullRequestPrompts")
+	}
+}
+
 public nonisolated extension SharedReaderKey where Self == AppStorageKey<TerminalNotificationSource> {
 	/// Which notifications built-in terminal tabs post: a program's status reports, its own
 	/// notifications, or (by default) the one its program speaks.

@@ -2,6 +2,7 @@ import ClaudeCode
 import ComposableArchitecture
 import Foundation
 import GitHosting
+import Settings
 
 /// The PR/MR last found for a branch, with the branch it was looked up for.
 public struct BranchPullRequest: Equatable, Sendable {
@@ -79,6 +80,9 @@ public struct PullRequestMenuReducer: Sendable {
 		@Shared(.automaticFixes)
 		var automaticFixes: [String: AutomaticFixes] = [:]
 
+		@SharedReader(.pullRequestPrompts)
+		var prompts = PullRequestPrompts()
+
 		public init(path: String, repositoryPath: String, checkout: Checkout) {
 			self.path = path
 			self.repositoryPath = repositoryPath
@@ -131,7 +135,12 @@ public struct PullRequestMenuReducer: Sendable {
 				let problems = state.problems.filter { kinds.contains($0.kind) }
 				guard
 					let details = state.pullRequest?.details,
-					let prompt = problems.claudePrompt(url: details.url, provider: details.provider)
+					let prompt = problems.claudePrompt(
+						state.prompts,
+						url: details.url,
+						headCommit: details.headCommit,
+						provider: details.provider
+					)
 				else {
 					return .none
 				}

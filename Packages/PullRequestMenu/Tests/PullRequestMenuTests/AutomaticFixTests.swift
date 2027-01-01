@@ -4,6 +4,7 @@ import ClaudeCode
 import ComposableArchitecture
 import Foundation
 import GitHosting
+import Settings
 import Testing
 @testable import PullRequestMenu
 
@@ -66,6 +67,22 @@ struct AutomaticFixTests {
 		let store = makeStore(menu(details(hasConflicts: true)))
 		await store.send(.automaticFixToggled(.conflicts, true))
 		#expect(store.state.alert?.message.map { String(state: $0) }?.contains("force push") == true)
+	}
+
+	@Test("the user's own prompt is what the question shows and Claude gets")
+	func ownPrompt() async throws {
+		let store = makeStore(menu(details(hasConflicts: true)))
+		@Shared(.pullRequestPrompts)
+		var prompts = PullRequestPrompts()
+		$prompts.withLock { $0.setText("/merge-target {url}", for: .automaticConflicts) }
+
+		await store.send(.automaticFixToggled(.conflicts, true))
+		let message = try #require(store.state.alert?.message.map { String(state: $0) })
+		#expect(message.contains("/merge-target {url}"))
+		#expect(!message.contains("force push"))
+
+		let menu = store.state.remembering(fixes([.conflicts]))
+		#expect(menu.startAutomaticFix(dueConflicts) == "claude '/merge-target \(prUrl)'")
 	}
 
 	@Test("an answer that comes once the PR is merged turns nothing on")
@@ -214,8 +231,8 @@ struct AutomaticFixTests {
 	func promptFits(kind: AutomaticFixKind) throws {
 		let project = "https://gitlab.example.com/" + String(repeating: "group/", count: 12) + "application"
 		func prompt(url: String, headCommit: String?) -> String? {
-			PullRequestProblem.automaticFixPrompt(
-				for: kind,
+			kind.claudePrompt(
+				PullRequestPrompts(),
 				url: url,
 				pipelineUrl: project + "/-/pipelines/1234567890",
 				headCommit: headCommit,

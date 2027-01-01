@@ -12,6 +12,7 @@ let package = Package(
 		.package(path: "../AppUI"),
 		.package(path: "../ClaudeCode"),
 		.package(path: "../GitHosting"),
+		.package(path: "../Settings"),
 	],
 	targets: [
 		.target(
@@ -21,6 +22,7 @@ let package = Package(
 				.product(name: "AppUI", package: "AppUI"),
 				.product(name: "ClaudeCode", package: "ClaudeCode"),
 				.product(name: "GitHosting", package: "GitHosting"),
+				.product(name: "Settings", package: "Settings"),
 			]
 		),
 		.testTarget(
@@ -29,6 +31,7 @@ let package = Package(
 				"PullRequestMenu",
 				.product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
 				.product(name: "GitHosting", package: "GitHosting"),
+				.product(name: "Settings", package: "Settings"),
 				.product(name: "AppUI", package: "AppUI"),
 				.product(name: "ClaudeCode", package: "ClaudeCode"),
 			]

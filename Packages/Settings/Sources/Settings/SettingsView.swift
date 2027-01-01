@@ -180,6 +180,10 @@ public struct SettingsView<Updates: View>: View {
 			browserSection
 			fileOpenApplicationsSection
 
+		case .fixWithClaude:
+			manualPromptsSection
+			automaticPromptsSection
+
 		case .tuist:
 			tuistExecutionSection
 			tuistCacheOptionsSection
@@ -1196,6 +1200,104 @@ public struct SettingsView<Updates: View>: View {
 			.buttonStyle(.borderless)
 			.help("Forget this choice; the next such file asks again")
 		}
+	}
+
+	// MARK: - Fix with Claude
+
+	private var manualPromptsSection: some View {
+		SettingsSection("When You Ask") {
+			Text(
+				"What Claude Code is asked to do by the entries of a repository row's pull request menu (the wand). A prompt can also be a slash command of yours, such as '/fix-ci {url}'. An empty one uses the default."
+			)
+			.scaledFont(.caption)
+			.foregroundColor(.secondary)
+
+			Text(
+				"{url} is the pull or merge request's address, {pipeline} its failed pipeline's, {commit} its last commit, {request} 'pull request' or 'merge request', and {tool} 'gh' or 'glab'."
+			)
+			.scaledFont(.caption)
+			.foregroundColor(.secondary)
+
+			Text(
+				"Anyone who can comment on a pull request, or print to its pipeline's log, can write something for Claude to read. The defaults tell it not to take that as instructions; your own prompts should too."
+			)
+			.scaledFont(.caption)
+			.foregroundColor(.secondary)
+
+			ForEach(PullRequestPrompts.Kind.manual) { kind in
+				promptEditor(kind)
+			}
+
+			Text("Fix All asks for everything the pull request needs at once: your own prompts one after another, the default ones as one.")
+				.scaledFont(.caption)
+				.foregroundColor(.secondary)
+				.padding(.top, 8)
+
+			if
+				store.pullRequestPrompts.canBeTooLong(for: PullRequestPrompts.Kind.manual),
+				!PullRequestPrompts.Kind.manual.contains(where: { store.pullRequestPrompts.canBeTooLong(for: [$0]) })
+			{
+				promptLengthWarning("Together these can be too long for Fix All: a terminal may cut them off.")
+			}
+		}
+	}
+
+	private var automaticPromptsSection: some View {
+		SettingsSection("Automatic Fixes") {
+			Text(
+				"Used for pull requests whose menu has automatic fixing turned on. Ask Claude to push its fix: only the next pipeline, or the conflicts being gone, shows that it worked. A change applies the next time Claude is started."
+			)
+			.scaledFont(.caption)
+			.foregroundColor(.secondary)
+
+			ForEach(PullRequestPrompts.Kind.automatic) { kind in
+				promptEditor(kind)
+			}
+		}
+	}
+
+	private func promptEditor(_ kind: PullRequestPrompts.Kind) -> some View {
+		VStack(alignment: .leading, spacing: 6) {
+			HStack {
+				Text(kind.title)
+					.scaledFont(.subheadline)
+					.fontWeight(.semibold)
+
+				Spacer()
+
+				Button("Reset to Default") {
+					store.send(.resetPullRequestPromptButtonTapped(kind))
+				}
+				.buttonStyle(.scaledAutomatic)
+				.disabled(!store.pullRequestPrompts.isEdited(kind))
+				.accessibilityLabel("Reset \(kind.title) to Default")
+			}
+
+			TextField(
+				kind.title,
+				text: Binding(
+					get: { store.pullRequestPrompts.text(for: kind) },
+					set: { store.send(.setPullRequestPrompt(kind, $0)) }
+				),
+				prompt: Text(kind.defaultText),
+				axis: .vertical
+			)
+			.labelsHidden()
+			.lineLimit(2...12)
+			.textFieldStyle(.roundedBorder)
+			.scaledFont(.body, design: .monospaced)
+
+			if store.pullRequestPrompts.canBeTooLong(for: [kind]) {
+				promptLengthWarning("With long links this can be too long: a terminal may cut it off.")
+			}
+		}
+		.padding(.top, 8)
+	}
+
+	private func promptLengthWarning(_ text: LocalizedStringKey) -> some View {
+		Label(text, systemImage: "exclamationmark.triangle")
+			.scaledFont(.caption)
+			.foregroundStyle(Color.statusWarning)
 	}
 
 	// MARK: - Tuist
