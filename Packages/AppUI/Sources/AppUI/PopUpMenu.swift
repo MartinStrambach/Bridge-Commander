@@ -147,9 +147,15 @@ public struct PopUpMenuButton<Label: View>: View {
 
 /// An `ActionButton` opening an `NSMenu` built from `entries` when pressed: for a menu standing
 /// among the icon buttons, which draws the same bezel, size and spinner as they do.
+///
+/// With an `activeCount`, how many of the menu's entries are switched on, the icon takes
+/// `activeColor` and the count stands in the button's corner. The tooltip has to say which they
+/// are: it is also what VoiceOver reads.
 public struct ActionMenuButton: View {
 	private let icon: ActionButton.ButtonIcon
 	private let tooltip: String
+	private let activeCount: Int
+	private let activeColor: Color
 	private let isProcessing: Bool
 	private let entries: @MainActor () -> [PopUpMenuEntry]
 
@@ -159,18 +165,42 @@ public struct ActionMenuButton: View {
 	public init(
 		icon: ActionButton.ButtonIcon,
 		tooltip: String,
+		activeCount: Int = 0,
+		activeColor: Color = .statusInfo,
 		isProcessing: Bool = false,
 		@PopUpMenuBuilder entries: @escaping @MainActor () -> [PopUpMenuEntry]
 	) {
 		self.icon = icon
 		self.tooltip = tooltip
+		self.activeCount = activeCount
+		self.activeColor = activeColor
 		self.isProcessing = isProcessing
 		self.entries = entries
 	}
 
 	public var body: some View {
-		ActionButton(icon: icon, tooltip: tooltip, isProcessing: isProcessing) {
+		ActionButton(
+			icon: icon,
+			tooltip: tooltip,
+			color: activeCount > 0 ? activeColor : nil,
+			isProcessing: isProcessing
+		) {
 			isMenuOpen = true
+		}
+		// Over the corner rather than beside the icon, so the button keeps its neighbours' size.
+		.overlay(alignment: .topTrailing) {
+			if activeCount > 0 {
+				Text("\(activeCount)")
+					// Fixed, like the button it sits on.
+					.font(.system(size: 9, weight: .bold))
+					.monospacedDigit()
+					.foregroundStyle(.white)
+					.frame(width: 14, height: 14)
+					.background(activeColor, in: Circle())
+					.offset(x: 4, y: -4)
+					.allowsHitTesting(false)
+					.accessibilityHidden(true)
+			}
 		}
 		.popUpMenu(isPresented: isMenuOpen, onEnd: { isMenuOpen = false }, entries: entries)
 		.accessibilityHint("Shows a menu")

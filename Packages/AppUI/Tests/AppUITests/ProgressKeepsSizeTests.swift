@@ -27,6 +27,7 @@ struct ProgressKeepsSizeTests {
 
 		#expect(size(ActionMenuButton(icon: .systemImage("hammer"), tooltip: "") {}) == button)
 		#expect(size(ActionMenuButton(icon: .systemImage("hammer"), tooltip: "", isProcessing: true) {}) == button)
+		#expect(size(ActionMenuButton(icon: .systemImage("hammer"), tooltip: "", activeCount: 3) {}) == button)
 	}
 
 	@Test("a menu's progress is as large as the menu, at every text scale", arguments: [1, 1.5])

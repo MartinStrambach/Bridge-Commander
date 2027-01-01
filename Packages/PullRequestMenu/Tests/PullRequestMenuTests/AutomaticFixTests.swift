@@ -34,6 +34,24 @@ struct AutomaticFixTests {
 		#expect(menu().automaticFix(.failedPipeline) == .off)
 	}
 
+	@Test("the button counts what is switched on, also what is on hold")
+	func enabledCount() {
+		#expect(menu().enabledCount == 0)
+
+		// Before the fixes, which are shared by every menu made here once remembered.
+		var merging = autoMerge
+		merging.isOn = true
+		#expect(menu(details(autoMerge: merging)).enabledCount == 1)
+
+		#expect(menu().remembering(fixes()).enabledCount == 1)
+		var all = menu(details(autoMerge: merging)).remembering(fixes([.conflicts, .failedPipeline]))
+		#expect(all.enabledCount == 3)
+		all.checkout.hasUncommittedChanges = true
+		#expect(all.enabledCount == 3)
+		all.checkout.branch = "other"
+		#expect(all.enabledCount == 0)
+	}
+
 	@Test("asks first, then is due on the failure at hand; turning it off forgets it")
 	func confirmed() async throws {
 		let store = makeStore(menu())

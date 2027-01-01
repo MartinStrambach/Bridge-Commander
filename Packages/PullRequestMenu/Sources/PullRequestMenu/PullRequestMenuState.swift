@@ -48,6 +48,13 @@ extension PullRequestMenuReducer.State {
 		return problems
 	}
 
+	/// How many of the menu's switches are on for the PR/MR: merge when ready and each kind of
+	/// automatic fixing, also one on hold.
+	var enabledCount: Int {
+		let fixes = AutomaticFixKind.allCases.count { automaticFix($0) != .off }
+		return fixes + (checkedOutPullRequest?.details.autoMerge?.isOn == true ? 1 : 0)
+	}
+
 	var tooltip: String {
 		var parts = ["Fix with Claude or merge when ready"]
 		if pullRequest?.openDetails?.autoMerge?.isOn == true {
