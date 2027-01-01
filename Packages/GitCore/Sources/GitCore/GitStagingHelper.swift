@@ -129,7 +129,9 @@ public nonisolated enum GitStagingHelper {
 		// Build arguments with all file paths
 		// Use -f to handle tracked files that match .gitignore patterns (git add exits 1 with a
 		// warning for these even though it stages them successfully).
-		let arguments = ["add", "-f", "--"] + filePaths
+		// The paths are names, not patterns: without --literal-pathspecs `[id].txt` also stages `i.txt`,
+		// which -f does even when it is ignored.
+		let arguments = ["--literal-pathspecs", "add", "-f", "--"] + filePaths
 		let result = await ProcessRunner.runGit(arguments: arguments, at: repositoryPath)
 		guard result.success else {
 			throw GitError.stagingFailed("Failed to stage files")

@@ -106,6 +106,20 @@ struct GitWindowsLineEndingsTests {
 		#expect(try await repository.indexContent(of: "new.txt") == Data("x\ny\n".utf8))
 	}
 
+	@Test("staging an untracked file's hunk leaves files its name matches as a pattern alone")
+	func untrackedHunkStagesOnlyItsFile() async throws {
+		let repository = try await Repository()
+		defer { repository.remove() }
+		try repository.write("x\r\n", to: "[id].txt")
+		try repository.write("other\n", to: "i.txt")
+
+		let file = FileChange(path: "[id].txt", status: .untracked)
+		let diff = await GitStagingHelper.fetchFileDiff(at: repository.path, file: file, isStaged: false)
+		try await GitStagingHelper.stageHunk(at: repository.path, file: file, hunk: #require(diff?.hunks.first))
+
+		#expect(try await repository.git("ls-files") == Data("[id].txt\n".utf8))
+	}
+
 	@Test("a commit's diff is split into lines")
 	func commitDiff() async throws {
 		let repository = try await Repository()
