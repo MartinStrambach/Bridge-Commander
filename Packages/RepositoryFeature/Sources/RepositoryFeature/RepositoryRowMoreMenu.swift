@@ -83,6 +83,16 @@ extension RepositoryRowView {
 				}
 			}
 
+		case .conflicts:
+			if let url = store.prConflictsUrl {
+				PopUpMenuAction(
+					MergeConflictsButton(url: url, provider: store.prProvider).tooltip,
+					systemImage: MergeConflictsButton.systemImageName
+				) {
+					openInBrowser(url)
+				}
+			}
+
 		case .pipeline:
 			if let pipelineUrl = store.pipelineUrl,
 			   let url = URL(string: pipelineUrl),
@@ -92,8 +102,7 @@ extension RepositoryRowView {
 					state: pipelineState,
 					provider: store.prProvider,
 					isMergeTrain: store.pipelineIsMergeTrain,
-					mergeTrain: store.prMergeTrain,
-					hasConflicts: store.prHasConflicts == true
+					mergeTrain: store.prMergeTrain
 				)
 				PopUpMenuAction(button.tooltip, systemImage: button.systemImageName) {
 					openInBrowser(url)
@@ -212,7 +221,8 @@ extension RepositoryRowView {
 				.claudeCodePresentations(store: store.scope(\.claudeCodeButton, action: \.claudeCodeButton))
 
 		// The pull request menu's alerts are presented by the row, wherever the menu is.
-		case .copyPath, .showInFinder, .share, .pullRequest, .pipeline, .fixWithClaude, .approval, .ticket, .web, .terminal:
+		case .copyPath, .showInFinder, .share, .pullRequest, .conflicts, .pipeline, .fixWithClaude, .approval, .ticket,
+		     .web, .terminal:
 			EmptyView()
 		}
 	}

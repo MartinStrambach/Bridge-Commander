@@ -82,16 +82,14 @@ public nonisolated enum PipelineState: String, Sendable, Equatable {
 		}
 	}
 
-	/// Icon for the pipeline badge when the MR's merge state is taken into account:
-	/// a passing pipeline on a conflicting MR must not read as "good to go", so it
-	/// shows a warning instead of the checkmark. Other states already say "not done".
+	/// Icon for the pipeline badge.
 	/// A merge train pipeline still in progress shows a tram, so it reads differently
 	/// from the MR's own pipeline; once finished it shows the usual result icon.
-	public func systemImageName(hasConflicts: Bool, isMergeTrain: Bool = false) -> String {
+	public func systemImageName(isMergeTrain: Bool) -> String {
 		if isMergeTrain, isInProgress {
 			return "tram.fill"
 		}
-		return hasConflicts && self == .success ? "exclamationmark.triangle.fill" : systemImageName
+		return systemImageName
 	}
 }
 

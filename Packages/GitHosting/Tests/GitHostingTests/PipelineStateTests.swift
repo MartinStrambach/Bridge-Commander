@@ -48,21 +48,13 @@ struct PipelineStateTests {
 		#expect(PipelineState.manual.systemImageName == "hand.tap")
 	}
 
-	@Test("a conflict swaps only the success checkmark for a warning")
-	func conflictIcon() {
-		#expect(PipelineState.success.systemImageName(hasConflicts: true) == "exclamationmark.triangle.fill")
-		#expect(PipelineState.success.systemImageName(hasConflicts: false) == "checkmark.circle.fill")
-		#expect(PipelineState.failed.systemImageName(hasConflicts: true) == "xmark.octagon.fill")
-		#expect(PipelineState.running.systemImageName(hasConflicts: true) == "arrow.triangle.2.circlepath")
-	}
-
 	@Test("a merge train pipeline in progress shows a tram; a finished one its result")
 	func mergeTrainIcon() {
-		#expect(PipelineState.running.systemImageName(hasConflicts: false, isMergeTrain: true) == "tram.fill")
-		#expect(PipelineState.pending.systemImageName(hasConflicts: false, isMergeTrain: true) == "tram.fill")
-		#expect(PipelineState.success.systemImageName(hasConflicts: false, isMergeTrain: true) == "checkmark.circle.fill")
-		#expect(PipelineState.failed.systemImageName(hasConflicts: false, isMergeTrain: true) == "xmark.octagon.fill")
-		#expect(PipelineState.running.systemImageName(hasConflicts: false) == "arrow.triangle.2.circlepath")
+		#expect(PipelineState.running.systemImageName(isMergeTrain: true) == "tram.fill")
+		#expect(PipelineState.pending.systemImageName(isMergeTrain: true) == "tram.fill")
+		#expect(PipelineState.success.systemImageName(isMergeTrain: true) == "checkmark.circle.fill")
+		#expect(PipelineState.failed.systemImageName(isMergeTrain: true) == "xmark.octagon.fill")
+		#expect(PipelineState.running.systemImageName(isMergeTrain: false) == "arrow.triangle.2.circlepath")
 	}
 
 	@Test("describes the MR's place on the merge train")

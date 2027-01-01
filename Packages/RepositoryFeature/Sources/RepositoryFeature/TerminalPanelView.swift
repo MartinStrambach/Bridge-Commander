@@ -245,6 +245,10 @@ struct TerminalPanelView: View {
 				.fixedSize(horizontal: true, vertical: false)
 			}
 
+			if let url = activeRowStore?.prConflictsUrl {
+				MergeConflictsButton(url: url, provider: activeRowStore?.prProvider)
+			}
+
 			if let pipelineUrl = activeRowStore?.pipelineUrl,
 			   let url = URL(string: pipelineUrl),
 			   let pipelineState = activeRowStore?.pipelineState {
@@ -253,8 +257,7 @@ struct TerminalPanelView: View {
 					state: pipelineState,
 					provider: activeRowStore?.prProvider,
 					isMergeTrain: activeRowStore?.pipelineIsMergeTrain == true,
-					mergeTrain: activeRowStore?.prMergeTrain,
-					hasConflicts: activeRowStore?.prHasConflicts == true
+					mergeTrain: activeRowStore?.prMergeTrain
 				)
 			}
 

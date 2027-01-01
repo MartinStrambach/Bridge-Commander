@@ -588,6 +588,11 @@ struct RepositoryRowView: View {
 				.fixedSize(horizontal: true, vertical: false)
 			}
 
+		case .conflicts:
+			if let url = store.prConflictsUrl {
+				MergeConflictsButton(url: url, provider: store.prProvider)
+			}
+
 		case .pipeline:
 			if let pipelineUrl = store.pipelineUrl,
 			   let url = URL(string: pipelineUrl),
@@ -597,8 +602,7 @@ struct RepositoryRowView: View {
 					state: pipelineState,
 					provider: store.prProvider,
 					isMergeTrain: store.pipelineIsMergeTrain,
-					mergeTrain: store.prMergeTrain,
-					hasConflicts: store.prHasConflicts == true
+					mergeTrain: store.prMergeTrain
 				)
 			}
 

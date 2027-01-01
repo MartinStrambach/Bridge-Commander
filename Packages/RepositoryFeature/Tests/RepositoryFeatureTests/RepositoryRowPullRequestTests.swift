@@ -1,4 +1,5 @@
 import ComposableArchitecture
+import Foundation
 import GitCore
 import GitHosting
 import PullRequestMenu
@@ -44,6 +45,34 @@ struct RepositoryRowPullRequestTests {
 		#expect(store.state.pipelineState == .running)
 		#expect(store.state.pipelineUrl == "https://gitlab.com/g/app/-/pipelines/42")
 		#expect(store.state.prUnresolvedDiscussions == 3)
+	}
+
+	@Test("conflicts show without a pipeline, and go once solved, unknown or the PR is merged")
+	@MainActor
+	func conflicts() async {
+		let store = makeStore(state: makeRow())
+		let url = "https://github.com/o/app/pull/7"
+
+		func fetch(_ hasConflicts: Bool?, state: PullRequestState = .ready) async {
+			let details = PullRequestDetails(url: url, state: state, provider: .github, hasConflicts: hasConflicts)
+			await store.send(.didFetchPullRequest(details, branch: "LS-1234_feature"))
+		}
+
+		await fetch(true)
+		#expect(store.state.prConflictsUrl?.absoluteString == url)
+		#expect(store.state.pipelineState == nil)
+
+		await fetch(false)
+		#expect(store.state.prConflictsUrl == nil)
+
+		await fetch(true, state: .draft)
+		#expect(store.state.prConflictsUrl != nil)
+
+		await fetch(nil)
+		#expect(store.state.prConflictsUrl == nil)
+
+		await fetch(true, state: .merged)
+		#expect(store.state.prConflictsUrl == nil)
 	}
 
 	@Test("an MR on a merge train carries its train pipeline and place; a merged one drops the place")
