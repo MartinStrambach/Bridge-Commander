@@ -128,6 +128,14 @@ else
   packages="$*"
 fi
 
+# RepositoryFeature takes the longest. Started from the middle of the list, it ran on alone
+# after the others were done, so start it first.
+case " $packages " in
+  *" RepositoryFeature "*)
+    packages="RepositoryFeature $(echo " $packages " | sed 's/ RepositoryFeature / /')"
+    ;;
+esac
+
 echo "Testing:$(echo " $packages" | tr -s ' ')"
 # Four at a time: each package builds its own copy of the dependencies.
 echo $packages | tr ' ' '\n' | grep -v '^$' | xargs -P 4 -I{} bash "${BASH_SOURCE[0]}" --one {}
