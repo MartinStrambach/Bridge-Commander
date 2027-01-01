@@ -71,6 +71,9 @@ public struct SettingsReducer {
 		@Shared(.pullRequestPrompts)
 		public var pullRequestPrompts = PullRequestPrompts()
 
+		@Shared(.pullRequestMenuItems)
+		public var pullRequestMenuItems = PullRequestMenuItems()
+
 		@Shared(.switchesToOpenBrowserTab)
 		public var switchesToOpenBrowserTab = true
 
@@ -209,6 +212,15 @@ public struct SettingsReducer {
 		case setClaudeCodeOpeningBehavior(TerminalOpeningBehavior)
 		case setPullRequestPrompt(PullRequestPrompts.Kind, String)
 		case resetPullRequestPromptButtonTapped(PullRequestPrompts.Kind)
+		case setPullRequestMenuEntryShown(PullRequestMenuItems.DefaultEntry, Bool)
+		case addPullRequestCommandButtonTapped
+		case setPullRequestCommandTitle(PullRequestCommand.ID, String)
+		case setPullRequestCommandPrompt(PullRequestCommand.ID, String)
+		/// With "and" to the alternative at that place, or with "or" as one of its own.
+		case addPullRequestCommandTrigger(PullRequestCommand.ID, PullRequestTrigger, toAlternativeAt: Int?)
+		case removePullRequestCommandTrigger(PullRequestCommand.ID, PullRequestTrigger, fromAlternativeAt: Int)
+		case movePullRequestCommandButtonTapped(PullRequestCommand.ID, PullRequestMenuItems.MoveDirection)
+		case removePullRequestCommandButtonTapped(PullRequestCommand.ID)
 		case setSwitchesToOpenBrowserTab(Bool)
 		case fileOpenApplicationSelected(fileType: String, application: URL)
 		case removeFileOpenApplicationButtonTapped(fileType: String)
@@ -250,6 +262,7 @@ public struct SettingsReducer {
 		public enum Alert: Equatable {
 			case confirmClearToken
 			case confirmDeleteDerivedData(DerivedDataUsage.Kind)
+			case confirmRemovePullRequestCommand(PullRequestCommand.ID)
 			case exportSettings(includingTokens: Bool)
 			case confirmImportSettings(SettingsBackup)
 		}
@@ -272,6 +285,9 @@ public struct SettingsReducer {
 
 	@Dependency(\.date.now)
 	private var now
+
+	@Dependency(\.uuid)
+	private var uuid
 
 	/// One per provider. Every action that resets a verdict to `.idle` also cancels its test:
 	/// `.idle` re-enables the Test button, and a run still in flight would otherwise land its
@@ -396,12 +412,27 @@ public struct SettingsReducer {
 		}
 	}
 
+	static func removePullRequestCommandAlert(_ command: PullRequestCommand) -> AlertState<Action.Alert> {
+		AlertState {
+			TextState(command.menuTitle.isEmpty ? "Remove This Command?" : "Remove “\(command.menuTitle)”?")
+		} actions: {
+			ButtonState(role: .destructive, action: .confirmRemovePullRequestCommand(command.id)) {
+				TextState("Remove")
+			}
+			ButtonState(role: .cancel) {
+				TextState("Cancel")
+			}
+		} message: {
+			TextState("Its prompt is deleted with it.")
+		}
+	}
+
 	static func importSettingsAlert(
 		_ backup: SettingsBackup,
 		skippedRepositoryPaths: [String],
 		current state: State
 	) -> AlertState<Action.Alert> {
-		var message = "Settings in the file replace your current ones. Its repositories, repository groups and terminal profiles are added to yours."
+		var message = "Settings in the file replace your current ones. Its repositories, repository groups, terminal profiles and pull request commands are added to yours."
 		if backup.includesTokens {
 			message += backup.githubOwnerTokens == nil
 				? " Its access tokens replace yours."
@@ -1002,6 +1033,62 @@ public struct SettingsReducer {
 
 			case let .resetPullRequestPromptButtonTapped(kind):
 				state.$pullRequestPrompts.withLock { $0.reset(kind) }
+				return .none
+
+			case let .setPullRequestMenuEntryShown(entry, isShown):
+				state.$pullRequestMenuItems.withLock {
+					if isShown {
+						$0.hiddenEntries.remove(entry)
+					}
+					else {
+						$0.hiddenEntries.insert(entry)
+					}
+				}
+				return .none
+
+			case .addPullRequestCommandButtonTapped:
+				let command = PullRequestCommand(id: uuid())
+				state.$pullRequestMenuItems.withLock { _ = $0.commands.append(command) }
+				return .none
+
+			case let .setPullRequestCommandTitle(id, title):
+				state.$pullRequestMenuItems.withLock { $0.commands[id: id]?.title = title }
+				return .none
+
+			case let .setPullRequestCommandPrompt(id, prompt):
+				state.$pullRequestMenuItems.withLock { $0.commands[id: id]?.prompt = prompt }
+				return .none
+
+			case let .addPullRequestCommandTrigger(id, trigger, index):
+				state.$pullRequestMenuItems.withLock {
+					$0.commands[id: id]?.triggers.add(trigger, toAlternativeAt: index)
+				}
+				return .none
+
+			case let .removePullRequestCommandTrigger(id, trigger, index):
+				state.$pullRequestMenuItems.withLock {
+					$0.commands[id: id]?.triggers.remove(trigger, fromAlternativeAt: index)
+				}
+				return .none
+
+			case let .movePullRequestCommandButtonTapped(id, direction):
+				state.$pullRequestMenuItems.withLock { $0.moveCommand(id, direction) }
+				return .none
+
+			case let .removePullRequestCommandButtonTapped(id):
+				guard let command = state.pullRequestMenuItems.commands[id: id] else {
+					return .none
+				}
+				// Nothing else has the prompt; one without any is no loss.
+				guard command.prompt.allSatisfy(\.isWhitespace) else {
+					state.alert = Self.removePullRequestCommandAlert(command)
+					return .none
+				}
+				state.$pullRequestMenuItems.withLock { _ = $0.commands.remove(id: id) }
+				return .none
+
+			case let .alert(.presented(.confirmRemovePullRequestCommand(id))):
+				state.$pullRequestMenuItems.withLock { _ = $0.commands.remove(id: id) }
 				return .none
 
 			case let .setSwitchesToOpenBrowserTab(value):

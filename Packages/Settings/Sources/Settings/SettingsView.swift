@@ -181,7 +181,9 @@ public struct SettingsView<Updates: View>: View {
 			fileOpenApplicationsSection
 
 		case .fixWithClaude:
+			menuEntriesSection
 			manualPromptsSection
+			pullRequestCommandsSection
 			automaticPromptsSection
 
 		case .tuist:
@@ -1204,6 +1206,198 @@ public struct SettingsView<Updates: View>: View {
 
 	// MARK: - Fix with Claude
 
+	private var menuEntriesSection: some View {
+		SettingsSection("Menu Entries") {
+			Text(
+				"Which of its own entries a repository row's pull request menu (the wand) shows, when they apply. One that is on for a pull request stays in that pull request's menu while it is, so that it can be turned off. Fix All appears when two or more of the problems shown here need fixing. The wand itself goes when nothing is left in its menu."
+			)
+			.scaledFont(.caption)
+			.foregroundColor(.secondary)
+
+			ForEach(PullRequestMenuItems.DefaultEntry.allCases) { entry in
+				Toggle(
+					entry.title,
+					isOn: Binding(
+						get: { !store.pullRequestMenuItems.hiddenEntries.contains(entry) },
+						set: { store.send(.setPullRequestMenuEntryShown(entry, $0)) }
+					)
+				)
+			}
+		}
+	}
+
+	private var pullRequestCommandsSection: some View {
+		SettingsSection("Your Commands") {
+			Text(
+				"Entries of your own, in the menu of every open pull request checked out here. Choosing one starts Claude Code with its prompt in a new terminal tab. The placeholders above work here too."
+			)
+			.scaledFont(.caption)
+			.foregroundColor(.secondary)
+
+			Text(
+				"A command can also run by itself, for the pull requests you turn that on for: its menu then has an entry for it, which is off at first. Conditions joined by “and” all have to be met; “or” begins another set of them, and one set is enough. It starts once each time a refresh finds that so, and with a passed pipeline once per commit. It waits while there are uncommitted changes here or another Claude is at work, and stops after three starts: when every set has conflicts or a failed pipeline in it, the count begins again once those it started on are gone, otherwise when you turn it off and on. Adding or removing a condition turns it off."
+			)
+			.scaledFont(.caption)
+			.foregroundColor(.secondary)
+
+			ForEach(store.pullRequestMenuItems.commands) { command in
+				pullRequestCommandEditor(command)
+			}
+
+			Button {
+				store.send(.addPullRequestCommandButtonTapped)
+			} label: {
+				Label("Add Command", systemImage: "plus")
+			}
+			.buttonStyle(.scaledBordered)
+			.padding(.top, 8)
+		}
+	}
+
+	private func pullRequestCommandEditor(_ command: PullRequestCommand) -> some View {
+		VStack(alignment: .leading, spacing: 6) {
+			HStack {
+				TextField(
+					"Name",
+					text: Binding(
+						get: { command.title },
+						set: { store.send(.setPullRequestCommandTitle(command.id, $0)) }
+					),
+					prompt: Text("Name, such as Review")
+				)
+				.labelsHidden()
+				.textFieldStyle(.roundedBorder)
+				.scaledFont(.body)
+
+				if store.pullRequestMenuItems.commands.count > 1 {
+					movePullRequestCommandButton(command, .up)
+					movePullRequestCommandButton(command, .down)
+				}
+
+				Button {
+					store.send(.removePullRequestCommandButtonTapped(command.id))
+				} label: {
+					Image(systemName: "minus.circle")
+				}
+				.buttonStyle(.borderless)
+				.help("Remove this command")
+				.accessibilityLabel("Remove \(pullRequestCommandName(command))")
+			}
+
+			TextField(
+				"Prompt",
+				text: Binding(
+					get: { command.prompt },
+					set: { store.send(.setPullRequestCommandPrompt(command.id, $0)) }
+				),
+				prompt: Text("Prompt or slash command, such as /review {url}"),
+				axis: .vertical
+			)
+			.labelsHidden()
+			.lineLimit(2...12)
+			.textFieldStyle(.roundedBorder)
+			.scaledFont(.body, design: .monospaced)
+
+			pullRequestCommandTriggers(command)
+
+			if !command.isComplete {
+				Text("Not in the menu until it has a name and a prompt.")
+					.scaledFont(.caption)
+					.foregroundColor(.secondary)
+			}
+			else if command.canBeTooLong {
+				promptLengthWarning("With long links this can be too long: a terminal may cut it off.")
+			}
+		}
+		.padding(.top, 8)
+	}
+
+	@ViewBuilder
+	private func pullRequestCommandTriggers(_ command: PullRequestCommand) -> some View {
+		let alternatives = command.triggers.alternatives
+		if alternatives.isEmpty {
+			Text("Runs only when you choose it")
+				.scaledFont(.body)
+			addPullRequestCommandTriggerMenu("Add Condition", joinedBy: "When", to: command, at: nil)
+		}
+
+		ForEach(Array(alternatives.enumerated()), id: \.offset) { index, triggers in
+			Text(index == 0 ? "Can run by itself when" : "or when")
+				.scaledFont(.body)
+
+			ForEach(triggers.ordered) { trigger in
+				pullRequestCommandTrigger(trigger, of: command, at: index)
+			}
+
+			HStack {
+				if !triggers.addable.isEmpty {
+					addPullRequestCommandTriggerMenu("And", joinedBy: "And", to: command, at: index)
+				}
+				if index == alternatives.count - 1, !command.triggers.addable.isEmpty {
+					addPullRequestCommandTriggerMenu("Or", joinedBy: "Or", to: command, at: nil)
+				}
+			}
+		}
+	}
+
+	private func pullRequestCommandTrigger(
+		_ trigger: PullRequestTrigger,
+		of command: PullRequestCommand,
+		at index: Int
+	) -> some View {
+		let isFirst = trigger == command.triggers.alternatives[index].ordered.first
+		return HStack {
+			Text(isFirst ? trigger.condition : "and \(trigger.condition)")
+				.scaledFont(.body)
+
+			Button {
+				store.send(.removePullRequestCommandTrigger(command.id, trigger, fromAlternativeAt: index))
+			} label: {
+				Image(systemName: "minus.circle")
+			}
+			.buttonStyle(.borderless)
+			.help("Remove this condition")
+			.accessibilityLabel("Remove the condition “\(trigger.condition)” from \(pullRequestCommandName(command))")
+		}
+		.padding(.leading, 12)
+	}
+
+	/// Adds to the alternative at `index`, or without one starts another.
+	private func addPullRequestCommandTriggerMenu(
+		_ title: String,
+		joinedBy word: String,
+		to command: PullRequestCommand,
+		at index: Int?
+	) -> some View {
+		PopUpMenuButton(title) {
+			for trigger in index.map({ command.triggers.alternatives[$0].addable }) ?? command.triggers.addable {
+				PopUpMenuAction("\(word) \(trigger.condition)") {
+					store.send(.addPullRequestCommandTrigger(command.id, trigger, toAlternativeAt: index))
+				}
+			}
+		}
+		.accessibilityLabel(title == "Add Condition" ? title : "Add a Condition with “\(title)”")
+	}
+
+	private func movePullRequestCommandButton(
+		_ command: PullRequestCommand,
+		_ direction: PullRequestMenuItems.MoveDirection
+	) -> some View {
+		Button {
+			store.send(.movePullRequestCommandButtonTapped(command.id, direction))
+		} label: {
+			Image(systemName: direction == .up ? "chevron.up" : "chevron.down")
+		}
+		.buttonStyle(.borderless)
+		.disabled(!store.pullRequestMenuItems.canMoveCommand(command.id, direction))
+		.help(direction == .up ? "Move this command up in the menu" : "Move this command down in the menu")
+		.accessibilityLabel("Move \(pullRequestCommandName(command)) \(direction == .up ? "Up" : "Down")")
+	}
+
+	private func pullRequestCommandName(_ command: PullRequestCommand) -> String {
+		command.menuTitle.isEmpty ? "Command" : command.menuTitle
+	}
+
 	private var manualPromptsSection: some View {
 		SettingsSection("When You Ask") {
 			Text(
@@ -1213,7 +1407,7 @@ public struct SettingsView<Updates: View>: View {
 			.foregroundColor(.secondary)
 
 			Text(
-				"{url} is the pull or merge request's address, {pipeline} its failed pipeline's, {commit} its last commit, {request} 'pull request' or 'merge request', and {tool} 'gh' or 'glab'."
+				"{url} is the pull or merge request's address, {pipeline} its pipeline's, {commit} its last commit, {request} 'pull request' or 'merge request', and {tool} 'gh' or 'glab'."
 			)
 			.scaledFont(.caption)
 			.foregroundColor(.secondary)

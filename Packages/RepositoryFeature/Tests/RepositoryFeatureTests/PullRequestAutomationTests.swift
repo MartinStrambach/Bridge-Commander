@@ -22,14 +22,14 @@ private let autoMerge = AutoMerge(
 )
 
 private func fixes(
-	_ kinds: Set<AutomaticFixKind> = [.failedPipeline],
+	_ tasks: Set<AutomaticTask> = [.failedPipeline],
 	repositoryPath: String = "/repos/app",
 	path: String = "/repos/app-fix"
 ) -> AutomaticFixes {
 	AutomaticFixes(
 		repositoryPath: repositoryPath,
 		path: path,
-		fixes: Dictionary(uniqueKeysWithValues: kinds.map { ($0, AutomaticFixes.Fix()) })
+		fixes: Dictionary(uniqueKeysWithValues: tasks.map { ($0, AutomaticFixes.Fix()) })
 	)
 }
 
@@ -133,10 +133,10 @@ struct AutomaticFixTests {
 	}
 
 	private func fix(
-		_ kind: AutomaticFixKind = .failedPipeline,
+		_ task: AutomaticTask = .failedPipeline,
 		in store: TestStoreOf<RepositoryListReducer>
 	) -> AutomaticFixes.Fix? {
-		record(in: store)?.fixes[kind]
+		record(in: store)?.fixes[task]
 	}
 
 	// MARK: - Turning it on
@@ -247,7 +247,7 @@ struct AutomaticFixTests {
 	@Test("a change on disk that replaces the status fetch does not lose the start")
 	func startSurvivesChangeOnDisk() async {
 		var row = turnedOn()
-		row.fixAwaitingStatus = DueFix(kind: .failedPipeline, occurrence: "aaa \(prUrl)/checks")
+		row.fixAwaitingStatus = DueFix(task: .failedPipeline, occurrence: "aaa \(prUrl)/checks")
 		let store = makeStore(row)
 		await store.send(rowAction(.changedOnDisk(.status)))
 		await settle(store)
@@ -290,7 +290,7 @@ struct AutomaticFixTests {
 	func mergeStartedSince() async {
 		let store = makeStore(turnedOn())
 		await store.send(rowAction(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: clean()), .merge)))
-		await store.send(rowAction(.automaticFixDue(DueFix(kind: .failedPipeline, occurrence: "aaa \(prUrl)/checks"))))
+		await store.send(rowAction(.automaticFixDue(DueFix(task: .failedPipeline, occurrence: "aaa \(prUrl)/checks"))))
 		await settle(store)
 		#expect(store.state.terminalSessions.isEmpty)
 	}

@@ -174,6 +174,13 @@ public nonisolated extension SharedReaderKey where Self == AppStorageKey<PullReq
 	}
 }
 
+public nonisolated extension SharedReaderKey where Self == AppStorageKey<PullRequestMenuItems> {
+	/// The pull request menu's hidden entries and the user's own commands in it.
+	static var pullRequestMenuItems: Self {
+		appStorage("pullRequestMenuItems")
+	}
+}
+
 public nonisolated extension SharedReaderKey where Self == AppStorageKey<TerminalNotificationSource> {
 	/// Which notifications built-in terminal tabs post: a program's status reports, its own
 	/// notifications, or (by default) the one its program speaks.

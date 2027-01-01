@@ -83,6 +83,9 @@ public struct PullRequestMenuReducer: Sendable {
 		@SharedReader(.pullRequestPrompts)
 		var prompts = PullRequestPrompts()
 
+		@SharedReader(.pullRequestMenuItems)
+		var menuItems = PullRequestMenuItems()
+
 		public init(path: String, repositoryPath: String, checkout: Checkout) {
 			self.path = path
 			self.repositoryPath = repositoryPath
@@ -92,10 +95,12 @@ public struct PullRequestMenuReducer: Sendable {
 
 	public enum Action {
 		case fixWithClaudeTapped([PullRequestProblem.Kind])
+		/// One of the user's own entries.
+		case commandTapped(PullRequestCommand.ID)
 		case mergeWhenReadyToggled(Bool)
 		/// `prUrl` is the PR/MR the change was made to, which the folder may have left since.
 		case mergeWhenReadyChanged(isOn: Bool, prUrl: String, provider: PullRequestProvider, Result<Void, any Error>)
-		case automaticFixToggled(AutomaticFixKind, Bool)
+		case automaticFixToggled(AutomaticTask, Bool)
 		case alert(PresentationAction<Alert>)
 		case delegate(Delegate)
 
@@ -104,11 +109,14 @@ public struct PullRequestMenuReducer: Sendable {
 		public enum Alert: Equatable, Sendable {
 			case mergeWhenReady(Bool, AutoMerge, prUrl: String)
 			case fixAutomatically(AutomaticFixKind, prUrl: String)
+			/// The command as the question showed it.
+			case runAutomatically(PullRequestCommand, prUrl: String)
 		}
 
 		@CasePathable
 		public enum Delegate: Equatable, Sendable {
-			/// The user sent Claude to a problem: `command` starts it, in a new terminal tab here.
+			/// The user sent Claude to a problem or chose a command of their own: `command` starts it,
+			/// in a new terminal tab here.
 			case claudeRequested(command: String)
 			/// Claude can be started on this once the parent has read the folder again
 			/// (`State.startAutomaticFix`).
@@ -146,8 +154,21 @@ public struct PullRequestMenuReducer: Sendable {
 				}
 
 				for kind in AutomaticFixKind.allCases where problems.contains(where: { $0.kind == kind.problem }) {
-					state.recordFixStarted(kind, automatically: false)
+					state.recordFixStarted(.fix(kind), automatically: false)
 				}
+				return .send(.delegate(.claudeRequested(command: ClaudeCommand.make(prompt: prompt))))
+
+			case let .commandTapped(id):
+				// Read afresh, like the problems: the PR can be gone by the time the entry is chosen.
+				guard
+					let details = state.checkedOutPullRequest?.details,
+					let command = state.menuItems.commands[id: id], command.isComplete,
+					let prompt = command.claudePrompt(for: details)
+				else {
+					return .none
+				}
+
+				state.recordFixStarted(.command(id), automatically: false)
 				return .send(.delegate(.claudeRequested(command: ClaudeCommand.make(prompt: prompt))))
 
 			case let .mergeWhenReadyToggled(isOn):
@@ -198,16 +219,24 @@ public struct PullRequestMenuReducer: Sendable {
 				// After a failure too: somebody may have pushed, merged or switched it in the meantime.
 				return .merge(failure, isShown ? .send(.delegate(.pullRequestOutdated)) : .none)
 
-			case let .automaticFixToggled(kind, false):
-				state.turnOffAutomaticFix(kind)
+			case let .automaticFixToggled(task, false):
+				state.turnOffAutomaticFix(task)
 				return .none
 
-			case let .automaticFixToggled(kind, true):
-				guard let pullRequest = state.checkedOutPullRequest, state.automaticFix(kind) == .off else {
+			case let .automaticFixToggled(task, true):
+				guard let pullRequest = state.checkedOutPullRequest, state.automaticFix(task) == .off else {
 					return .none
 				}
 
-				state.alert = .fixAutomatically(kind, for: pullRequest, in: state)
+				switch task {
+				case let .fix(kind):
+					state.alert = .fixAutomatically(kind, for: pullRequest, in: state)
+				case let .command(id):
+					// Read afresh: the command can be gone by the time the entry is chosen.
+					if let command = state.menuItems.commands[id: id], let automatic = AutomaticCommand(command) {
+						state.alert = .runAutomatically(command, automatic, for: pullRequest, in: state)
+					}
+				}
 				return .none
 
 			case let .alert(.presented(.fixAutomatically(kind, prUrl))):
@@ -216,7 +245,20 @@ public struct PullRequestMenuReducer: Sendable {
 					return .none
 				}
 
-				state.turnOnAutomaticFix(kind, prUrl: prUrl)
+				state.turnOnAutomaticFix(.fix(kind), prUrl: prUrl)
+				return state.dueFix.map { .send(.delegate(.automaticFixDue($0))) } ?? .none
+
+			case let .alert(.presented(.runAutomatically(command, prUrl))):
+				guard state.checkedOutPullRequest?.details.url == prUrl else {
+					state.alert = .otherPullRequest
+					return .none
+				}
+				guard state.menuItems.commands[id: command.id] == command else {
+					state.alert = .changedCommand
+					return .none
+				}
+
+				state.turnOnAutomaticFix(.command(command.id), prUrl: prUrl)
 				return state.dueFix.map { .send(.delegate(.automaticFixDue($0))) } ?? .none
 
 			case .alert(.dismiss),

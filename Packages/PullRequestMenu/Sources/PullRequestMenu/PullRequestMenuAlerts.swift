@@ -10,6 +10,11 @@ extension AlertState<PullRequestMenuReducer.Action.Alert> {
 		message: "The branch here is not that pull request's any more, or it has been merged or closed."
 	)
 
+	static let changedCommand = Self.okAlert(
+		title: "Nothing Was Changed",
+		message: "The command has been changed or removed in Settings since. Turn it on again to see it as it is now."
+	)
+
 	static func mergeWhenReady(
 		_ isOn: Bool,
 		_ autoMerge: AutoMerge,
@@ -38,7 +43,7 @@ extension AlertState<PullRequestMenuReducer.Action.Alert> {
 			message += "\n\nWhat you have here is not all pushed, or not the pull request's last commit. "
 				+ "Only what is on \(host) is merged."
 		}
-		if AutomaticFixKind.allCases.contains(where: { state.automaticFix($0) != .off }) {
+		if state.automaticTasks.contains(where: { state.automaticFix($0) != .off }) {
 			message += "\n\nClaude can push automatic fixes to it, so one can be merged before you have seen it."
 		}
 		return AlertState {
@@ -59,7 +64,6 @@ extension AlertState<PullRequestMenuReducer.Action.Alert> {
 		in state: PullRequestMenuReducer.State
 	) -> Self {
 		let branch = pullRequest.branch
-		let prUrl = pullRequest.details.url
 		let tries = AutomaticFixes.maximumAttempts
 		let title, trigger, request, limit, button: String
 		let problemNow: String?
@@ -87,12 +91,60 @@ extension AlertState<PullRequestMenuReducer.Action.Alert> {
 		let asked = state.prompts.customText(for: kind.prompt)
 			.map { "with your prompt from Settings ▸ Fix with Claude:\n\n“\($0)”\n\n" }
 			?? "and asked to \(request). "
-		var message = "\(trigger), Claude Code is started in a new terminal tab, in the background, "
-			+ "\(asked)It keeps to the permissions Claude Code has here, "
-			+ "and stops after \(limit)."
-		if let problemNow {
-			message += "\n\n\(problemNow) "
-				+ (state.automaticFixObstacle(to: kind).map { "Claude is not started on it yet: \($0)" }
+		return startingClaude(
+			title: title,
+			button: button,
+			on: .fix(kind),
+			confirm: .fixAutomatically(kind, prUrl: pullRequest.details.url),
+			introduction: "\(trigger), Claude Code is started in a new terminal tab, in the background, "
+				+ "\(asked)It keeps to the permissions Claude Code has here, and stops after \(limit).",
+			conditionNow: problemNow,
+			for: pullRequest,
+			in: state
+		)
+	}
+
+	/// The question before `command` is run by itself on this PR/MR.
+	static func runAutomatically(
+		_ command: PullRequestCommand,
+		_ automatic: AutomaticCommand,
+		for pullRequest: BranchPullRequest,
+		in state: PullRequestMenuReducer.State
+	) -> Self {
+		let starts = AutomaticFixes.maximumAttempts
+		let limit = automatic.triggers.problems
+			.map { "\(starts) tries in a row after which it is still so that \($0.condition)" }
+			?? "\(starts) starts, until you turn it off and on again"
+		return startingClaude(
+			title: "Run “\(automatic.title)” on “\(pullRequest.branch)” Automatically?",
+			button: "Run Automatically",
+			on: .command(command.id),
+			confirm: .runAutomatically(command, prUrl: pullRequest.details.url),
+			introduction: "Whenever a refresh finds that \(automatic.triggers.condition), Claude Code is started in a new "
+				+ "terminal tab, in the background, with your prompt from Settings ▸ Fix with Claude:"
+				+ "\n\n“\(command.prompt)”\n\n"
+				+ "It keeps to the permissions Claude Code has here, and stops after \(limit).",
+			conditionNow: automatic.triggers.occurrences(in: pullRequest.details).isEmpty ? nil : "That is so now.",
+			for: pullRequest,
+			in: state
+		)
+	}
+
+	/// `conditionNow` says that there is something to start on already; nil when there is not.
+	private static func startingClaude(
+		title: String,
+		button: String,
+		on task: AutomaticTask,
+		confirm: PullRequestMenuReducer.Action.Alert,
+		introduction: String,
+		conditionNow: String?,
+		for pullRequest: BranchPullRequest,
+		in state: PullRequestMenuReducer.State
+	) -> Self {
+		var message = introduction
+		if let conditionNow {
+			message += "\n\n\(conditionNow) "
+				+ (state.automaticFixObstacle(to: task).map { "Claude is not started on it yet: \($0)" }
 					?? "This starts right away, unless another Claude is at work here.")
 		}
 		if pullRequest.details.autoMerge?.isOn == true {
@@ -101,7 +153,7 @@ extension AlertState<PullRequestMenuReducer.Action.Alert> {
 		return AlertState {
 			TextState(title)
 		} actions: {
-			ButtonState(action: .fixAutomatically(kind, prUrl: prUrl)) {
+			ButtonState(action: confirm) {
 				TextState(button)
 			}
 			ButtonState(role: .cancel) { TextState("Cancel") }

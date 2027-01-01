@@ -167,17 +167,23 @@ public struct PullRequestPrompts: Equatable, Sendable {
 	/// and a line typed before the shell's line editor is up goes through the tty's own editing,
 	/// which keeps 1024 bytes of it. Measured with links as long as a deeply nested project's.
 	public func canBeTooLong(for kinds: [Kind]) -> Bool {
+		Self.isTooLong(prompt(for: kinds, value: Self.longValue))
+	}
+
+	static func isTooLong(_ prompt: String) -> Bool {
+		ClaudeCommand.make(prompt: prompt).utf8.count >= 1024
+	}
+
+	/// What a placeholder stands for when it is long.
+	static func longValue(for placeholder: Placeholder) -> String {
 		let project = "https://gitlab.example.com/" + String(repeating: "group/", count: 12) + "application/-/"
-		let prompt = prompt(for: kinds) { placeholder in
-			switch placeholder {
-			case .url: project + "merge_requests/12345"
-			case .pipeline: project + "pipelines/1234567890"
-			case .commit: String(repeating: "0", count: 40)
-			case .request: "merge request"
-			case .tool: "glab"
-			}
+		return switch placeholder {
+		case .url: project + "merge_requests/12345"
+		case .pipeline: project + "pipelines/1234567890"
+		case .commit: String(repeating: "0", count: 40)
+		case .request: "merge request"
+		case .tool: "glab"
 		}
-		return ClaudeCommand.make(prompt: prompt).utf8.count >= 1024
 	}
 
 	private static func defaultManualText(for kinds: [Kind]) -> String {
@@ -193,7 +199,7 @@ public struct PullRequestPrompts: Equatable, Sendable {
 
 	/// A placeholder without a value goes with the space before it. Unknown ones are left as they are:
 	/// braces can be part of what the user wants to say.
-	private static func fill(_ text: String, value: (Placeholder) -> String?) -> String {
+	static func fill(_ text: String, value: (Placeholder) -> String?) -> String {
 		Placeholder.allCases.reduce(text) { text, placeholder in
 			if let value = value(placeholder) {
 				text.replacingOccurrences(of: placeholder.token, with: value)
