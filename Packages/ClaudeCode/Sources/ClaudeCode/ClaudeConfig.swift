@@ -10,8 +10,19 @@ public enum ClaudeConfig {
 	public static func sessionsDirectory(
 		environment: [String: String] = ProcessInfo.processInfo.environment
 	) -> URL {
-		(configuredDirectory(environment) ?? home.appending(component: ".claude"))
-			.appending(component: "sessions")
+		directory(environment: environment).appending(component: "sessions")
+	}
+
+	/// The config directory itself: `~/.claude`, or the one `CLAUDE_CONFIG_DIR` names.
+	public static func directory(
+		environment: [String: String] = ProcessInfo.processInfo.environment
+	) -> URL {
+		configuredDirectory(environment) ?? home.appending(component: ".claude")
+	}
+
+	/// The user-scope settings in a config directory, which every session of the user reads.
+	public static func userSettingsFile(in directory: URL) -> URL {
+		directory.appending(component: "settings.json")
 	}
 
 	/// The global config, which holds the user-scope MCP servers: `~/.claude.json`, beside the

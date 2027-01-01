@@ -10,12 +10,14 @@ struct ClaudeConfigTests {
 	func defaultsToTheHomeDirectory(environment: [String: String]) {
 		#expect(ClaudeConfig.sessionsDirectory(environment: environment).path == home + "/.claude/sessions")
 		#expect(ClaudeConfig.globalFile(environment: environment).path == home + "/.claude.json")
+		#expect(ClaudeConfig.directory(environment: environment).path == home + "/.claude")
 	}
 
 	@Test func aConfiguredDirectoryHoldsBoth() {
 		let environment = ["CLAUDE_CONFIG_DIR": "/opt/claude"]
 		#expect(ClaudeConfig.sessionsDirectory(environment: environment).path == "/opt/claude/sessions")
 		#expect(ClaudeConfig.globalFile(environment: environment).path == "/opt/claude/.claude.json")
+		#expect(ClaudeConfig.directory(environment: environment).path == "/opt/claude")
 	}
 
 	/// Claude Code makes a folder called `~` of it, so the home directory would be the wrong place.

@@ -89,6 +89,8 @@ struct TerminalLayoutReducer {
 		/// this state being dropped when the panel hides.
 		var simulatorPane = SimulatorPaneReducer.State()
 
+		var claudeUsage = ClaudeUsageReducer.State()
+
 		@Presents
 		var stagingDetail: RepositoryDetail.State?
 
@@ -129,6 +131,7 @@ struct TerminalLayoutReducer {
 		case ticketButton(TicketButtonReducer.Action)
 		case gitActionsMenu(GitActionsMenuReducer.Action)
 		case simulatorPane(SimulatorPaneReducer.Action)
+		case claudeUsage(ClaudeUsageReducer.Action)
 	}
 
 	@Dependency(GitClient.self)
@@ -137,6 +140,9 @@ struct TerminalLayoutReducer {
 	var body: some Reducer<State, Action> {
 		Scope(\.simulatorPane, action: \.simulatorPane) {
 			SimulatorPaneReducer()
+		}
+		Scope(\.claudeUsage, action: \.claudeUsage) {
+			ClaudeUsageReducer()
 		}
 		// The core and its children are split into separate properties because
 		// one long .ifLet chain exceeds the type-checker's expression budget.
@@ -286,7 +292,7 @@ struct TerminalLayoutReducer {
 				// Completions are routed to a row refresh by RepositoryListReducer
 				return .none
 
-			case .simulatorPane:
+			case .simulatorPane, .claudeUsage:
 				return .none
 			}
 		}

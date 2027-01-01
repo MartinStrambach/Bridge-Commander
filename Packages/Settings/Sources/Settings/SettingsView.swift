@@ -173,6 +173,9 @@ public struct SettingsView<Updates: View>: View {
 			terminalImagesSection
 			terminalStartupCommandSection
 			terminalNotificationsSection
+			SettingsSection("Claude Usage Limits") {
+				ClaudeUsageSettingsView(store: store.scope(\.claudeUsage, action: \.claudeUsage))
+			}
 
 		case .externalApps:
 			terminalAppSection

@@ -147,6 +147,10 @@ public struct SettingsReducer {
 		/// The kind whose folders are being deleted, while that runs.
 		public var deletingDerivedDataKind: DerivedDataUsage.Kind?
 
+		/// Claude Code's usage limits in the terminal toolbar. Not in `SettingsBackup`: it describes
+		/// Claude Code's settings on this Mac.
+		public var claudeUsage = ClaudeUsageSettingsReducer.State()
+
 		/// The settings file being exported; non-nil while the save panel is up.
 		public var exportedSettings: SettingsBackupDocument?
 
@@ -244,6 +248,7 @@ public struct SettingsReducer {
 		case settingsFileLoaded(SettingsBackup, skippedRepositoryPaths: [String])
 		case settingsImportFailed(message: String)
 		case clearTokenButtonTapped
+		case claudeUsage(ClaudeUsageSettingsReducer.Action)
 		case alert(PresentationAction<Alert>)
 
 		@CasePathable
@@ -660,6 +665,9 @@ public struct SettingsReducer {
 	}
 
 	public var body: some Reducer<State, Action> {
+		Scope(\.claudeUsage, action: \.claudeUsage) {
+			ClaudeUsageSettingsReducer()
+		}
 		Reduce { state, action in
 			// The cards are disabled then, but a field losing its focus to that can still write.
 			if state.isRetryingTokenStorage, Self.editsToken(action) {
@@ -1268,7 +1276,7 @@ public struct SettingsReducer {
 				state.youtrackTokenTest = .idle
 				return .cancel(id: CancelID.youTrackTest)
 
-			case .alert:
+			case .alert, .claudeUsage:
 				return .none
 			}
 		}
