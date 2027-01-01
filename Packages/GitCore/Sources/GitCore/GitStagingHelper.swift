@@ -158,6 +158,14 @@ public nonisolated enum GitStagingHelper {
 		file: FileChange,
 		hunk: DiffHunk
 	) async throws {
+		// An untracked file is one hunk, so this stages the whole file. `git apply --cached` writes the
+		// patch to the index as it is, without the line ending conversion `git add` does for
+		// `core.autocrlf` and `.gitattributes`.
+		if file.status == .untracked {
+			try await stageFiles(at: repositoryPath, filePaths: [file.path])
+			return
+		}
+
 		try await applyPatch(
 			at: repositoryPath,
 			file: file,
@@ -277,9 +285,9 @@ public nonisolated enum GitStagingHelper {
 			return await binaryFileDiff(at: repositoryPath, file: file, isStaged: isStaged)
 		}
 
-		var lines = content.split(separator: "\n", omittingEmptySubsequences: false)
+		var lines = content.splitAtLineFeeds()
 		if lines.last?.isEmpty == true {
-			lines = lines.dropLast()
+			lines.removeLast()
 		}
 
 		let diffLines = lines.map { "+" + $0 }
@@ -290,7 +298,7 @@ public nonisolated enum GitStagingHelper {
 		// without it the generated patch stages the file with a newline the working tree copy does
 		// not have, leaving it modified the moment it is staged.
 		let linesWithoutTrailingNewline: Set<Int> =
-			if lineCount > 0, !content.hasSuffix("\n") {
+			if lineCount > 0, !content.endsWithLineFeed {
 				[lineCount - 1]
 			}
 			else {

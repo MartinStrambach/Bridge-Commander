@@ -15,7 +15,7 @@ nonisolated enum GitDiffHunkParser {
 	/// hunks.
 	static func parse(_ diffOutput: String) -> [DiffHunk] {
 		var hunks: [DiffHunk] = []
-		var lines = diffOutput.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+		var lines = diffOutput.splitAtLineFeeds()
 
 		// `git diff` terminates its output with a newline, so the final split component is the empty
 		// remainder after that newline rather than a line of the diff. Every content line git emits
