@@ -119,8 +119,11 @@ public nonisolated struct DiffLine: Identifiable, Equatable, Sendable {
 	}
 
 	public let id: String
+	/// The line as git printed it, prefix included. A Windows line ending leaves its carriage return
+	/// here, which a patch has to give back to match the file.
 	public let rawLine: String
 	public let type: LineType
+	/// The line's text for display, without the prefix and the carriage return of a Windows line ending.
 	public let content: String
 	public let oldLineNumber: Int?
 	public let newLineNumber: Int?
@@ -146,17 +149,18 @@ public nonisolated struct DiffLine: Identifiable, Equatable, Sendable {
 		self.inlineChanges = inlineChanges
 		self.hasNoNewlineAtEndOfFile = hasNoNewlineAtEndOfFile
 
+		let text = rawLine.hasSuffix("\r") ? rawLine.dropLast() : Substring(rawLine)
 		if rawLine.hasPrefix("+") {
 			self.type = .addition
-			self.content = String(rawLine.dropFirst())
+			self.content = String(text.dropFirst())
 		}
 		else if rawLine.hasPrefix("-") {
 			self.type = .deletion
-			self.content = String(rawLine.dropFirst())
+			self.content = String(text.dropFirst())
 		}
 		else {
 			self.type = .context
-			self.content = rawLine.hasPrefix(" ") ? String(rawLine.dropFirst()) : rawLine
+			self.content = String(rawLine.hasPrefix(" ") ? text.dropFirst() : text)
 		}
 	}
 
