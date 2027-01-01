@@ -27,7 +27,7 @@ struct RepositoryListNotificationTests {
 			status: .waitingForInput,
 			report: TerminalProgramReport(program: "claude-code", state: .idle, message: nil)
 		))) {
-			$0.terminalSessions[id: session.id]?.status = .waitingForInput
+			$0.startWaiting(session.id)
 		}
 		#expect(posted.value == [
 			TerminalNotificationContent(sessionId: session.id, title: "alpha", body: "Claude is waiting for your input."),
@@ -54,11 +54,11 @@ struct RepositoryListNotificationTests {
 			status: .waitingForInput,
 			report: TerminalProgramReport(program: "codex", state: .blocked(.permission), message: "Allow write?")
 		))) {
-			$0.terminalSessions[id: first.id]?.status = .waitingForInput
+			$0.startWaiting(first.id, for: .blocked(.permission))
 		}
 		// Not sent by the pane, which always reports why; still worded rather than left blank.
 		await store.send(.view(.terminalSessionStatusChanged(sessionId: second.id, status: .waitingForInput))) {
-			$0.terminalSessions[id: second.id]?.status = .waitingForInput
+			$0.startWaiting(second.id)
 		}
 		#expect(posted.value.map(\.body) == [
 			"codex needs your permission: Allow write?",
@@ -81,16 +81,17 @@ struct RepositoryListNotificationTests {
 		}
 
 		await store.send(.view(.terminalSessionStatusChanged(sessionId: session.id, status: .waitingForInput))) {
-			$0.terminalSessions[id: session.id]?.status = .waitingForInput
+			$0.startWaiting(session.id)
 			$0.terminalSessions[id: session.id]?.awaitsStartupPrompt = false
 		}
 		#expect(posted.value.isEmpty)
 
 		await store.send(.view(.terminalSessionStatusChanged(sessionId: session.id, status: .active))) {
 			$0.terminalSessions[id: session.id]?.status = .active
+			$0.terminalAttention = TerminalAttention()
 		}
 		await store.send(.view(.terminalSessionStatusChanged(sessionId: session.id, status: .waitingForInput))) {
-			$0.terminalSessions[id: session.id]?.status = .waitingForInput
+			$0.startWaiting(session.id)
 		}
 		#expect(posted.value.map(\.sessionId) == [session.id])
 	}
@@ -113,7 +114,7 @@ struct RepositoryListNotificationTests {
 		#expect(posted.value.map(\.body) == ["build finished"])
 
 		await store.send(.view(.terminalSessionStatusChanged(sessionId: session.id, status: .waitingForInput))) {
-			$0.terminalSessions[id: session.id]?.status = .waitingForInput
+			$0.startWaiting(session.id)
 			$0.terminalSessions[id: session.id]?.awaitsStartupPrompt = false
 		}
 		#expect(posted.value.map(\.body) == ["build finished"])
@@ -134,7 +135,7 @@ struct RepositoryListNotificationTests {
 		}
 
 		await store.send(.view(.terminalSessionStatusChanged(sessionId: session.id, status: .waitingForInput))) {
-			$0.terminalSessions[id: session.id]?.status = .waitingForInput
+			$0.startWaiting(session.id)
 		}
 	}
 
@@ -155,7 +156,7 @@ struct RepositoryListNotificationTests {
 		}
 
 		await store.send(.view(.terminalSessionStatusChanged(sessionId: session.id, status: .waitingForInput))) {
-			$0.terminalSessions[id: session.id]?.status = .waitingForInput
+			$0.startWaiting(session.id)
 		}
 		#expect(posted.value.map(\.sessionId) == [session.id])
 	}
@@ -212,7 +213,7 @@ struct RepositoryListNotificationTests {
 		}
 
 		await store.send(.view(.terminalSessionStatusChanged(sessionId: session.id, status: .waitingForInput))) {
-			$0.terminalSessions[id: session.id]?.status = .waitingForInput
+			$0.startWaiting(session.id)
 		}
 		let notification = TerminalNotification(title: nil, body: "build finished")
 		await store.send(.view(.terminalNotificationReceived(sessionId: session.id, notification: notification)))
@@ -314,7 +315,7 @@ struct RepositoryListNotificationTests {
 			status: .waitingForInput,
 			report: TerminalProgramReport(program: "claude-code", state: .idle, message: nil)
 		))) {
-			$0.terminalSessions[id: session.id]?.status = .waitingForInput
+			$0.startWaiting(session.id)
 		}
 		#expect(posted.value.map(\.body) == ["build finished", "Claude is waiting for your input."])
 	}
@@ -340,7 +341,7 @@ struct RepositoryListNotificationTests {
 			status: .waitingForInput,
 			report: TerminalProgramReport(program: "claude-code", state: .blocked(.permission), message: "Bash: make")
 		))) {
-			$0.terminalSessions[id: session.id]?.status = .waitingForInput
+			$0.startWaiting(session.id, for: .blocked(.permission))
 		}
 		let notification = TerminalNotification(
 			title: "Claude Code",
@@ -387,7 +388,7 @@ struct RepositoryListNotificationTests {
 			status: .waitingForInput,
 			report: TerminalProgramReport(program: "claude-code", state: .blocked(.permission), message: nil)
 		))) {
-			$0.terminalSessions[id: session.id]?.status = .waitingForInput
+			$0.startWaiting(session.id, for: .blocked(.permission))
 		}
 		let notification = TerminalNotification(
 			title: "Claude Code",
@@ -397,6 +398,7 @@ struct RepositoryListNotificationTests {
 		await store.send(.view(.terminalNotificationReceived(sessionId: session.id, notification: notification)))
 		// The user answered: the program's own notification is withdrawn like a report's.
 		await store.send(.view(.terminalSessionStatusChanged(sessionId: session.id, status: .active))) {
+			$0.terminalAttention = TerminalAttention()
 			$0.terminalSessions[id: session.id]?.status = .active
 		}
 

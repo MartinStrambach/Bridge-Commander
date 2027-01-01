@@ -54,8 +54,9 @@ public struct TerminalSession: Identifiable, Equatable, Sendable {
 	public var status: TerminalSessionStatus
 	/// Set while a tab opened with a startup command has yet to reach its first prompt. That prompt
 	/// is the command — Claude, typically — having started, not Claude done with something the user
-	/// asked for, so it gets no notification. Not set for a one-time command: there the first wait
-	/// is Claude done with the work, or asking for a permission.
+	/// asked for, so it gets no notification. Cleared as well once the program reports that it works:
+	/// it was given a prompt, and its next wait is news. Not set for a one-time command: there the
+	/// first wait is Claude done with the work, or asking for a permission.
 	public var awaitsStartupPrompt: Bool
 	/// Until when a one-time command counts as starting up: its status is `.active` from the moment
 	/// the shell is up, seconds before Claude reports that it works. Nil once it has reported. A
@@ -125,7 +126,8 @@ public struct TerminalSession: Identifiable, Equatable, Sendable {
 		case .launching, .active, .working, .waitingForInput, .failed:
 			break
 		}
-		hasEndedInError = newStatus == .waitingForInput && report?.state == .error
+		// Kept while it waits: going from `error` to `idle` with no work in between is reported too.
+		hasEndedInError = newStatus == .waitingForInput && (hasEndedInError || report?.state == .error)
 		status = newStatus
 	}
 

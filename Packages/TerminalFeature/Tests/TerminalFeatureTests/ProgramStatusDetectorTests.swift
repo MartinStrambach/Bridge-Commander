@@ -98,6 +98,29 @@ struct ProgramStatusDetectorTests {
 		#expect(reported.reports == [blocked, nil])
 	}
 
+	@Test func anotherReasonForWaitingIsPassedOn() {
+		// Escape in a permission dialog: Claude is back at its prompt without having worked.
+		let blocked = Self.report(.blocked(.permission))
+		let reported = Reported()
+		let detector = makeDetector(reported: reported)
+
+		detector.statusReported(blocked)
+		detector.statusReported(Self.report(.idle))
+
+		#expect(reported.statuses == [.waitingForInput, .waitingForInput])
+		#expect(reported.reports == [blocked, Self.report(.idle)])
+	}
+
+	@Test func theSameReasonInOtherWordsIsNot() {
+		let reported = Reported()
+		let detector = makeDetector(reported: reported)
+
+		detector.statusReported(Self.report(.done, message: "Renamed the class"))
+		detector.statusReported(Self.report(.done, message: "Renamed the class and its tests"))
+
+		#expect(reported.statuses == [.waitingForInput])
+	}
+
 	@Test func aClearedReportLeavesThePaneActive() {
 		// Claude clears its records when it exits, which hands the pane back to the shell.
 		let reported = Reported()
@@ -276,6 +299,24 @@ struct ProgramStatusDetectorTests {
 		detector.checkForeground()
 
 		#expect(reported.statuses == [.waitingForInput])
+	}
+
+	@Test func aReportLeftBehindStaysSoOnceTheShellIsGone() {
+		// Claude crashed, then the user exited the shell. SwiftTerm keeps a `done` record past the
+		// exit, and the check its last output armed finds no foreground to read: taking the report
+		// up again would turn the dead tab amber for good.
+		let reported = Reported()
+		let foreground = Foreground()
+		let detector = makeDetector(reported: reported, foreground: foreground)
+		detector.statusReported(Self.report(.done))
+		foreground.current = .shell
+		detector.checkForeground()
+
+		foreground.current = nil
+		detector.checkForeground()
+
+		#expect(reported.statuses == [.waitingForInput, .active])
+		#expect(!detector.isReportStanding)
 	}
 
 	@Test func aNewReportIsBelievedAfterOneWasSetAside() {

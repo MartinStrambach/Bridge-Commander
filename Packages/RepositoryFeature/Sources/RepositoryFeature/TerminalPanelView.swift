@@ -63,6 +63,9 @@ struct TerminalPanelView: View {
 	let sessions: IdentifiedArrayOf<TerminalSession>
 	let activeSessionId: UUID?
 	let paneEvents: TerminalPaneEvents
+	/// Tabs of any repository that want the user, besides the one on screen.
+	let waitingTerminalCount: Int
+	let onShowNextWaiting: () -> Void
 	let onRetry: (UUID) -> Void
 	let onNewTab: () -> Void
 	let onSelectTab: (UUID) -> Void
@@ -164,6 +167,9 @@ struct TerminalPanelView: View {
 			}
 
 			Spacer()
+
+			// First, so its coming and going moves none of the buttons.
+			WaitingTerminalsButton(count: waitingTerminalCount, action: onShowNextWaiting)
 
 			if let gitActionsStore = store.scope(\.gitActionsMenu, action: \.gitActionsMenu) {
 				GitActionsMenuView(store: gitActionsStore)

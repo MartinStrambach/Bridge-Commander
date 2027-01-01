@@ -49,6 +49,11 @@ struct RepositoryListReducer {
 		/// The panel's tab memory while the panel is hidden (`terminalLayout` is nil then), so
 		/// reopening it lands on the terminal the user was in, not on the first one in the list.
 		var hiddenTerminalTabMemory: TerminalLayoutReducer.State.TabMemory?
+		/// Which tabs want the user, and in what order ⇧⌘U visits them.
+		var terminalAttention = TerminalAttention()
+		/// Whether the app is frontmost with its window out of the Dock: a tab shown behind another
+		/// app, or in a minimized window, has not been seen.
+		fileprivate(set) var isAppActive = false
 		/// Set once the tabs saved by the previous launch have been reopened, so an `onAppear` that
 		/// fires again does not reopen them a second time.
 		fileprivate var hasRestoredTerminalTabs = false
@@ -195,6 +200,9 @@ struct RepositoryListReducer {
 
 		enum ViewAction {
 			case activeTerminalFilterChanged(Bool)
+			/// The app came to the front or left it, its window went into the Dock or came out, or the
+			/// window opened with the app in either state.
+			case appActivityChanged(isActive: Bool)
 			case automaticRunFilterTapped
 			case automaticTabCloseDelayChanged
 			case clearButtonTapped
@@ -204,6 +212,8 @@ struct RepositoryListReducer {
 			case dismissAccessibilityPermissionWarningButtonTapped
 			case dismissPermissionWarningButtonTapped
 			case groupSettingsChanged
+			/// ⇧⌘U, or a click on the count of waiting tabs.
+			case nextWaitingTerminalRequested
 			case onAppear
 			case onDisappear
 			case openAccessibilitySettingsButtonTapped
@@ -219,8 +229,9 @@ struct RepositoryListReducer {
 			case searchTextChanged(String)
 			case showTerminalsRequested
 			case sortModeButtonTapped
-			/// `report` is what the program said about itself (OSC 7501), sent along with a change to
-			/// `.waitingForInput` that its report caused.
+			/// `report` is what the program said about itself (OSC 7501), sent along with
+			/// `.waitingForInput`. Comes again with that status when only the reason for waiting
+			/// changed.
 			case terminalSessionStatusChanged(
 				sessionId: UUID,
 				status: TerminalSessionStatus,
@@ -374,9 +385,15 @@ struct RepositoryListReducer {
 					return .none
 				}
 
+				state.terminalAttention.statusChanged(of: session, to: status, report: report)
 				state.terminalSessions[id: sessionId]?.changeStatus(to: status, report: report)
 				if status != .active, status != .launching {
 					state.terminalSessions[id: sessionId]?.firstReportDeadline = nil
+				}
+				// Claude at work before it ever waited was given a prompt (by Create Worktree, or by a
+				// user quicker than its start), so the wait that follows is it done, not it ready.
+				if status == .working {
+					state.terminalSessions[id: sessionId]?.awaitsStartupPrompt = false
 				}
 				if state.mergedCleanup != nil {
 					let workingPaths = state.workingTerminalPaths
@@ -534,6 +551,17 @@ struct RepositoryListReducer {
 
 			case .view(.didBecomeActive):
 				return .send(.checkPermissions)
+
+			case let .view(.appActivityChanged(isActive)):
+				state.isAppActive = isActive
+				return .none
+
+			case .view(.nextWaitingTerminalRequested):
+				if let id = state.nextWaitingTerminalId, let session = state.terminalSessions[id: id] {
+					openTerminal(for: session.repositoryPath, in: &state)
+					state.terminalLayout?.activate(session)
+				}
+				return .none
 
 			case let .view(.saveTerminalTabsRequested(panes)):
 				// Written here and now, not from an effect: this arrives as the app quits, and an
@@ -1651,6 +1679,9 @@ struct RepositoryListReducer {
 			.onChange(of: \.idleAutomaticTabs) { old, state in
 				countDown(from: old, to: state.idleAutomaticTabs)
 			}
+
+		// Last, so it sees the tabs and the screen as the action left them.
+		TerminalAttentionReducer()
 	}
 
 	/// Starts the time of the tabs that have become idle, and stops that of those no longer so.
