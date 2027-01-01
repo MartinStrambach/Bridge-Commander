@@ -1235,7 +1235,7 @@ public struct SettingsView<Updates: View>: View {
 			.foregroundColor(.secondary)
 
 			Text(
-				"A command can also run by itself, for the pull requests you turn that on for: its menu then has an entry for it, which is off at first. Conditions joined by “and” all have to be met; “or” begins another set of them, and one set is enough. It starts once each time a refresh finds that so, and with a passed pipeline once per commit. It waits while there are uncommitted changes here or another Claude is at work, and stops after three starts: when every set has conflicts or a failed pipeline in it, the count begins again once those are gone, otherwise when you turn it off and on. Adding or removing a condition turns it off."
+				"A command can also run by itself, for the pull requests you turn that on for: its menu then has an entry for it, which is off at first. Conditions joined by “and” all have to be met; “or” begins another set of them, and one set is enough. It starts once each time a refresh finds that so, and with a passed pipeline once per commit. It waits while there are uncommitted changes here or another Claude is at work, and stops after three starts: when every set has conflicts or a failed pipeline in it, the count begins again once those it started on are gone, otherwise when you turn it off and on. Adding or removing a condition turns it off."
 			)
 			.scaledFont(.caption)
 			.foregroundColor(.secondary)

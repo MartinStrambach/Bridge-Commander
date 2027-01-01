@@ -134,16 +134,15 @@ extension AutomaticFixes.Fix {
 				command.startedOn[trigger] = trigger.occurrence(in: details, besideConflicts: false)
 			}
 		}
-		self.command = command
 
-		// All of them: with "conflicts or a failed pipeline" there mostly are no conflicts, which says
-		// nothing about the pipeline Claude cannot fix.
-		if
-			let problems = command.triggers.problems,
-			problems.alternatives.allSatisfy({ $0.contains { $0.isOver(in: details) } })
-		{
+		// Only the problems Claude was started on count: with "conflicts or a failed pipeline" there
+		// mostly are no conflicts, which says nothing about a pipeline it cannot fix, and without any
+		// pipeline that one never passes.
+		let hadProblem = self.command?.startedOn.keys.contains(where: \.isProblem) == true
+		if command.triggers.problems != nil, hadProblem, !command.startedOn.keys.contains(where: \.isProblem) {
 			attempts = 0
 		}
+		self.command = command
 	}
 }
 

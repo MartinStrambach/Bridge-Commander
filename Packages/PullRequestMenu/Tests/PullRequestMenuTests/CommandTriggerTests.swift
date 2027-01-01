@@ -387,7 +387,7 @@ struct CommandTriggerTests {
 		#expect(menu.automaticFix(task) == .started)
 	}
 
-	@Test("the count begins again only once no alternative has its problem")
+	@Test("the count begins again only once the problems it was started on are gone")
 	func countWithAlternatives() {
 		func attempts(_ other: PullRequestTrigger, after details: PullRequestDetails) -> Int? {
 			var menu = menu([.failedPipeline], or: [other], PullRequestMenuTests.details(hasConflicts: false))
@@ -396,9 +396,32 @@ struct CommandTriggerTests {
 			return menu.fix(task)?.attempts
 		}
 		#expect(attempts(.conflicts, after: details(hasConflicts: false)) == 1)
-		#expect(attempts(.conflicts, after: details(pipeline: .success)) == 1)
-		#expect(attempts(.conflicts, after: details(pipeline: .success, hasConflicts: false)) == 0)
+		#expect(attempts(.conflicts, after: details(pipeline: .success)) == 0)
 		#expect(attempts(.passedPipeline, after: details(pipeline: .success, hasConflicts: false)) == 1)
+	}
+
+	@Test("without a pipeline, conflicts that are resolved each time never use up the starts")
+	func countWithoutPipeline() {
+		var menu = menu([.conflicts], or: [.failedPipeline], details(pipeline: nil, hasConflicts: true))
+		for head in ["c1", "c2", "c3", "c4"] {
+			push(head, details(pipeline: nil, hasConflicts: true, head: head), to: &menu)
+			#expect(menu.dueFix.flatMap(menu.startAutomaticFix) != nil)
+			push(head, details(pipeline: nil, hasConflicts: nil, head: head), to: &menu)
+			#expect(menu.fix(task)?.attempts == 1)
+			push(head, details(pipeline: nil, hasConflicts: false, head: head), to: &menu)
+			#expect(menu.fix(task)?.attempts == 0)
+		}
+	}
+
+	@Test("the question says so when it will wait for what the host finds about conflicts")
+	func questionWhileConflictsAreUnknown() async throws {
+		setCommand([.conflicts], or: [.failedPipeline])
+		let store = TestStore(initialState: PullRequestMenuTests.menu()) { PullRequestMenuReducer() }
+		store.exhaustivity = .off
+		await store.send(.automaticFixToggled(task, true))
+		let message = try #require(store.state.alert?.message.map { String(state: $0) })
+		#expect(message.contains("not started on it yet: it is not known yet whether there are conflicts"))
+		#expect(!message.contains("starts right away"))
 	}
 
 	@Test("about conflicts or something else, it waits until the host knows whether there are conflicts")

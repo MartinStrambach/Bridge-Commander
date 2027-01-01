@@ -200,13 +200,13 @@ extension PullRequestMenuReducer.State {
 	}
 
 	/// What keeps Claude from being started on `task` here, as the end of a sentence;
-	/// nil when nothing does.
+	/// nil when nothing does. Also for one that is about to be turned on.
 	func automaticFixObstacle(to task: AutomaticTask) -> String? {
 		// Also once Claude has given up on the conflicts: the push of a pipeline fix, or of whatever a
 		// command does, would be a new commit, and so start it on the same conflicts again.
 		if
 			let details = pullRequest?.openDetails, details.hasConflicts != false, !isAboutConflicts(task, in: details),
-			automaticTasks.contains(where: { startsOnConflicts($0, in: details) && turnedOn($0) != nil })
+			automaticTasks.contains(where: { startsOnConflicts($0, in: details) && ($0 == task || turnedOn($0) != nil) })
 		{
 			return details.hasConflicts == nil
 				? "it is not known yet whether there are conflicts, which come first."
