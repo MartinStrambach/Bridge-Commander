@@ -164,6 +164,8 @@ struct TerminalPanelView: View {
 
 			Spacer()
 
+			ClaudeUsageIndicator(store: store.scope(\.claudeUsage, action: \.claudeUsage))
+
 			if let gitActionsStore = store.scope(\.gitActionsMenu, action: \.gitActionsMenu) {
 				GitActionsMenuView(store: gitActionsStore)
 			}

@@ -35,6 +35,7 @@ let package = Package(
             name: "SettingsTests",
             dependencies: [
                 "Settings",
+                .product(name: "ClaudeCode", package: "ClaudeCode"),
                 .product(name: "KeychainStorage", package: "KeychainStorage"),
                 .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
                 .product(name: "ToolsIntegration", package: "ToolsIntegration"),
