@@ -29,10 +29,10 @@ struct GitPushHelperTests {
 
 		/// `main` moves on in `origin` and `feature` is rebased onto it, so `origin/feature` keeps
 		/// the pre-rebase commit.
-		func rebaseFeatureOntoNewerMain() async throws {
+		func rebaseFeatureOntoNewerMain(remote: String = "origin") async throws {
 			try await git(at: clone, "checkout", "main")
 			try await commit(at: clone, file: "main.txt", message: "main moved on")
-			try await git(at: clone, "push", "origin", "main")
+			try await git(at: clone, "push", remote, "main")
 			try await git(at: clone, "checkout", "feature")
 			try await git(at: clone, "rebase", "main")
 		}
@@ -152,8 +152,11 @@ struct GitPushHelperTests {
 	func onlyRemoteNotNamedOrigin() async throws {
 		let fixture = try await Fixture()
 		defer { fixture.remove() }
-		try await fixture.rebaseFeatureOntoNewerMain()
+		// Renamed before the rebase: the rename adds an entry to the remote-tracking ref's reflog, and
+		// `--force-if-includes` does not search the branch's reflog past the first entry older than
+		// that. Renamed after, the push was refused whenever the clock's second changed in between.
 		try await fixture.git(at: fixture.clone, "remote", "rename", "origin", "company")
+		try await fixture.rebaseFeatureOntoNewerMain(remote: "company")
 		try await fixture.git(at: fixture.clone, "branch", "--unset-upstream", "feature")
 		try await fixture.git(at: fixture.clone, "config", "push.default", "current")
 
