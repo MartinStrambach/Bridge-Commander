@@ -11,8 +11,7 @@ public struct CommitReducer: Sendable {
 		var message: String = ""
 		var isCommitting: Bool = false
 		var shouldPushAfterCommit: Bool = false
-		@Presents
-		var alert: ScrollableAlertReducer.State?
+		var alert: ScrollableAlert?
 	}
 
 	public enum Action: BindableAction {
@@ -22,7 +21,7 @@ public struct CommitReducer: Sendable {
 		case cancelTapped
 		case commitCompleted(Result<Void, Error>)
 		case pushCompleted(Result<Void, Error>)
-		case alert(PresentationAction<ScrollableAlertReducer.Action>)
+		case alertDismissed
 		case delegate(Delegate)
 
 		public enum Delegate {
@@ -85,7 +84,7 @@ public struct CommitReducer: Sendable {
 
 			case let .pushCompleted(.failure(error)):
 				state.isCommitting = false
-				state.alert = ScrollableAlertReducer.State(
+				state.alert = ScrollableAlert(
 					title: "Push Failed",
 					message: error.localizedDescription,
 					isError: true
@@ -95,7 +94,7 @@ public struct CommitReducer: Sendable {
 			case let .commitCompleted(.failure(error)):
 				state.isCommitting = false
 				state.shouldPushAfterCommit = false
-				state.alert = ScrollableAlertReducer.State(
+				state.alert = ScrollableAlert(
 					title: "Commit Failed",
 					message: error.localizedDescription,
 					isError: true
@@ -105,14 +104,14 @@ public struct CommitReducer: Sendable {
 			case .cancelTapped:
 				return .run { _ in await dismiss() }
 
-			case .alert,
-			     .binding,
+			case .alertDismissed:
+				state.alert = nil
+				return .none
+
+			case .binding,
 			     .delegate:
 				return .none
 			}
-		}
-		.ifLet(\.$alert, action: \.alert) {
-			ScrollableAlertReducer()
 		}
 	}
 }

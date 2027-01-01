@@ -1,7 +1,6 @@
 import ActionButtons
 import ActivityLog
 import AppKit
-import AppUI
 import CloneRepositoryFeature
 import ComposableArchitecture
 import CreateWorktreeFeature
@@ -824,7 +823,11 @@ struct RepositoryListReducer {
 
 			case let .repositoryGroups(.element(_, .header(.pullRequestMenu(.delegate(.changeFailed(title, message)))))),
 			     let .repositoryGroups(.element(_, .worktrees(.element(_, .pullRequestMenu(.delegate(.changeFailed(title, message))))))):
-				state.alert = .okAlert(title: title, message: message)
+				state.alert = AlertState {
+					TextState(title)
+				} message: {
+					TextState(message)
+				}
 				return .none
 
 			case let .automaticFixPanesChecked(path, fix):

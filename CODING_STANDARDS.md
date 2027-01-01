@@ -16,8 +16,8 @@ judgement those cannot make.
   can run it. A new client follows `XcodeService.swift`; CLAUDE.md, "Common Tasks".
 - **A lower package does not gain a dependency on a feature package.** TerminalFeature knows
   nothing of Settings or SimulatorFeature (fonts arrive as `NSFont`, colours as `NSColor`, the
-  MCP environment as a closure), AppUI nothing of GitCore (`DiffModelMapping` is where they
-  meet), GitGraphFeature nothing of Settings, Settings nothing of Sparkle, ActivityLog nothing
+  MCP environment as a closure), AppUI nothing of TCA or GitCore (`DiffModelMapping` is where it
+  meets GitCore), GitGraphFeature nothing of Settings, Settings nothing of Sparkle, ActivityLog nothing
   at all. A new import in a `Package.swift` that points up the graph is a finding: pass the
   value or a closure down instead. Each package's README names its own seam.
 - **New row status goes on `GitPorcelainStatus` and `RepositoryRowReducer.State`, not on

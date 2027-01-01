@@ -1,4 +1,3 @@
-import AppUI
 import ComposableArchitecture
 import Foundation
 import ToolsIntegration
@@ -53,10 +52,11 @@ public struct AndroidStudioButtonReducer {
 
 			case let .openFailed(errorMessage):
 				state.isOpening = false
-				state.alert = .okAlert(
-					title: "Failed to Open Android Studio",
-					message: errorMessage
-				)
+				state.alert = AlertState {
+					TextState("Failed to Open Android Studio")
+				} message: {
+					TextState(errorMessage)
+				}
 				return .none
 
 			case .alert:

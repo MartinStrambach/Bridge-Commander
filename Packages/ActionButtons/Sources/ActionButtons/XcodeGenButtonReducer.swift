@@ -22,8 +22,7 @@ public struct XcodeGenButtonReducer {
 		public var misePath = NSHomeDirectory() + "/.local/bin/mise"
 		@Shared(.xcodeGenRunMode)
 		public var xcodeGenRunMode = GeneratorRunMode.mise
-		@Presents
-		public var alert: ScrollableAlertReducer.State?
+		public var alert: ScrollableAlert?
 
 		public init(repositoryPath: String, iosSubfolderPath: String, xcodeFilePreference: XcodeFilePreference = .auto) {
 			self.repositoryPath = repositoryPath
@@ -39,7 +38,7 @@ public struct XcodeGenButtonReducer {
 		case editSpecTapped
 		case actionCompleted(XcodeGenAction, Result<String, Error>)
 		case editSpecFailed(String)
-		case alert(PresentationAction<ScrollableAlertReducer.Action>)
+		case alertDismissed
 	}
 
 	@Dependency(XcodeGenClient.self)
@@ -99,12 +98,10 @@ public struct XcodeGenButtonReducer {
 				state.alert = .init(title: "Could Not Open the XcodeGen Spec", message: message, isError: true)
 				return .none
 
-			case .alert:
+			case .alertDismissed:
+				state.alert = nil
 				return .none
 			}
-		}
-		.ifLet(\.$alert, action: \.alert) {
-			ScrollableAlertReducer()
 		}
 	}
 

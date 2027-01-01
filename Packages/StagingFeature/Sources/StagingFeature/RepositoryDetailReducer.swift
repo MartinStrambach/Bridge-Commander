@@ -40,8 +40,7 @@ public struct RepositoryDetail: Sendable {
 		var branchReview: Result<GitBranchReview, GitBranchReviewProblem>?
 		/// The file that was open when the scope was switched, to open again in the other one.
 		var fileIdToKeep: String?
-		@Presents
-		var alert: ScrollableAlertReducer.State?
+		var alert: ScrollableAlert?
 		@Presents
 		var commitSheet: CommitReducer.State?
 		var unpushedCommitsCount: Int = 0
@@ -89,7 +88,7 @@ public struct RepositoryDetail: Sendable {
 	}
 
 	public enum Action {
-		case alert(PresentationAction<ScrollableAlertReducer.Action>)
+		case alertDismissed
 		case cancelButtonTapped
 		case commitButtonTapped
 		case commitSheet(PresentationAction<CommitReducer.Action>)
@@ -364,7 +363,7 @@ public struct RepositoryDetail: Sendable {
 				return .run { _ in await dismiss() }
 
 			case .notesDelivered(.claudeBlocked):
-				state.alert = ScrollableAlertReducer.State(
+				state.alert = ScrollableAlert(
 					title: "Claude Is Waiting for an Answer",
 					message: "Claude is asking something in this worktree's terminal. Answer it, then send the notes again. They are kept until then.",
 					isError: true
@@ -372,7 +371,7 @@ public struct RepositoryDetail: Sendable {
 				return .none
 
 			case .notesDelivered(.claudeNotRunning):
-				state.alert = ScrollableAlertReducer.State(
+				state.alert = ScrollableAlert(
 					title: "Claude Is Not Running Here",
 					message: "None of this worktree's terminal tabs has Claude Code at its prompt. Start it in one, then send the notes again. They are kept until then.",
 					isError: true
@@ -435,7 +434,7 @@ public struct RepositoryDetail: Sendable {
 				} else {
 					title = "Operation Failed"
 				}
-				state.alert = ScrollableAlertReducer.State(
+				state.alert = ScrollableAlert(
 					title: title,
 					message: error.localizedDescription,
 					isError: true
@@ -460,7 +459,7 @@ public struct RepositoryDetail: Sendable {
 			case let .pushCompleted(result: _, error: error):
 				state.isPushing = false
 				if let error {
-					state.alert = ScrollableAlertReducer.State(
+					state.alert = ScrollableAlert(
 						title: "Push Failed",
 						message: error.localizedDescription,
 						isError: true
@@ -476,6 +475,10 @@ public struct RepositoryDetail: Sendable {
 			case .commitSheet(.presented(.delegate(.commitSucceeded))):
 				return .send(.operationCompleted(.success(())))
 
+			case .alertDismissed:
+				state.alert = nil
+				return .none
+
 			case .cancelButtonTapped:
 				return .run { _ in await dismiss() }
 
@@ -487,9 +490,6 @@ public struct RepositoryDetail: Sendable {
 			default:
 				return .none
 			}
-		}
-		.ifLet(\.$alert, action: \.alert) {
-			ScrollableAlertReducer()
 		}
 		.ifLet(\.$commitSheet, action: \.commitSheet) {
 			CommitReducer()

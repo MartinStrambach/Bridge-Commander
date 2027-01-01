@@ -168,9 +168,11 @@ private struct GitActionsMenuPresentations: ViewModifier {
 
 	func body(content: Content) -> some View {
 		content
-			.sheet(item: $store.scope(\.$alert, action: \.alert)) { alertStore in
-				ScrollableAlertView(store: alertStore)
-			}
+			.scrollableAlert(
+				store.alert,
+				onDismiss: { store.send(.alertDismissed) },
+				onAction: { store.send(.alertActionTapped) }
+			)
 			.confirmationDialog(
 				$store.scope(\.discardButton.$confirmationDialog, action: \.discardButton.confirmationDialog)
 			)

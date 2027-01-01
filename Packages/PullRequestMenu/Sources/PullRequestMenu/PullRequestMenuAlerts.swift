@@ -1,19 +1,20 @@
-import AppUI
 import ComposableArchitecture
 import Foundation
 import GitHosting
 import Settings
 
 extension AlertState<PullRequestMenuReducer.Action.Alert> {
-	static let otherPullRequest = Self.okAlert(
-		title: "Nothing Was Changed",
-		message: "The branch here is not that pull request's any more, or it has been merged or closed."
-	)
+	static let otherPullRequest = AlertState {
+		TextState("Nothing Was Changed")
+	} message: {
+		TextState("The branch here is not that pull request's any more, or it has been merged or closed.")
+	}
 
-	static let changedCommand = Self.okAlert(
-		title: "Nothing Was Changed",
-		message: "The command has been changed or removed in Settings since. Turn it on again to see it as it is now."
-	)
+	static let changedCommand = AlertState {
+		TextState("Nothing Was Changed")
+	} message: {
+		TextState("The command has been changed or removed in Settings since. Turn it on again to see it as it is now.")
+	}
 
 	static func mergeWhenReady(
 		_ isOn: Bool,

@@ -64,7 +64,7 @@ struct PushButtonTests {
 		}
 		#expect(store.state.alert?.actionTitle == "Force Push")
 
-		await store.send(.alert(.presented(.actionTapped))) {
+		await store.send(.alertActionTapped) {
 			$0.alert = nil
 			$0.forcePushOffer = nil
 		}
@@ -73,7 +73,7 @@ struct PushButtonTests {
 		}
 		await store.receive(\.pushButton.pushCompleted) {
 			$0.pushButton.isPushing = false
-			$0.alert = ScrollableAlertReducer.State(
+			$0.alert = ScrollableAlert(
 				title: "Push Successful",
 				message: "Successfully pushed commits to remote branch.",
 				isError: false

@@ -134,7 +134,7 @@ struct GitActionsMenuCheckoutWiringTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		await store.send(.checkoutDefaultBranchButton(.checkoutCompleted(result: .success("main")))) {
-			$0.alert = ScrollableAlertReducer.State(
+			$0.alert = ScrollableAlert(
 				title: "Checkout Successful",
 				message: "Switched to main.",
 				isError: false
@@ -153,7 +153,7 @@ struct GitActionsMenuCheckoutWiringTests {
 
 		let error = GitError.checkoutFailed("Branch 'main' was not found locally or on origin.")
 		await store.send(.checkoutDefaultBranchButton(.checkoutCompleted(result: .failure(error)))) {
-			$0.alert = ScrollableAlertReducer.State(
+			$0.alert = ScrollableAlert(
 				title: "Checkout Failed",
 				message: error.localizedDescription,
 				isError: true
@@ -174,7 +174,7 @@ struct GitActionsMenuCheckoutWiringTests {
 			branch: "main",
 			pull: .success(GitPullHelper.PullResult(commitCount: 1, isAlreadyUpToDate: false))
 		))))) {
-			$0.alert = ScrollableAlertReducer.State(
+			$0.alert = ScrollableAlert(
 				title: "Checkout & Pull Successful",
 				message: "Switched to main. Pulled 1 commit from the remote branch.",
 				isError: false
@@ -196,7 +196,7 @@ struct GitActionsMenuCheckoutWiringTests {
 			branch: "main",
 			pull: .failure(error)
 		))))) {
-			$0.alert = ScrollableAlertReducer.State(
+			$0.alert = ScrollableAlert(
 				title: "Pull Failed",
 				message: "Switched to main, but the pull failed:\n\(error.localizedDescription)",
 				isError: true

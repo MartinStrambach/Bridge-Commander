@@ -1,4 +1,3 @@
-import AppUI
 import ClaudeCode
 import ComposableArchitecture
 import Foundation
@@ -72,10 +71,11 @@ public struct ClaudeCodeButtonReducer {
 
 			case let .launchFailed(errorMessage):
 				state.isLaunching = false
-				state.alert = .okAlert(
-					title: "Failed to Launch Claude Code",
-					message: errorMessage
-				)
+				state.alert = AlertState {
+					TextState("Failed to Launch Claude Code")
+				} message: {
+					TextState(errorMessage)
+				}
 				return .none
 
 			case .alert:

@@ -21,8 +21,7 @@ public struct TuistButtonReducer {
 		public var misePath = NSHomeDirectory() + "/.local/bin/mise"
 		@Shared(.tuistRunMode)
 		public var tuistRunMode = GeneratorRunMode.mise
-		@Presents
-		public var alert: ScrollableAlertReducer.State?
+		public var alert: ScrollableAlert?
 
 		public var isProcessing: Bool {
 			runningAction != nil
@@ -46,7 +45,7 @@ public struct TuistButtonReducer {
 		case inspectDependenciesTapped
 		case cleanTapped(TuistCleanCategory?)
 		case actionCompleted(TuistAction, Result<String, Error>)
-		case alert(PresentationAction<ScrollableAlertReducer.Action>)
+		case alertDismissed
 	}
 
 	public init() {}
@@ -358,12 +357,10 @@ public struct TuistButtonReducer {
 					return .none
 				}
 
-			case .alert:
+			case .alertDismissed:
+				state.alert = nil
 				return .none
 			}
-		}
-		.ifLet(\.$alert, action: \.alert) {
-			ScrollableAlertReducer()
 		}
 	}
 }

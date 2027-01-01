@@ -79,5 +79,9 @@ struct YouTrackButtonTests {
 				isError: true
 			)
 		}
+
+		await store.send(.alertDismissed) {
+			$0.alert = nil
+		}
 	}
 }

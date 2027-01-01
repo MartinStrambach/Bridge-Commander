@@ -120,9 +120,7 @@ public struct RepositoryDetailView: View {
 		.onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
 			store.send(.loadChanges)
 		}
-		.sheet(item: $store.scope(\.$alert, action: \.alert)) { alertStore in
-			ScrollableAlertView(store: alertStore)
-		}
+		.scrollableAlert(store.alert, onDismiss: { store.send(.alertDismissed) })
 		.sheet(item: $store.scope(\.$commitSheet, action: \.commitSheet)) { commitStore in
 			CommitView(store: commitStore)
 		}
