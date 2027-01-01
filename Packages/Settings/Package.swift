@@ -10,11 +10,12 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/pointfreeco/swift-composable-architecture.git", from: "1.27.1", traits: ["ComposableArchitecture2Deprecations", "ComposableArchitecture2DeprecationOverloads"]),
         .package(url: "https://github.com/pointfreeco/swift-sharing", from: "2.9.1"),
+        .package(path: "../AppSettings"),
         .package(path: "../ToolsIntegration"),
         .package(path: "../GitHosting"),
         .package(path: "../AppUI"),
-        .package(path: "../ClaudeCode"),
         .package(path: "../ActivityLog"),
+        .package(path: "../ClaudeCode"),
         .package(path: "../KeychainStorage"),
     ],
     targets: [
@@ -23,11 +24,12 @@ let package = Package(
             dependencies: [
                 .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
                 .product(name: "Sharing", package: "swift-sharing"),
+                .product(name: "AppSettings", package: "AppSettings"),
                 .product(name: "ToolsIntegration", package: "ToolsIntegration"),
                 .product(name: "GitHosting", package: "GitHosting"),
                 .product(name: "AppUI", package: "AppUI"),
-                .product(name: "ClaudeCode", package: "ClaudeCode"),
                 .product(name: "ActivityLog", package: "ActivityLog"),
+                .product(name: "ClaudeCode", package: "ClaudeCode"),
                 .product(name: "KeychainStorage", package: "KeychainStorage"),
             ]
         ),
@@ -37,6 +39,7 @@ let package = Package(
                 "Settings",
                 .product(name: "KeychainStorage", package: "KeychainStorage"),
                 .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
+                .product(name: "AppSettings", package: "AppSettings"),
                 .product(name: "ToolsIntegration", package: "ToolsIntegration"),
             ]
         ),

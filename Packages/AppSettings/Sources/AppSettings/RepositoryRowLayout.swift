@@ -1,4 +1,3 @@
-import AppUI
 import Foundation
 import SwiftUI
 
@@ -134,6 +133,23 @@ public enum RepositoryRowSlot: Hashable, Identifiable, Sendable {
 /// app version that wrote it: unknown items are dropped, duplicates collapse, and an item added
 /// by a later version is appended (in the row) at the end of its zone.
 public struct RepositoryRowLayout: Equatable, Sendable {
+	/// How large the tool buttons (Android Studio, Xcode, Claude Code) are drawn. The raw values are
+	/// what is stored; the row turns a size into AppUI's `ToolButtonSize`, which has the measures.
+	public enum ToolButtonSize: String, CaseIterable, Sendable {
+		/// Icon only, the label left to the tooltip.
+		case small
+		case medium
+		case large
+
+		public var displayName: String {
+			switch self {
+			case .small: "Small"
+			case .medium: "Medium"
+			case .large: "Large"
+			}
+		}
+	}
+
 	/// Every item exactly once. Zones are filtered out of this one list rather than stored apart.
 	public private(set) var order: [RepositoryRowItem]
 	/// Disjoint from `inMoreMenu`; an item in neither is drawn in the row.

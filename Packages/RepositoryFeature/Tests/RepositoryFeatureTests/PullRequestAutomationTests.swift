@@ -1,10 +1,10 @@
+import AppSettings
 import CloneRepositoryFeature
 import ComposableArchitecture
 import Foundation
 import GitActionsMenu
 import GitCore
 import GitHosting
-import Settings
 @_spi(Internals) import Sharing
 import TerminalFeature
 import Testing

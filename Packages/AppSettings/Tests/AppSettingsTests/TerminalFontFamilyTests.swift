@@ -1,7 +1,7 @@
 import AppKit
 import Testing
 
-@testable import Settings
+@testable import AppSettings
 
 /// On the main actor, where the app resolves fonts, and so one test at a time: run in parallel,
 /// `NSFont.monospacedSystemFont` now and then returned nil (a point size of 0), in 13 of 74 runs on

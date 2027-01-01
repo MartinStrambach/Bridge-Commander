@@ -1,6 +1,6 @@
+import AppSettings
 import ComposableArchitecture
 import SwiftUI
-import Settings
 import TerminalFeature
 
 struct RepoGroupView: View {

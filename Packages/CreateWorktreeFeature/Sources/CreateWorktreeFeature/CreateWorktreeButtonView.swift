@@ -1,10 +1,10 @@
 import AppKit
+import AppSettings
 import ComposableArchitecture
 import SwiftUI
 import AppUI
 import GitCore
 import GitHosting
-import Settings
 import ToolsIntegration
 
 // MARK: - Dialog View

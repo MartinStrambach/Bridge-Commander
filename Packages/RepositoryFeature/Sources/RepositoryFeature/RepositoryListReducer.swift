@@ -9,8 +9,8 @@ import GitActionsMenu
 import GitCore
 import GitGraphFeature
 internal import OrderedCollections
+import AppSettings
 import PullRequestMenu
-import Settings
 import SimulatorFeature
 import StagingFeature
 import SwiftUI
@@ -2023,7 +2023,7 @@ private func buildGroup(
 			supportsTuist: settings.supportsTuist,
 			supportsXcodeGen: settings.supportsXcodeGen,
 			ticketIdRegex: settings.ticketIdRegex,
-			xcodeFilePreference: settings.xcodeFilePreference,
+			xcodeFilePreference: XcodeFilePreference(settings.xcodeFilePreference),
 			supportsWeb: settings.supportsWeb,
 			webIndexPath: settings.webIndexPath,
 			defaultBranch: settings.defaultBranch,
@@ -2092,7 +2092,7 @@ private func mergeGroupRows(
 				supportsTuist: rowSettings.supportsTuist,
 				supportsXcodeGen: rowSettings.supportsXcodeGen,
 				ticketIdRegex: rowSettings.ticketIdRegex,
-				xcodeFilePreference: rowSettings.xcodeFilePreference,
+				xcodeFilePreference: XcodeFilePreference(rowSettings.xcodeFilePreference),
 				supportsWeb: rowSettings.supportsWeb,
 				webIndexPath: rowSettings.webIndexPath,
 				defaultBranch: rowSettings.defaultBranch,
@@ -2181,9 +2181,9 @@ private func applySettings(
 	row.shareButton.updateTicketURL(row.ticketButton?.ticketURL ?? "")
 	row.tuistButton.iosSubfolderPath = settings.iosSubfolderPath
 	row.xcodeGenButton.iosSubfolderPath = settings.iosSubfolderPath
-	row.xcodeGenButton.xcodeFilePreference = settings.xcodeFilePreference
+	row.xcodeGenButton.xcodeFilePreference = XcodeFilePreference(settings.xcodeFilePreference)
 	row.xcodeButton.iosSubfolderPath = settings.iosSubfolderPath
-	row.xcodeButton.xcodeFilePreference = settings.xcodeFilePreference
+	row.xcodeButton.xcodeFilePreference = XcodeFilePreference(settings.xcodeFilePreference)
 	row.androidStudioButton.mobileSubfolderPath = effectiveMobileSubfolder
 	row.terminalButton.mobileSubfolderPath = effectiveMobileSubfolder
 	row.claudeCodeButton.mobileSubfolderPath = effectiveMobileSubfolder

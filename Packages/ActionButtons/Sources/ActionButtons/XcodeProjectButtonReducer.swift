@@ -1,7 +1,7 @@
+import AppSettings
 import AppUI
 import ComposableArchitecture
 import Foundation
-import Settings
 import ToolsIntegration
 
 // MARK: - Xcode Project Button Reducer

@@ -11,7 +11,7 @@ let package = Package(
 		.package(url: "https://github.com/pointfreeco/swift-composable-architecture.git", from: "1.27.1", traits: ["ComposableArchitecture2Deprecations", "ComposableArchitecture2DeprecationOverloads"]),
 		.package(path: "../AppUI"),
 		.package(path: "../GitCore"),
-		.package(path: "../Settings"),
+		.package(path: "../AppSettings"),
 	],
 	targets: [
 		.target(
@@ -20,7 +20,7 @@ let package = Package(
 				.product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
 				.product(name: "AppUI", package: "AppUI"),
 				.product(name: "GitCore", package: "GitCore"),
-				.product(name: "Settings", package: "Settings"),
+				.product(name: "AppSettings", package: "AppSettings"),
 			]
 		),
 		.testTarget(
@@ -29,7 +29,7 @@ let package = Package(
 				"CloneRepositoryFeature",
 				.product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
 				.product(name: "GitCore", package: "GitCore"),
-				.product(name: "Settings", package: "Settings"),
+				.product(name: "AppSettings", package: "AppSettings"),
 			]
 		),
 	]

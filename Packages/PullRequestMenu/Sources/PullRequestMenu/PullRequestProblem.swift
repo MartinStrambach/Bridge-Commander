@@ -1,6 +1,6 @@
+import AppSettings
 import Foundation
 import GitHosting
-import Settings
 
 /// Something that keeps an open PR/MR from merging and that Claude can be asked to fix.
 public enum PullRequestProblem: Equatable, Sendable {

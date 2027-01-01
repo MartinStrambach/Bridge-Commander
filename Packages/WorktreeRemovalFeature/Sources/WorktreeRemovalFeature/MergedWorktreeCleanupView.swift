@@ -1,7 +1,7 @@
+import AppSettings
 import AppUI
 import ComposableArchitecture
 import GitHosting
-import Settings
 import SwiftUI
 import ToolsIntegration
 

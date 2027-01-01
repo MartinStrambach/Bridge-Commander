@@ -1,10 +1,10 @@
 import AppKit
+import AppSettings
 import AppUI
 import ClaudeCode
 import ComposableArchitecture
 import Foundation
 import GitHosting
-import Settings
 import Testing
 @testable import PullRequestMenu
 

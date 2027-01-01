@@ -24,7 +24,8 @@ Packages/
   GitHosting/             # GitHub/GitLab pull request + pipeline services
   AppUI/                  # Shared UI components and diff viewer (system frameworks only)
   DiffModelMapping/       # GitCore diff models → AppUI's, for the features that render diffs
-  Settings/               # Settings state, view, and app-wide keys
+  AppSettings/            # App-wide `@Shared` setting keys and the types they store (what features read)
+  Settings/               # The Settings window: reducer, pages, backup (only the app target depends on it)
   ToolsIntegration/       # Xcode, YouTrack, Android Studio, Terminal
   TerminalFeature/        # Embedded terminal (session, view, store)
   ActionButtons/          # Row tool buttons and generator menus (Android Studio, Xcode, Claude Code, Tuist, XcodeGen)
@@ -62,7 +63,7 @@ TCA throughout. Dependencies are `@DependencyClient` structs of closures, confor
 
 **New Button:**
 - A tool button or generator menu (an IDE, a build tool) goes in `Packages/ActionButtons/Sources/ActionButtons/` as `XxxButtonReducer.swift` + `XxxButtonView.swift`, public like its neighbours (see `Packages/ActionButtons/README.md`); any other row button in `Packages/RepositoryFeature/Sources/RepositoryFeature/`
-- If it goes in the row's action bar: add a `RepositoryRowItem` case (`Settings/RepositoryRowLayout.swift`), render it in `RepositoryRowView`'s item switch and in `RepositoryRowMoreMenu.swift` (see `Packages/RepositoryFeature/README.md`)
+- If it goes in the row's action bar: add a `RepositoryRowItem` case (`AppSettings/RepositoryRowLayout.swift`), render it in `RepositoryRowView`'s item switch and in `RepositoryRowMoreMenu.swift` (see `Packages/RepositoryFeature/README.md`)
 
 **New Git Operation:**
 - Add helper in `Packages/GitCore/Sources/GitCore/` (shell out via `ProcessRunner.runGit(arguments:at:)`)
@@ -75,7 +76,7 @@ TCA throughout. Dependencies are `@DependencyClient` structs of closures, confor
 
 **New Package:**
 - Start from a small package's `Package.swift` (e.g. `Packages/YouTrackMenu/Package.swift`): it carries the closing settings loop and the TCA deprecation traits. Create `Tests/<Name>Tests/` before declaring the test target, and add a `README.md`
-- In Xcode, drag `Packages/<Name>` into the project's Packages group (and add its product to the app target if the app links it); do not hand-write `project.pbxproj` entries
+- In Xcode, drag `Packages/<Name>` into the project's Packages group (and add its product to the app target if the app links it)
 - `scripts/check-packages.sh` (part of `make check`) lists whatever is still missing
 
 **Key Files:**

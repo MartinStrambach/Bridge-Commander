@@ -1,7 +1,7 @@
+import AppSettings
 import ComposableArchitecture
 import Foundation
 import AppUI
-import Settings
 import ToolsIntegration
 
 // MARK: - Tuist Button Reducer

@@ -1,4 +1,5 @@
 import ActionButtons
+import AppSettings
 import AppUI
 import ComposableArchitecture
 import CreateWorktreeFeature
@@ -7,7 +8,6 @@ import GitCore
 import GitGraphFeature
 import GitHosting
 import PullRequestMenu
-import Settings
 import StagingFeature
 import SwiftUI
 import TerminalFeature
@@ -457,7 +457,7 @@ struct RepositoryRowView: View {
 	private var toolButtonHeightStrut: some View {
 		if !rowLayout.items(in: .toolButtons, placedIn: .row).isEmpty {
 			ToolButton(label: " ", icon: .systemImage("sparkles"), tooltip: "", action: {})
-				.environment(\.toolButtonSize, rowLayout.toolButtonSize)
+				.environment(\.toolButtonSize, ToolButtonSize(rowLayout.toolButtonSize))
 				.hidden()
 				.accessibilityHidden(true)
 				.frame(width: 0)
@@ -487,7 +487,7 @@ struct RepositoryRowView: View {
 			ForEach(rowLayout.items(in: .toolButtons, placedIn: .row)) { item in
 				toolButton(item)
 			}
-			.environment(\.toolButtonSize, rowLayout.toolButtonSize)
+			.environment(\.toolButtonSize, ToolButtonSize(rowLayout.toolButtonSize))
 
 			Group {
 				if store.isWorktree {

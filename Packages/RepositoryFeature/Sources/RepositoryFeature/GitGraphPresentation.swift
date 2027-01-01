@@ -1,8 +1,8 @@
+import AppSettings
 import ComposableArchitecture
 import Foundation
 import GitCore
 import GitGraphFeature
-import Settings
 
 extension GitGraphReducer.State {
 	/// The commit graph for `path`, carrying the settings its "New Worktree from Commit…" needs —

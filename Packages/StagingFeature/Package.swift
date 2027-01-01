@@ -12,7 +12,7 @@ let package = Package(
         .package(path: "../GitCore"),
         .package(path: "../AppUI"),
         .package(path: "../DiffModelMapping"),
-        .package(path: "../Settings"),
+        .package(path: "../AppSettings"),
         .package(path: "../ToolsIntegration"),
     ],
     targets: [
@@ -23,7 +23,7 @@ let package = Package(
                 .product(name: "GitCore", package: "GitCore"),
                 .product(name: "AppUI", package: "AppUI"),
                 .product(name: "DiffModelMapping", package: "DiffModelMapping"),
-                .product(name: "Settings", package: "Settings"),
+                .product(name: "AppSettings", package: "AppSettings"),
                 .product(name: "ToolsIntegration", package: "ToolsIntegration"),
             ]
         ),

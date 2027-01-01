@@ -1,11 +1,11 @@
 import ActionButtons
+import AppSettings
 import ComposableArchitecture
 import Foundation
 import TerminalFeature
 import GitActionsMenu
 import GitCore
 import GitGraphFeature
-import Settings
 import SimulatorFeature
 import StagingFeature
 

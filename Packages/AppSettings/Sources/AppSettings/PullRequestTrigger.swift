@@ -69,13 +69,13 @@ public struct PullRequestTriggers: Equatable, Sendable {
 	}
 
 	/// Those that can be added with "or": one that is an alternative by itself would add nothing.
-	var addable: [PullRequestTrigger] {
+	public var addable: [PullRequestTrigger] {
 		PullRequestTrigger.allCases.filter { !alternatives.contains([$0]) }
 	}
 
 	/// Adds a condition to the alternative at `index`, with "and"; without one, as an alternative of
 	/// its own, with "or".
-	mutating func add(_ trigger: PullRequestTrigger, toAlternativeAt index: Int?) {
+	public mutating func add(_ trigger: PullRequestTrigger, toAlternativeAt index: Int?) {
 		guard let index else {
 			alternatives.append([trigger])
 			return
@@ -86,7 +86,7 @@ public struct PullRequestTriggers: Equatable, Sendable {
 		alternatives[index].insert(trigger)
 	}
 
-	mutating func remove(_ trigger: PullRequestTrigger, fromAlternativeAt index: Int) {
+	public mutating func remove(_ trigger: PullRequestTrigger, fromAlternativeAt index: Int) {
 		guard alternatives.indices.contains(index) else {
 			return
 		}
@@ -133,7 +133,7 @@ extension Set<PullRequestTrigger> {
 
 	/// Those that can be added with "and": not there yet, and possible together with the ones that
 	/// are.
-	var addable: [PullRequestTrigger] {
+	public var addable: [PullRequestTrigger] {
 		PullRequestTrigger.allCases.filter { trigger in
 			!contains(trigger) && !(trigger.opposite.map(contains) ?? false)
 		}

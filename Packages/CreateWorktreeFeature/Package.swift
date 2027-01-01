@@ -13,7 +13,7 @@ let package = Package(
 		.package(path: "../AppUI"),
 		.package(path: "../GitCore"),
 		.package(path: "../GitHosting"),
-		.package(path: "../Settings"),
+		.package(path: "../AppSettings"),
 		.package(path: "../ToolsIntegration"),
 	],
 	targets: [
@@ -25,7 +25,7 @@ let package = Package(
 				.product(name: "AppUI", package: "AppUI"),
 				.product(name: "GitCore", package: "GitCore"),
 				.product(name: "GitHosting", package: "GitHosting"),
-				.product(name: "Settings", package: "Settings"),
+				.product(name: "AppSettings", package: "AppSettings"),
 				.product(name: "ToolsIntegration", package: "ToolsIntegration"),
 			]
 		),
@@ -36,7 +36,7 @@ let package = Package(
 				.product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
 				.product(name: "GitCore", package: "GitCore"),
 				.product(name: "GitHosting", package: "GitHosting"),
-				.product(name: "Settings", package: "Settings"),
+				.product(name: "AppSettings", package: "AppSettings"),
 				.product(name: "ToolsIntegration", package: "ToolsIntegration"),
 			]
 		),

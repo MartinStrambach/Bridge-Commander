@@ -1,8 +1,8 @@
+import AppSettings
 import ClaudeCode
 import ComposableArchitecture
 import Foundation
 import GitHosting
-import Settings
 
 /// The PR/MR last found for a branch, with the branch it was looked up for.
 public struct BranchPullRequest: Equatable, Sendable {

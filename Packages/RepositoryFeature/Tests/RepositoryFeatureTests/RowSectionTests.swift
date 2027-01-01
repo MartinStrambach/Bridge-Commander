@@ -1,5 +1,5 @@
+import AppSettings
 import ComposableArchitecture
-import Settings
 import Testing
 import ToolsIntegration
 @testable import RepositoryFeature

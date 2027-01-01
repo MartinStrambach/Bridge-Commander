@@ -1,7 +1,7 @@
+import AppSettings
 import ComposableArchitecture
 import Foundation
 import AppUI
-import Settings
 
 @Reducer
 public struct DeleteWorktreeButtonReducer {

@@ -1,20 +1,12 @@
 import SwiftUI
 
 /// How large the repository row's tool buttons (Android Studio, Xcode, Claude Code) are drawn.
-/// Set through the `toolButtonSize` environment value; the raw values are what Settings stores.
-public enum ToolButtonSize: String, CaseIterable, Sendable {
+/// Set through the `toolButtonSize` environment value.
+public enum ToolButtonSize: Sendable {
 	/// Icon only, the label left to the tooltip.
 	case small
 	case medium
 	case large
-
-	public var displayName: String {
-		switch self {
-		case .small: "Small"
-		case .medium: "Medium"
-		case .large: "Large"
-		}
-	}
 
 	var buttonSize: CGFloat {
 		switch self {

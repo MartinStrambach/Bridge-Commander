@@ -1,17 +1,9 @@
 import Foundation
 
-public enum XcodeFilePreference: String, Codable, Equatable, Sendable, CaseIterable {
+public enum XcodeFilePreference: Equatable, Sendable {
 	case auto
 	case workspace
 	case project
-
-	public var displayName: String {
-		switch self {
-		case .auto: "Auto"
-		case .workspace: "Workspace"
-		case .project: "Project"
-		}
-	}
 }
 
 /// The tool that writes a repository's Xcode project from a manifest, when it has one.

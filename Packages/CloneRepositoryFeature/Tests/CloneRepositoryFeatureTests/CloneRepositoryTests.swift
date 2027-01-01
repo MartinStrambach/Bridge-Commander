@@ -1,7 +1,7 @@
+import AppSettings
 import ComposableArchitecture
 import Foundation
 import GitCore
-import Settings
 import Testing
 @testable import CloneRepositoryFeature
 

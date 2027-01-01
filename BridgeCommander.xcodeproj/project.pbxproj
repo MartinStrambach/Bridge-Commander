@@ -42,6 +42,7 @@
 		93D1FF012FF1000100AE9EB8 /* DiffModelMapping */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = DiffModelMapping; path = Packages/DiffModelMapping; sourceTree = "<group>"; };
 		93AC72012FF2000100AE9EB8 /* KeychainStorage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = KeychainStorage; path = Packages/KeychainStorage; sourceTree = "<group>"; };
 		93B1A0032FF3000100AE9EB8 /* WorktreeRemovalFeature */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = WorktreeRemovalFeature; path = Packages/WorktreeRemovalFeature; sourceTree = "<group>"; };
+		A81E8A84179E40E8B1088C62 /* AppSettings */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = AppSettings; path = Packages/AppSettings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -89,6 +90,7 @@
 			children = (
 				93C9515E2F807809002EB9A8 /* ActionButtons */,
 				93AC71012FE0000100AE9EB8 /* ActivityLog */,
+				A81E8A84179E40E8B1088C62 /* AppSettings */,
 				932CED7A2F793C71004ED67F /* AppUI */,
 				5F7F6FFD1494A494F23E0382 /* CloneRepositoryFeature */,
 				93B1A0022FF0000100AE9EB8 /* CreateWorktreeFeature */,

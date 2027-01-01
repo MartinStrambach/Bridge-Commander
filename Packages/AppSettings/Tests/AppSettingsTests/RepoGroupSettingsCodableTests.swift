@@ -1,7 +1,6 @@
 import Foundation
 import Testing
-import ToolsIntegration
-@testable import Settings
+@testable import AppSettings
 
 @Suite("RepoGroupSettings.Codable")
 struct RepoGroupSettingsCodableTests {

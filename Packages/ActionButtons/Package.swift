@@ -11,7 +11,7 @@ let package = Package(
 		.package(path: "../ClaudeCode"),
 		.package(url: "https://github.com/pointfreeco/swift-composable-architecture.git", from: "1.27.1", traits: ["ComposableArchitecture2Deprecations", "ComposableArchitecture2DeprecationOverloads"]),
 		.package(path: "../AppUI"),
-		.package(path: "../Settings"),
+		.package(path: "../AppSettings"),
 		.package(path: "../ToolsIntegration"),
 	],
 	targets: [
@@ -21,7 +21,7 @@ let package = Package(
 				.product(name: "ClaudeCode", package: "ClaudeCode"),
 				.product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
 				.product(name: "AppUI", package: "AppUI"),
-				.product(name: "Settings", package: "Settings"),
+				.product(name: "AppSettings", package: "AppSettings"),
 				.product(name: "ToolsIntegration", package: "ToolsIntegration"),
 			]
 		),

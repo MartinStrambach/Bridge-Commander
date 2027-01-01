@@ -1,6 +1,5 @@
-import AppUI
 import Foundation
-@testable import Settings
+@testable import AppSettings
 import Testing
 
 struct RepositoryRowLayoutTests {
