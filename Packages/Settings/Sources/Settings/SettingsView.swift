@@ -1228,7 +1228,7 @@ public struct SettingsView<Updates: View>: View {
 				promptEditor(kind)
 			}
 
-			Text("Fix All asks for everything the pull request needs at once: your own prompts one after another, the default ones as one.")
+			Text("Fix All asks for everything the pull request needs at once: your own prompts one after another, the default ones as one. A slash command is only sure to run when it comes first, so choose its entry by itself.")
 				.scaledFont(.caption)
 				.foregroundColor(.secondary)
 				.padding(.top, 8)

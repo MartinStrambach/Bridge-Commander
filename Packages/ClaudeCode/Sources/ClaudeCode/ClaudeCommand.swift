@@ -9,6 +9,9 @@ public enum ClaudeCommand {
 	/// reopened (`'\''`). Quotes do not hold back a key press, though, and a typed control character
 	/// is one: Return submits the line early, Tab completes, Ctrl-C drops the line and leaves the
 	/// rest of the prompt to be run as a command. Each run of them becomes a space.
+	///
+	/// A prompt that starts with a dash, such as a list, gets a space before it: `claude` would
+	/// otherwise read it as an option, quoted or not.
 	public static func make(prompt: String = "") -> String {
 		let line = prompt.unicodeScalars
 			.split(whereSeparator: isControl)
@@ -19,7 +22,7 @@ public enum ClaudeCommand {
 			return "claude"
 		}
 
-		return "claude '" + line.replacingOccurrences(of: "'", with: "'\\''") + "'"
+		return "claude '" + (line.hasPrefix("-") ? " " : "") + line.replacingOccurrences(of: "'", with: "'\\''") + "'"
 	}
 
 	/// What a reopened tab types to pick a conversation back up, or `nil` when `sessionId` is not

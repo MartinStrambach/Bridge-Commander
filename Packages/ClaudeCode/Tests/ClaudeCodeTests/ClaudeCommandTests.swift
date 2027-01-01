@@ -31,6 +31,12 @@ struct ClaudeCommandTests {
 		)
 	}
 
+	@Test("a prompt starting with a dash is not an option")
+	func leadingDash() {
+		#expect(ClaudeCommand.make(prompt: "- Fix it\n- Check it") == "claude ' - Fix it - Check it'")
+		#expect(ClaudeCommand.make(prompt: "\n --version") == "claude ' --version'")
+	}
+
 	@Test("text that is not a control character is kept as it is")
 	func keepsOtherText() {
 		#expect(ClaudeCommand.make(prompt: "Žluťoučký  kůň 👩‍💻") == "claude 'Žluťoučký  kůň 👩‍💻'")

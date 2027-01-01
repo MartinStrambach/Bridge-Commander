@@ -328,10 +328,10 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 		}
 		if let prompts = pullRequestPrompts.map(PullRequestPrompts.init(texts:)) {
 			for kind in PullRequestPrompts.Kind.allCases {
-				guard let text = prompts.customText(for: kind), text != state.pullRequestPrompts.customText(for: kind) else {
-					continue
-				}
-				commands.append("Prompt for “\(kind.title)”: \(text)")
+				let text = prompts.customText(for: kind)
+				guard text != state.pullRequestPrompts.customText(for: kind) else { continue }
+				// The default counts too: it can push where the user's own prompt said not to.
+				commands.append("Prompt for “\(kind.title)”: \(text ?? "the default, in place of yours")")
 			}
 		}
 		return commands

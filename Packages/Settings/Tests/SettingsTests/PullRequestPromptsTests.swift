@@ -93,7 +93,10 @@ struct PullRequestPromptsTests {
 
 		backup.pullRequestPrompts = ["conflicts": "/same", "automaticConflicts": "/theirs"]
 		backup = try SettingsBackup.decoded(from: backup.encoded())
-		#expect(backup.commandsChanged(from: state) == ["Prompt for “Resolve Conflicts Automatically”: /theirs"])
+		#expect(backup.commandsChanged(from: state) == [
+			"Prompt for “Fix Failed Pipeline”: the default, in place of yours",
+			"Prompt for “Resolve Conflicts Automatically”: /theirs",
+		])
 
 		backup.apply(to: &state)
 		#expect(state.pullRequestPrompts.texts == ["conflicts": "/same", "automaticConflicts": "/theirs"])
