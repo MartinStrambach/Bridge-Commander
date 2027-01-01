@@ -77,7 +77,13 @@ public struct PullRequestMenuItems: Equatable, Sendable {
 		}
 	}
 
+	public enum MoveDirection: Sendable {
+		case up
+		case down
+	}
+
 	public var hiddenEntries: Set<DefaultEntry> = []
+	/// In the order the menu shows them.
 	public var commands: IdentifiedArrayOf<PullRequestCommand> = []
 
 	public init() {}
@@ -95,6 +101,27 @@ public struct PullRequestMenuItems: Equatable, Sendable {
 	/// The commands the menu shows.
 	public var completeCommands: [PullRequestCommand] {
 		commands.filter(\.isComplete)
+	}
+
+	/// Whether the command has another one to change places with in that direction.
+	public func canMoveCommand(_ id: PullRequestCommand.ID, _ direction: MoveDirection) -> Bool {
+		neighbour(of: id, direction) != nil
+	}
+
+	/// Changes places with the command next to it; does nothing at the end of the list.
+	public mutating func moveCommand(_ id: PullRequestCommand.ID, _ direction: MoveDirection) {
+		guard let index = commands.index(id: id), let neighbour = neighbour(of: id, direction) else {
+			return
+		}
+		commands.swapAt(index, neighbour)
+	}
+
+	private func neighbour(of id: PullRequestCommand.ID, _ direction: MoveDirection) -> Int? {
+		guard let index = commands.index(id: id) else {
+			return nil
+		}
+		let neighbour = direction == .up ? index - 1 : index + 1
+		return commands.indices.contains(neighbour) ? neighbour : nil
 	}
 
 	/// Those of `imported` that change something here. An unfinished one never takes the place of a

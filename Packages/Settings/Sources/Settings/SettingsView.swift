@@ -1263,6 +1263,11 @@ public struct SettingsView<Updates: View>: View {
 				.textFieldStyle(.roundedBorder)
 				.scaledFont(.body)
 
+				if store.pullRequestMenuItems.commands.count > 1 {
+					movePullRequestCommandButton(command, .up)
+					movePullRequestCommandButton(command, .down)
+				}
+
 				Button {
 					store.send(.removePullRequestCommandButtonTapped(command.id))
 				} label: {
@@ -1270,7 +1275,7 @@ public struct SettingsView<Updates: View>: View {
 				}
 				.buttonStyle(.borderless)
 				.help("Remove this command")
-				.accessibilityLabel("Remove \(command.menuTitle.isEmpty ? "Command" : command.menuTitle)")
+				.accessibilityLabel("Remove \(pullRequestCommandName(command))")
 			}
 
 			TextField(
@@ -1297,6 +1302,25 @@ public struct SettingsView<Updates: View>: View {
 			}
 		}
 		.padding(.top, 8)
+	}
+
+	private func movePullRequestCommandButton(
+		_ command: PullRequestCommand,
+		_ direction: PullRequestMenuItems.MoveDirection
+	) -> some View {
+		Button {
+			store.send(.movePullRequestCommandButtonTapped(command.id, direction))
+		} label: {
+			Image(systemName: direction == .up ? "chevron.up" : "chevron.down")
+		}
+		.buttonStyle(.borderless)
+		.disabled(!store.pullRequestMenuItems.canMoveCommand(command.id, direction))
+		.help(direction == .up ? "Move this command up in the menu" : "Move this command down in the menu")
+		.accessibilityLabel("Move \(pullRequestCommandName(command)) \(direction == .up ? "Up" : "Down")")
+	}
+
+	private func pullRequestCommandName(_ command: PullRequestCommand) -> String {
+		command.menuTitle.isEmpty ? "Command" : command.menuTitle
 	}
 
 	private var manualPromptsSection: some View {

@@ -100,6 +100,38 @@ struct PullRequestMenuItemsTests {
 		#expect(items?.commands == [PullRequestCommand(id: UUID(0), title: "Review")])
 	}
 
+	@Test("a command changes places with its neighbour, stays put at the ends, and the order is stored")
+	@MainActor
+	func order() async {
+		let second = PullRequestCommand(id: UUID(1), title: "Second", prompt: "/second")
+		let third = PullRequestCommand(id: UUID(2), title: "Third", prompt: "/third")
+		var items = PullRequestMenuItems()
+		items.commands = [review, second, third]
+		#expect(!items.canMoveCommand(review.id, .up))
+		#expect(items.canMoveCommand(review.id, .down))
+		#expect(!items.canMoveCommand(third.id, .down))
+		#expect(!items.canMoveCommand(UUID(9), .up))
+
+		items.moveCommand(review.id, .up)
+		items.moveCommand(third.id, .down)
+		items.moveCommand(UUID(9), .down)
+		#expect(items.commands == [review, second, third])
+
+		let initialState = SettingsReducer.State()
+		initialState.$pullRequestMenuItems.withLock { $0 = items }
+		let store = TestStore(initialState: initialState) {
+			SettingsReducer()
+		}
+		await store.send(.movePullRequestCommandButtonTapped(third.id, .up)) {
+			$0.$pullRequestMenuItems.withLock { $0.commands = [review, third, second] }
+		}
+		await store.send(.movePullRequestCommandButtonTapped(review.id, .down)) {
+			$0.$pullRequestMenuItems.withLock { $0.commands = [third, review, second] }
+		}
+		let stored = store.state.pullRequestMenuItems
+		#expect(PullRequestMenuItems(rawValue: stored.rawValue)?.completeCommands == [third, review, second])
+	}
+
 	@Test("edited in Settings; removing a command asks first when it has a prompt")
 	@MainActor
 	func reducer() async {
