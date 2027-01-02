@@ -133,6 +133,11 @@ struct RepositoryListReducer {
 		var showAccessibilityPermissionDialog: Bool {
 			isAccessibilityPermissionGranted == false && !isAccessibilityPermissionWarningDismissed
 		}
+
+		/// Notes what to start in the worktree just created at `path`, once a scan brings its row in.
+		mutating func awaitRow(at path: String, toStart launch: WorktreeTerminalLaunch) {
+			pendingWorktreeLaunches[resolvedPath(path)] = launch
+		}
 	}
 
 	/// What started a refresh of every row; the activity log says which.
@@ -318,7 +323,7 @@ struct RepositoryListReducer {
 		}
 	}
 
-	private nonisolated enum CancellableId: Hashable {
+	nonisolated enum CancellableId: Hashable {
 		case terminalNotificationTaps
 		case simulatorActivity
 		case periodicRefresh
@@ -347,7 +352,7 @@ struct RepositoryListReducer {
 	private var date
 
 	@Dependency(ClaudePaneClient.self)
-	private var claudePaneClient
+	var claudePaneClient
 
 	@Dependency(ClaudeWakeUpClient.self)
 	private var claudeWakeUpClient
@@ -1552,117 +1557,6 @@ struct RepositoryListReducer {
 		return .merge(stopped + started)
 	}
 
-	/// Asks the panes whether a program in the folder waits on a dialog, such as a Claude in the
-	/// middle of its work asking for a permission. A session's status says only that it waits, as
-	/// after a finished turn.
-	private func checkPanesBefore(
-		_ fix: DueFix,
-		for path: String,
-		in state: State
-	) -> EffectOf<RepositoryListReducer> {
-		let sessionIds = state.terminalSessions.filter { $0.repositoryPath == path }.map(\.id)
-		return .run { [claudePaneClient] send in
-			guard await !claudePaneClient.isBlockedOnDialog(sessionIds) else {
-				return
-			}
-
-			await send(.automaticFixPanesChecked(path: path, fix))
-		}
-	}
-
-	/// Does what a row asked for (`RepositoryRowReducer.Action.Delegate`).
-	private func handle(
-		_ action: RepositoryRowReducer.Action.Delegate,
-		fromRowAt path: String,
-		in groupId: String,
-		state: inout State
-	) -> EffectOf<RepositoryListReducer> {
-		switch action {
-		case .openTerminal:
-			return openTerminal(for: path, in: &state)
-
-		case let .runInNewTerminalTab(command):
-			openOneTimeTab(for: path, command: command, in: &state)
-			return .none
-
-		case let .automaticFixDue(fix):
-			return checkPanesBefore(fix, for: path, in: state)
-
-		case let .sendNotesToClaude(messages):
-			let isHeader = state.repositoryGroups[id: groupId]?.header.path == path
-			return pasteDiffNotes(messages, for: path, in: state) {
-				let reply = RepositoryRowReducer.Action.repositoryDetail(.presented($0))
-				return .repositoryGroups(.element(
-					id: groupId,
-					action: isHeader ? .header(reply) : .worktrees(.element(id: path, action: reply))
-				))
-			}
-
-		case let .pullRequestChangeFailed(title, message):
-			state.alert = AlertState {
-				TextState(title)
-			} message: {
-				TextState(message)
-			}
-			return .none
-
-		case .gitStatusRead:
-			return syncTerminalGitMenu(for: path, in: &state)
-
-		case .ticketFetched:
-			guard state.sortMode == .state else {
-				return .none
-			}
-
-			@Dependency(\.continuousClock)
-			var clock
-
-			// Debounce: many rows fetch in parallel — sort once after the burst settles
-			return .run { send in
-				try await clock.sleep(for: .milliseconds(300))
-				await send(.performDebouncedSort)
-			}
-			.cancellable(id: CancellableId.sortAfterFetch, cancelInFlight: true)
-
-		case let .worktreeCreated(worktreePath, launch):
-			if let launch {
-				state.pendingWorktreeLaunches[resolvedPath(worktreePath)] = launch
-			}
-			return rescanGroup(groupId, in: &state)
-
-		// Its shells do not wait for the warning to be dismissed.
-		case .worktreeDeletedWithWarning:
-			closeTerminalSessions(ofRemovedWorktree: path, in: &state)
-			return .none
-
-		case .worktreeDeleted:
-			closeTerminalSessions(ofRemovedWorktree: path, in: &state)
-			return rescanGroup(groupId, in: &state)
-		}
-	}
-
-	/// Pastes the notes into the repository's Claude, then brings that tab up. `reply` wraps the
-	/// answer for the staging panel that sent them, which keeps the notes when nothing took them.
-	private func pasteDiffNotes(
-		_ messages: [String],
-		for repositoryPath: String,
-		in state: State,
-		reply: @escaping @Sendable (RepositoryDetail.Action) -> Action
-	) -> EffectOf<RepositoryListReducer> {
-		let sessionIds = sessionIdsByLastUse(for: repositoryPath, in: state)
-		return .run { [claudePaneClient] send in
-			switch await claudePaneClient.paste(messages, sessionIds) {
-			case let .pasted(sessionId):
-				await send(reply(.notesDelivered(.sent)))
-				await send(.diffNotesPasted(sessionId: sessionId))
-			case .blocked:
-				await send(reply(.notesDelivered(.claudeBlocked)))
-			case .notRunning:
-				await send(reply(.notesDelivered(.claudeNotRunning)))
-			}
-		}
-	}
-
 	/// Points the file system watch at the rows the list has now. Rows update the moment their
 	/// repository changes on disk — a checkout in the built-in terminal, an edit, a fetch — so the
 	/// periodic refresh is only a fallback. Called after every scan; leaves a running watch alone
@@ -1693,7 +1587,7 @@ struct RepositoryListReducer {
 
 	/// Re-lists one group's worktrees, for a worktree added or removed. The rows are merged, so
 	/// their loaded state survives.
-	private func rescanGroup(_ groupId: String, in state: inout State) -> EffectOf<RepositoryListReducer> {
+	func rescanGroup(_ groupId: String, in state: inout State) -> EffectOf<RepositoryListReducer> {
 		state.isScanning = true
 		let request = beginScan(of: groupId, in: &state)
 		return .run { send in
@@ -1781,7 +1675,7 @@ struct RepositoryListReducer {
 	}
 }
 
-// MARK: - Private Free Functions
+// MARK: - Free Functions
 
 /// Puts the top-level repository groups in the user's manual order, which is `trackedRepoPaths`
 /// itself: a repo lands at the end when added and moves only when dragged. Called once whenever a
@@ -1842,20 +1736,6 @@ private func lastActiveSession(
 		return remembered
 	}
 	return state.terminalSessions.first(where: { $0.repositoryPath == repositoryPath })
-}
-
-/// The repository's tabs, the one the user was in last first.
-private func sessionIdsByLastUse(
-	for repositoryPath: String,
-	in state: RepositoryListReducer.State
-) -> [UUID] {
-	let memory = state.terminalLayout?.tabMemory ?? state.hiddenTerminalTabMemory
-	let all = state.terminalSessions.filter { $0.repositoryPath == repositoryPath }.map(\.id)
-	let byLastUse = [memory?.lastActiveSessionByRepo[repositoryPath]].compactMap(\.self)
-		+ (memory?.recentSessionIds.reversed() ?? [])
-		+ all
-	var seen: Set<UUID> = []
-	return byLastUse.filter { all.contains($0) && seen.insert($0).inserted }
 }
 
 /// Reopens the tabs saved by the previous launch, each in the directory its shell was in and
@@ -1933,7 +1813,7 @@ private func resolvedPath(_ path: String) -> String {
 /// `startupCommandOverride` replaces the group's startup command in a newly created first tab;
 /// a repository that already has a tab just gets it shown.
 @discardableResult
-private func openTerminal(
+func openTerminal(
 	for repositoryPath: String,
 	startupCommandOverride: String? = nil,
 	in state: inout RepositoryListReducer.State
@@ -1969,7 +1849,7 @@ private func openTerminal(
 /// For an automatic run the panel and the tab on screen stay as they are, since the user did not
 /// just ask for it; `BackgroundTerminalStarter` starts its shell while the panel is hidden. Its tab
 /// takes the place of the earlier ones of its kind that are finished, or they would pile up.
-private func openOneTimeTab(
+func openOneTimeTab(
 	for repositoryPath: String,
 	command: String,
 	automaticRunKind: String? = nil,
@@ -2192,7 +2072,7 @@ private func reopenedTerminalLayout(in state: inout RepositoryListReducer.State)
 /// Closes every tab of a worktree that is gone, and takes the panel to another repository's tab,
 /// or shuts it when none is left. Dropping the sessions from state is what hangs their shells up
 /// (`killSessions(notIn:)` in `RepositoryListView`).
-private func closeTerminalSessions(
+func closeTerminalSessions(
 	ofRemovedWorktree worktreePath: String,
 	in state: inout RepositoryListReducer.State
 ) {
@@ -2250,7 +2130,7 @@ private func syncTerminalButtons(for path: String, in state: inout RepositoryLis
 /// synced only when a repo is opened or selected. The fields gating which menu items show
 /// (remote branch, unpushed count, stash/discard flags, merge status) must be re-copied
 /// whenever the row's status fetch lands, or the copy drifts from reality.
-private func syncTerminalGitMenu(
+func syncTerminalGitMenu(
 	for path: String,
 	in state: inout RepositoryListReducer.State
 ) -> EffectOf<RepositoryListReducer> {
