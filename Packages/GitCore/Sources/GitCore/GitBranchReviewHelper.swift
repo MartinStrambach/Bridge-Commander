@@ -110,6 +110,139 @@ public nonisolated enum GitBranchReviewHelper {
 		return GitStagingHelper.untrackedLineStats(at: path, file: file)
 	}
 
+	// MARK: - Locate Lines
+
+	/// Where lines of other commits are in the branch's diff: on disk, or in `mergeBase`. Every
+	/// position gets an answer, unless the task is cancelled.
+	public static func locateLines(
+		at path: String,
+		positions: [GitLinePosition],
+		mergeBase: String
+	) async -> [GitLinePosition: GitLinePlace] {
+		struct Comparison: Hashable {
+			let revision: GitLinePosition.Revision
+			let side: GitLinePosition.Side
+		}
+
+		var places: [GitLinePosition: GitLinePlace] = [:]
+		// One after another: there are as many as commits that were commented on, which is few.
+		for (comparison, positions) in Dictionary(
+			grouping: Set(positions),
+			by: { Comparison(revision: $0.revision, side: $0.side) }
+		) {
+			// A cancelled task stops only the git that is running, not the ones after it.
+			guard !Task.isCancelled else {
+				break
+			}
+
+			let maps = await lineMaps(
+				from: comparison.revision,
+				to: comparison.side == .old ? mergeBase : nil,
+				paths: Set(positions.map(\.path)),
+				at: path
+			)
+			for position in positions {
+				places[position] = maps[position.path]?.place(of: position.lines) ?? .unknown
+			}
+		}
+		return places
+	}
+
+	/// How the lines of `paths` moved between two commits, or since one when `commit` is nil. A file
+	/// git cannot tell it for is left out.
+	private static func lineMaps(
+		from revision: GitLinePosition.Revision,
+		to commit: String?,
+		paths: Set<String>,
+		at path: String
+	) async -> [String: GitLineMap] {
+		guard let origin = await resolve(revision, at: path) else {
+			return [:]
+		}
+
+		let names = Task.isCancelled ? [:] : await names(of: paths, in: origin, revision: revision, at: path)
+		guard !names.isEmpty, !Task.isCancelled, let sections = await sections(
+			from: origin,
+			to: commit,
+			paths: Set(names.values).sorted(),
+			at: path
+		) else {
+			return [:]
+		}
+		return names.mapValues { GitLineMap(parts: sections.parts(from: $0, to: $0) ?? []) }
+	}
+
+	/// What each of `paths` is called in `origin`. Without this, a file that is not there has no diff
+	/// either and would pass for an unchanged one. A merge base's file may have been renamed by the
+	/// first of the two commits, whose name for it is then the one given.
+	private static func names(
+		of paths: Set<String>,
+		in origin: String,
+		revision: GitLinePosition.Revision,
+		at path: String
+	) async -> [String: String] {
+		let tree = await ProcessRunner.runGit(
+			arguments: ["--literal-pathspecs", "ls-tree", "-r", "-z", "--name-only", "--full-tree", origin, "--"]
+				+ paths.sorted(),
+			at: path
+		)
+		guard tree.success else {
+			return [:]
+		}
+
+		let present = Set(tree.lossyOutput.split(separator: "\0").map(String.init)).intersection(paths)
+		var names = Dictionary(uniqueKeysWithValues: present.map { ($0, $0) })
+		if present.count < paths.count, case let .mergeBase(head, _) = revision {
+			// Of the whole tree: with paths, git does not see where a file came from.
+			let renames = await runDiff(["--name-status", "-z"], mergeBase: origin, to: head, at: path)
+			for file in GitCommitDiffHelper.parseNameStatus(renames.success ? renames.lossyOutput : "")
+				where file.status == .renamed && names[file.path] == nil && paths.contains(file.path) {
+				names[file.path] = file.oldPath
+			}
+		}
+		return names
+	}
+
+	/// What changed in `paths` between two commits, or since one when `commit` is nil. Nil when git
+	/// cannot tell.
+	private static func sections(
+		from origin: String,
+		to commit: String?,
+		paths: [String],
+		at path: String
+	) async -> GitDiffSections? {
+		let result = await runDiff(
+			// Without context the headers alone say which lines changed; the configuration could
+			// otherwise join hunks that are near each other.
+			["--no-renames", "--unified=0", "--inter-hunk-context=0"],
+			mergeBase: origin,
+			to: commit,
+			paths: paths,
+			at: path
+		)
+		return result.success ? GitDiffSections(result.output) : nil
+	}
+
+	private static func resolve(_ revision: GitLinePosition.Revision, at path: String) async -> String? {
+		let names: [String]
+		let arguments: [String]
+		switch revision {
+		case let .commit(name):
+			names = [name]
+			arguments = ["rev-parse", "--verify", "--quiet", "\(name)^{commit}"]
+		case let .mergeBase(one, other):
+			names = [one, other]
+			arguments = ["merge-base", one, other]
+		}
+		// They come from the host, and must not pass for an option or another revision.
+		guard names.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isHexDigit) }) else {
+			return nil
+		}
+
+		let result = await ProcessRunner.runGit(arguments: arguments, at: path)
+		return result.success && !result.trimmedOutput.isEmpty ? result.trimmedOutput : nil
+	}
+
 	// MARK: - Base
 
 	private static func resolveBase(
@@ -196,6 +329,7 @@ public nonisolated enum GitBranchReviewHelper {
 	private static func runDiff(
 		_ options: [String],
 		mergeBase: String,
+		to commit: String? = nil,
 		paths: [String] = [],
 		at path: String
 	) async -> ProcessResult {
@@ -205,7 +339,7 @@ public nonisolated enum GitBranchReviewHelper {
 			// of its own output, and `GitDiffSections` needs plain headers.
 			arguments: ["--literal-pathspecs", "-c", "core.quotePath=false", "diff", "--no-ext-diff", "--no-textconv"]
 				+ ["--no-color", "--src-prefix=a/", "--dst-prefix=b/", "--submodule=short", "-M"]
-				+ options + [mergeBase, "--"] + paths,
+				+ options + [mergeBase, commit].compactMap(\.self) + ["--"] + paths,
 			at: path
 		)
 	}

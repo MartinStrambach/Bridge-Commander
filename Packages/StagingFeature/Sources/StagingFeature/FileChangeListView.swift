@@ -116,7 +116,7 @@ struct FileChangeListView: View {
 	@ViewBuilder
 	private func row(for file: FileChange) -> some View {
 		if store.isReadOnly {
-			FileChangeRow(file: file.toAppUI())
+			FileChangeRow(file: file.toAppUI(), discussionCount: store.discussionCounts[file.id] ?? 0)
 		}
 		else {
 			FileChangeRow(

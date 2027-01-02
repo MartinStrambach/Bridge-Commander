@@ -20,6 +20,9 @@ public struct PullRequestClient: Sendable {
 	/// Turns "merge when ready" on or off, as `autoMerge` (from `fetchDetails`) says how. Throws
 	/// when the host does not make the change.
 	public var setAutoMerge: @Sendable (_ isOn: Bool, _ autoMerge: AutoMerge) async throws -> Void
+	/// The review discussions of the PR/MR at a web address (`PullRequestDetails.url`) that are not
+	/// resolved. Empty for a host that is neither github.com nor gitlab.com.
+	public var unresolvedDiscussions: @Sendable (_ pullRequestURL: String) async throws -> [ReviewDiscussion]
 }
 
 extension PullRequestClient: DependencyKey {
@@ -54,6 +57,14 @@ extension PullRequestClient: DependencyKey {
 				unless: isMissingToken
 			) {
 				try await setAutoMerge(isOn, autoMerge)
+			}
+		},
+		unresolvedDiscussions: { url in
+			try await ActivityLog.shared.recordingErrors(
+				"Unresolved discussions of \(url)",
+				unless: isMissingToken
+			) {
+				try await unresolvedDiscussions(url)
 			}
 		}
 	)
@@ -126,6 +137,30 @@ extension PullRequestClient: DependencyKey {
 				headCommit: autoMerge.headCommit,
 				token: token.trimmingCharacters(in: .whitespacesAndNewlines)
 			)
+		}
+	}
+
+	private static func unresolvedDiscussions(_ url: String) async throws -> [ReviewDiscussion] {
+		switch PullRequestReference(url: url) {
+		case let .gitHub(owner, repo, number):
+			return try await GitHubService.fetchUnresolvedThreads(
+				owner: owner,
+				repo: repo,
+				number: number,
+				token: gitHubToken(forOwner: owner)
+			)
+
+		case let .gitLab(projectPath, iid):
+			@Shared(.gitlabToken)
+			var token = ""
+			return try await GitLabService.fetchUnresolvedDiscussions(
+				projectPath: projectPath,
+				iid: iid,
+				token: token.trimmingCharacters(in: .whitespacesAndNewlines)
+			)
+
+		case nil:
+			return []
 		}
 	}
 

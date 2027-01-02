@@ -18,6 +18,13 @@ public struct GitBranchReviewClient: Sendable {
 		_ file: FileChange,
 		_ mergeBase: String
 	) async -> Result<FileDiff?, GitFileDiffFailure> = { _, _, _ in .success(nil) }
+
+	/// Where lines of other commits are in the branch's diff. Every position gets an answer.
+	public var locateLines: @Sendable (
+		_ at: String,
+		_ positions: [GitLinePosition],
+		_ mergeBase: String
+	) async -> [GitLinePosition: GitLinePlace] = { _, _, _ in [:] }
 }
 
 // MARK: - Live Implementation
@@ -30,6 +37,9 @@ extension GitBranchReviewClient: DependencyKey {
 			},
 			fetchFileDiff: { at, file, mergeBase in
 				await GitBranchReviewHelper.fetchFileDiff(at: at, file: file, mergeBase: mergeBase)
+			},
+			locateLines: { at, positions, mergeBase in
+				await GitBranchReviewHelper.locateLines(at: at, positions: positions, mergeBase: mergeBase)
 			}
 		)
 	}

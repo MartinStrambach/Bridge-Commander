@@ -355,7 +355,8 @@ struct TerminalPanelView: View {
 					store.send(.stagingButtonTapped(
 						repositoryPath: path,
 						iosSubfolderPath: activeRowStore?.iosSubfolderPath ?? "",
-						reviewTarget: activeRowStore?.reviewTarget ?? BranchReviewTarget()
+						reviewTarget: activeRowStore?.reviewTarget ?? BranchReviewTarget(),
+						pullRequest: activeRowStore?.reviewedPullRequest
 					))
 				}
 			}

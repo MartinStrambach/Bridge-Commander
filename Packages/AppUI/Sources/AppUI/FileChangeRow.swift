@@ -3,6 +3,8 @@ import SwiftUI
 public struct FileChangeRow: View {
 	public let file: FileChange
 	public let isStaged: Bool
+	/// Unresolved review discussions about the file.
+	private let discussionCount: Int
 
 	/// Absent when the row is read-only (a committed change), which also drops the checkbox.
 	public let onToggle: (() -> Void)?
@@ -59,6 +61,14 @@ public struct FileChangeRow: View {
 
 			Spacer()
 
+			if discussionCount > 0 {
+				Label("\(discussionCount)", systemImage: "bubble.left.and.bubble.right")
+					.scaledFont(.caption)
+					.foregroundStyle(Color.statusInfo)
+					.fixedSize()
+					.help(discussionCount == 1 ? "1 unresolved discussion" : "\(discussionCount) unresolved discussions")
+			}
+
 			if let addedLines = file.addedLines, let removedLines = file.removedLines {
 				LineStatsView(addedLines: addedLines, removedLines: removedLines)
 			}
@@ -73,13 +83,15 @@ public struct FileChangeRow: View {
 	) {
 		self.file = file
 		self.isStaged = isStaged
+		self.discussionCount = 0
 		self.onToggle = onToggle
 	}
 
 	/// A read-only row: status, path and line stats, without the staging checkbox.
-	public init(file: FileChange) {
+	public init(file: FileChange, discussionCount: Int = 0) {
 		self.file = file
 		self.isStaged = false
+		self.discussionCount = discussionCount
 		self.onToggle = nil
 	}
 }

@@ -3,6 +3,7 @@ import ComposableArchitecture
 import DiffModelMapping
 import Foundation
 import GitCore
+import GitHosting
 
 @Reducer
 public struct FileDiffViewer: Sendable {
@@ -29,6 +30,13 @@ public struct FileDiffViewer: Sendable {
 		var selectedLineIds: Set<AppUI.DiffLine.ID> = []
 		/// What a note about the selected lines is about; `nil` while none are selected.
 		var noteLocation: DiffNote.Location?
+		/// The PR's/MR's unresolved discussions, of every file.
+		private(set) var discussions: [PlacedDiscussion] = []
+		/// The ones about the file on screen. Only a whole branch's diff shows them.
+		private(set) var displayDiscussions = DiffDiscussions()
+		/// Kept beside the notes, not read from them: the view with the diff needs these, and would be
+		/// rebuilt on every character typed if it read the notes.
+		private(set) var chosenDiscussionIds: Set<ReviewDiscussion.ID> = []
 		@Shared(.diffNotes)
 		var notesByRepository: [String: DiffNotes]
 
@@ -47,21 +55,27 @@ public struct FileDiffViewer: Sendable {
 			notes.notes.count + (draftNoteText == nil ? 0 : 1)
 		}
 
+		/// Notes and discussions.
+		var sendableCount: Int {
+			sendableNoteCount + notes.discussions.count
+		}
+
 		/// Text was typed, but the lines it was about are not selected (any more).
 		var isDraftWithoutLines: Bool {
 			noteLocation == nil && !notes.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 		}
 
 		var canSendNotes: Bool {
-			sendableNoteCount > 0 && !isDraftWithoutLines
+			sendableCount > 0 && !isDraftWithoutLines
 		}
 
 		var showsNotesBar: Bool {
-			noteLocation != nil || !notes.notes.isEmpty || isDraftWithoutLines
+			noteLocation != nil || !notes.notes.isEmpty || !notes.discussions.isEmpty || isDraftWithoutLines
 		}
 
 		init(repositoryPath: String) {
 			self.repositoryPath = repositoryPath
+			self.chosenDiscussionIds = Set(notes.discussions.map(\.id))
 		}
 
 		func hunk(id: String) -> GitCore.DiffHunk? {
@@ -72,6 +86,30 @@ public struct FileDiffViewer: Sendable {
 			var updated = notes
 			update(&updated)
 			$notesByRepository.withLock { $0[repositoryPath] = updated == DiffNotes() ? nil : updated }
+			let chosen = Set(updated.discussions.map(\.id))
+			if chosen != chosenDiscussionIds {
+				chosenDiscussionIds = chosen
+			}
+		}
+
+		mutating func showDiscussions(_ discussions: [PlacedDiscussion]) {
+			self.discussions = discussions
+			updateDisplayDiscussions()
+			// One that is resolved by now needs no sending, and the lines of the others may have moved.
+			let chosen = notes.discussions.compactMap { chosen in
+				discussions.first { $0.id == chosen.id }.map(ChosenDiscussion.init)
+			}
+			if chosen != notes.discussions {
+				updateNotes { $0.discussions = chosen }
+			}
+		}
+
+		private mutating func updateDisplayDiscussions() {
+			guard displayVersion.isBranch, let displayDiff, let file = fileDiff?.fileChange else {
+				displayDiscussions = DiffDiscussions()
+				return
+			}
+			displayDiscussions = discussions.display(in: displayDiff, of: file)
 		}
 
 		mutating func selectLines(_ ids: Set<AppUI.DiffLine.ID>) {
@@ -93,6 +131,7 @@ public struct FileDiffViewer: Sendable {
 			displayDiff = new
 			displayVersion = version
 			loadFailure = nil
+			updateDisplayDiscussions()
 			guard let earlier, isSameVersion, earlier.fileChange.id == new.fileChange.id else {
 				// Lines clicked while the previous diff was still on screen.
 				selectLines([])
@@ -135,6 +174,7 @@ public struct FileDiffViewer: Sendable {
 			fileDiff = nil
 			displayDiff = nil
 			loadFailure = LoadFailure(path: path, message: failure.message)
+			updateDisplayDiscussions()
 			selectLines([])
 		}
 
@@ -147,6 +187,7 @@ public struct FileDiffViewer: Sendable {
 			displayDiff = nil
 			displayVersion = .unstaged
 			loadFailure = nil
+			updateDisplayDiscussions()
 			selectLines([])
 		}
 	}
@@ -162,6 +203,7 @@ public struct FileDiffViewer: Sendable {
 		case noteDraftChanged(String)
 		case addNoteTapped
 		case removeNoteTapped(UUID)
+		case discussionChosen(ReviewDiscussion.ID, Bool)
 		case sendNotesTapped
 		case delegate(Delegate)
 
@@ -273,6 +315,14 @@ public struct FileDiffViewer: Sendable {
 				state.updateNotes { $0.notes.removeAll { $0.id == id } }
 				return .none
 
+			case let .discussionChosen(id, isChosen):
+				let discussion = isChosen ? state.discussions.first { $0.id == id } : nil
+				state.updateNotes {
+					$0.discussions.removeAll { $0.id == id }
+					$0.discussions += discussion.map { [ChosenDiscussion($0)] } ?? []
+				}
+				return .none
+
 			case .sendNotesTapped:
 				// ⌘↩ arrives whatever the button shows. A typed note without lines holds the others
 				// back, or it would be left behind unseen; the bar says what it is waiting for.
@@ -283,7 +333,7 @@ public struct FileDiffViewer: Sendable {
 				// The typed note joins the others first, so it is kept with them if Claude cannot
 				// take them now. They are cleared once they are in its prompt.
 				addDraftNote(to: &state)
-				let messages = state.notes.notes.map(\.message)
+				let messages = state.notes.messages
 				return messages.isEmpty ? .none : .send(.delegate(.sendNotes(messages)))
 
 			case .delegate:

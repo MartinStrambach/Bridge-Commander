@@ -45,7 +45,13 @@ struct FileDiffViewerView: View {
 			set: { store.send(.lineSelectionChanged($0)) }
 		)
 		if store.displayVersion.isBranch {
-			DiffViewer(diff: diff, selection: selection)
+			DiffViewer(
+				diff: diff,
+				selection: selection,
+				discussions: store.displayDiscussions,
+				chosenDiscussionIDs: store.chosenDiscussionIds,
+				onChooseDiscussion: { store.send(.discussionChosen($0, $1)) }
+			)
 		}
 		else {
 			DiffViewer(

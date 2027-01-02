@@ -10,6 +10,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/pointfreeco/swift-composable-architecture.git", from: "1.27.1", traits: ["ComposableArchitecture2Deprecations", "ComposableArchitecture2DeprecationOverloads"]),
         .package(path: "../GitCore"),
+        .package(path: "../GitHosting"),
         .package(path: "../AppUI"),
         .package(path: "../DiffModelMapping"),
         .package(path: "../AppSettings"),
@@ -21,6 +22,7 @@ let package = Package(
             dependencies: [
                 .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
                 .product(name: "GitCore", package: "GitCore"),
+                .product(name: "GitHosting", package: "GitHosting"),
                 .product(name: "AppUI", package: "AppUI"),
                 .product(name: "DiffModelMapping", package: "DiffModelMapping"),
                 .product(name: "AppSettings", package: "AppSettings"),
@@ -33,6 +35,7 @@ let package = Package(
                 "StagingFeature",
                 .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
                 .product(name: "GitCore", package: "GitCore"),
+                .product(name: "GitHosting", package: "GitHosting"),
                 .product(name: "DiffModelMapping", package: "DiffModelMapping"),
             ]
         ),

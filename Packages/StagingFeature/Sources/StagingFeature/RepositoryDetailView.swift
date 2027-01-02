@@ -22,6 +22,18 @@ public struct RepositoryDetailView: View {
 
 				scopePicker
 
+				if store.changesScope == .uncommitted, let count = store.discussions.count, count > 0 {
+					Button {
+						store.send(.scopeChanged(.wholeBranch))
+					} label: {
+						Label("\(count)", systemImage: "bubble.left.and.bubble.right")
+					}
+					.buttonStyle(.scaledAutomatic)
+					.help(count == 1
+						? "Show the unresolved discussion in the whole branch's changes"
+						: "Show the \(count) unresolved discussions in the whole branch's changes")
+				}
+
 				if store.hasChanges {
 					LineStatsView(addedLines: store.totalAddedLines, removedLines: store.totalRemovedLines)
 						.help(store.changesScope == .uncommitted
@@ -110,6 +122,7 @@ public struct RepositoryDetailView: View {
 			else {
 				if case let .success(review) = store.branchReview {
 					BranchReviewBar(review: review)
+					ReviewDiscussionsBar(store: store)
 				}
 				changes
 			}

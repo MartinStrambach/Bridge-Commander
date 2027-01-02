@@ -3,6 +3,7 @@ import GitActionsMenu
 import GitCore
 import GitHosting
 import PullRequestMenu
+import StagingFeature
 
 // What the row shows of its branch's PR/MR, which the pull request menu's state holds, and what it
 // tells that menu about the folder.
@@ -40,6 +41,13 @@ extension RepositoryRowReducer.State {
 			pullRequestTarget: openPullRequest?.targetBranch,
 			configuredDefaultBranch: defaultBranch
 		)
+	}
+
+	/// Whose discussions the changes panel shows.
+	var reviewedPullRequest: ReviewedPullRequest? {
+		openPullRequest.map {
+			ReviewedPullRequest(url: $0.url, unresolvedDiscussionsCount: $0.unresolvedDiscussionsCount)
+		}
 	}
 
 	var pipelineState: PipelineState? {

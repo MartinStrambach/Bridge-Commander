@@ -21,6 +21,10 @@ public struct DiffViewer: View {
 	/// headers carry no actions.
 	private let hunkActions: HunkActions?
 
+	private let discussions: DiffDiscussions
+	private let chosenDiscussionIDs: Set<DiffDiscussion.ID>
+	private let onChooseDiscussion: (DiffDiscussion.ID, Bool) -> Void
+
 	/// Where the caller keeps the selected lines, when it acts on them itself.
 	private let externalSelection: Binding<Set<DiffLine.ID>>?
 
@@ -56,14 +60,27 @@ public struct DiffViewer: View {
 			onUnstage: onUnstageHunk,
 			onDiscard: onDiscardHunk
 		)
+		self.discussions = DiffDiscussions()
+		self.chosenDiscussionIDs = []
+		self.onChooseDiscussion = { _, _ in }
 	}
 
 	/// A read-only diff: line selection and copying still work, but no hunk can be staged,
-	/// unstaged or discarded. `selection` is for a caller that acts on the selected lines.
-	public init(diff: FileDiff, selection: Binding<Set<DiffLine.ID>>? = nil) {
+	/// unstaged or discarded. `selection` is for a caller that acts on the selected lines, and
+	/// `discussions` for one that knows what was said about them.
+	public init(
+		diff: FileDiff,
+		selection: Binding<Set<DiffLine.ID>>? = nil,
+		discussions: DiffDiscussions = DiffDiscussions(),
+		chosenDiscussionIDs: Set<DiffDiscussion.ID> = [],
+		onChooseDiscussion: @escaping (DiffDiscussion.ID, Bool) -> Void = { _, _ in }
+	) {
 		self.diff = diff
 		self.externalSelection = selection
 		self.hunkActions = nil
+		self.discussions = discussions
+		self.chosenDiscussionIDs = chosenDiscussionIDs
+		self.onChooseDiscussion = onChooseDiscussion
 	}
 
 	public var body: some View {
@@ -101,20 +118,36 @@ public struct DiffViewer: View {
 			fileHeader
 				.diffListRow()
 
+			ForEach(discussions.onFile) { discussion in
+				card(for: discussion)
+					.padding(.horizontal, HunkCard.horizontalInset)
+					.padding(.top, HunkCard.verticalGap)
+					.diffListRow()
+			}
+
 			ForEach(diff.hunks) { hunk in
 				HunkHeaderView(hunk: hunk, actions: hunkActions)
 					.diffListRow()
 
-				ForEach(hunk.lines) { line in
-					DiffLineView(
-						line: line,
-						oldLineNumber: line.oldLineNumber,
-						newLineNumber: line.newLineNumber,
-						isSelected: selectedLineIDs.contains(line.id),
-						onTap: { modifiers in handleLineTap(line, modifiers: modifiers) }
-					)
-					.hunkCardRow()
-					.diffListRow()
+				ForEach(discussions.segments(of: hunk.lines)) { segment in
+					ForEach(segment.lines) { line in
+						DiffLineView(
+							line: line,
+							oldLineNumber: line.oldLineNumber,
+							newLineNumber: line.newLineNumber,
+							isSelected: selectedLineIDs.contains(line.id),
+							onTap: { modifiers in handleLineTap(line, modifiers: modifiers) }
+						)
+						.hunkCardRow()
+						.diffListRow()
+					}
+
+					ForEach(segment.discussions) { discussion in
+						card(for: discussion)
+							.padding(8)
+							.hunkCardRow()
+							.diffListRow()
+					}
 				}
 
 				HunkFooterView()
@@ -139,6 +172,14 @@ public struct DiffViewer: View {
 		}
 	}
 
+	private func card(for discussion: DiffDiscussion) -> some View {
+		DiffDiscussionCard(
+			discussion: discussion,
+			isChosen: chosenDiscussionIDs.contains(discussion.id),
+			onChoose: { onChooseDiscussion(discussion.id, $0) }
+		)
+	}
+
 	// MARK: - Non-Hunk Content
 
 	/// The file header plus a single block of content, for the diffs that have no lines to list.
@@ -146,6 +187,11 @@ public struct DiffViewer: View {
 		ScrollView {
 			VStack(alignment: .leading, spacing: 0) {
 				fileHeader
+				ForEach(discussions.onFile) { discussion in
+					card(for: discussion)
+						.padding(.horizontal, HunkCard.horizontalInset)
+						.padding(.top, HunkCard.verticalGap)
+				}
 				content()
 			}
 		}
