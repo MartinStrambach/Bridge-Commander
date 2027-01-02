@@ -171,11 +171,11 @@ struct TerminalPanelView: View {
 
 			// The row's own stores, not copies, so a generate shows as running both here and in
 			// the list and survives the panel being hidden. Gated the same way as in the row.
-			if let rowStore = activeRowStore, rowStore.usesXcode, rowStore.supportsTuist {
+			if let rowStore = activeRowStore, rowStore.settings.usesXcode, rowStore.settings.supportsTuist {
 				TuistButtonView(store: rowStore.scope(\.tuistButton, action: \.tuistButton))
 			}
 
-			if let rowStore = activeRowStore, rowStore.usesXcode, rowStore.supportsXcodeGen {
+			if let rowStore = activeRowStore, rowStore.settings.usesXcode, rowStore.settings.supportsXcodeGen {
 				XcodeGenButtonView(store: rowStore.scope(\.xcodeGenButton, action: \.xcodeGenButton))
 			}
 
@@ -276,7 +276,7 @@ struct TerminalPanelView: View {
 				TicketButtonView(store: ticketStore)
 			}
 
-			if let rowStore = activeRowStore, rowStore.usesXcode {
+			if let rowStore = activeRowStore, rowStore.settings.usesXcode {
 				XcodeProjectButtonView(
 					store: rowStore.scope(\.xcodeButton, action: \.xcodeButton),
 					style: .compact
@@ -302,7 +302,7 @@ struct TerminalPanelView: View {
 //			}
 			
 			if let path = store.activeRepositoryPath,
-			   activeRowStore?.supportsIOS == true || isSimulatorPaneVisible {
+			   activeRowStore?.settings.supportsIOS == true || isSimulatorPaneVisible {
 				Button {
 					store.send(.simulatorPane(.toggleVisibility(repositoryPath: path)))
 				} label: {
@@ -354,7 +354,7 @@ struct TerminalPanelView: View {
 				if let path = store.activeRepositoryPath {
 					store.send(.stagingButtonTapped(
 						repositoryPath: path,
-						iosSubfolderPath: activeRowStore?.iosSubfolderPath ?? "",
+						iosSubfolderPath: activeRowStore?.settings.iosSubfolderPath ?? "",
 						reviewTarget: activeRowStore?.reviewTarget ?? BranchReviewTarget()
 					))
 				}

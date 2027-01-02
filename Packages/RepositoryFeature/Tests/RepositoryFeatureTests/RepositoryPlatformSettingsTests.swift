@@ -12,14 +12,6 @@ import ToolsIntegration
 @Suite("Repository platform settings")
 @MainActor
 struct RepositoryPlatformSettingsTests {
-	@Test("a row uses Xcode for iOS, macOS or both")
-	func rowUsesXcode() {
-		#expect(!row().usesXcode)
-		#expect(row(supportsIOS: true).usesXcode)
-		#expect(row(supportsMacOS: true).usesXcode)
-		#expect(row(supportsIOS: true, supportsMacOS: true).usesXcode)
-	}
-
 	@Test("Run leaves the simulator out only for a group with macOS and no iOS")
 	func rowIsMacOnly() {
 		#expect(row(supportsMacOS: true).isMacOnly)
@@ -40,10 +32,10 @@ struct RepositoryPlatformSettingsTests {
 		await store.send(.didScanGroup(rootPath: "/repos/mac", rows: [mainRepo("/repos/mac")]))
 
 		let header = store.state.repositoryGroups[id: "/repos/mac"]?.header
-		#expect(header?.supportsMacOS == true)
-		#expect(header?.supportsIOS == false)
-		#expect(header?.usesXcode == true)
-		#expect(header?.supportsTuist == true)
+		#expect(header?.settings.supportsMacOS == true)
+		#expect(header?.settings.supportsIOS == false)
+		#expect(header?.settings.usesXcode == true)
+		#expect(header?.settings.supportsTuist == true)
 		#expect(header?.xcodeButton.iosSubfolderPath == "App")
 		#expect(header?.tuistButton.iosSubfolderPath == "App")
 	}
@@ -56,15 +48,15 @@ struct RepositoryPlatformSettingsTests {
 		store.exhaustivity = .off
 
 		await store.send(.didScanGroup(rootPath: "/repos/app", rows: [mainRepo("/repos/app")]))
-		#expect(store.state.repositoryGroups[id: "/repos/app"]?.header.supportsIOS == true)
+		#expect(store.state.repositoryGroups[id: "/repos/app"]?.header.settings.supportsIOS == true)
 
 		$groupSettings.withLock { $0 = ["/repos/app": RepoGroupSettings(supportsMacOS: true, iosSubfolderPath: "mac")] }
 		await store.send(.view(.groupSettingsChanged))
 
 		let header = store.state.repositoryGroups[id: "/repos/app"]?.header
-		#expect(header?.supportsIOS == false)
-		#expect(header?.supportsMacOS == true)
-		#expect(header?.usesXcode == true)
+		#expect(header?.settings.supportsIOS == false)
+		#expect(header?.settings.supportsMacOS == true)
+		#expect(header?.settings.usesXcode == true)
 		#expect(header?.xcodeButton.iosSubfolderPath == "mac")
 	}
 
@@ -80,19 +72,60 @@ struct RepositoryPlatformSettingsTests {
 		await store.send(.didScanGroup(rootPath: "/repos/mac", rows: [mainRepo("/repos/mac")]))
 
 		let header = store.state.repositoryGroups[id: "/repos/mac"]?.header
-		#expect(header?.mobileSubfolderPath == "")
+		#expect(header?.terminalButton.mobileSubfolderPath == "")
+		#expect(header?.claudeCodeButton.mobileSubfolderPath == "")
 		#expect(header?.androidStudioButton.mobileSubfolderPath == "")
 	}
 
+	/// Whatever a setting reaches in a new row, a change of it has to reach in one already there.
+	@Test("a row whose settings changed is the same as one created with them")
+	func changedSettingsMatchNewRow() {
+		let settings = RepoGroupSettings(
+			supportsIOS: true,
+			supportsAndroid: true,
+			mobileSubfolderPath: "mobile",
+			iosSubfolderPath: "ios",
+			supportsTuist: true,
+			supportsXcodeGen: true,
+			ticketIdRegex: "[A-Z]+-\\d+",
+			xcodeFilePreference: .project,
+			supportsWeb: true,
+			webIndexPath: "dist/index.html",
+			defaultBranch: "develop",
+			youtrackBaseURL: "https://youtrack.example.com"
+		)
+		let configured = ticketRow(settings)
+		let unconfigured = ticketRow(RepoGroupSettings())
+		#expect(configured.ticketButton?.ticketId == "MOB-1")
+		#expect(configured.webButton != nil)
+
+		var row = unconfigured
+		row.apply(settings)
+		expectNoDifference(row, configured)
+
+		row.apply(RepoGroupSettings())
+		expectNoDifference(row, unconfigured)
+	}
+
 	// MARK: - Helpers
+
+	private func ticketRow(_ settings: RepoGroupSettings) -> RepositoryRowReducer.State {
+		RepositoryRowReducer.State(
+			path: "/repos/app-feature",
+			name: "app-feature",
+			branchName: "MOB-1_feature",
+			isWorktree: true,
+			repositoryPath: "/repos/app",
+			settings: settings
+		)
+	}
 
 	private func row(supportsIOS: Bool = false, supportsMacOS: Bool = false) -> RepositoryRowReducer.State {
 		RepositoryRowReducer.State(
 			path: "/repos/app",
 			name: "app",
 			branchName: "main",
-			supportsIOS: supportsIOS,
-			supportsMacOS: supportsMacOS
+			settings: RepoGroupSettings(supportsIOS: supportsIOS, supportsMacOS: supportsMacOS)
 		)
 	}
 

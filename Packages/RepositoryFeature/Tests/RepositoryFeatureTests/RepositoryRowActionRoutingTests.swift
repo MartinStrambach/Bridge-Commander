@@ -1,4 +1,5 @@
 import ActionButtons
+import AppSettings
 import ComposableArchitecture
 import CreateWorktreeFeature
 import Foundation
@@ -84,8 +85,7 @@ struct RepositoryRowActionRoutingTests {
 			path: "/repos/app",
 			name: "app",
 			branchName: "trunk",
-			iosSubfolderPath: "ios",
-			defaultBranch: "trunk"
+			settings: RepoGroupSettings(iosSubfolderPath: "ios", defaultBranch: "trunk")
 		)
 		row.isLoaded = true
 		row.showPullRequest(PullRequestDetails(
@@ -199,9 +199,7 @@ struct RepositoryRowActionRoutingTests {
 				path: "/repos/app",
 				name: "app",
 				branchName: "main",
-				supportsIOS: true,
-				iosSubfolderPath: "ios",
-				supportsXcodeGen: true
+				settings: RepoGroupSettings(supportsIOS: true, iosSubfolderPath: "ios", supportsXcodeGen: true)
 			)
 		) {
 			RepositoryRowReducer()

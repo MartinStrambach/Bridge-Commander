@@ -83,22 +83,9 @@ struct RepositoryRowReducer {
 		/// lands rather than alongside it under the branch the row knew before.
 		var isStashCheckPending = false
 
-		var supportsIOS: Bool
-		var supportsMacOS: Bool
-		var supportsAndroid: Bool
-		var supportsTuist: Bool
-		var supportsXcodeGen: Bool
-		/// Empty when not (supportsIOS && supportsAndroid). Passed to Terminal, Claude Code, Android Studio.
-		var mobileSubfolderPath: String
-		/// Passed to Tuist, XcodeGen and Xcode: the Xcode project path shared by the iOS and macOS apps.
-		var iosSubfolderPath: String
-		/// Regex for extracting ticket IDs from branch names. Empty = no ticket parsing.
-		var ticketIdRegex: String
-		/// Per-group YouTrack instance base URL. Empty = YouTrack integration off (no ticket
-		/// button, no issue fetch); ticket ID parsing itself stays governed by `ticketIdRegex`.
-		var youtrackBaseURL: String
-		/// Per-group configured default branch. Empty = master/main fallback.
-		var defaultBranch: String
+		/// The group's settings. `apply(_:)` is the only way to change them, because the ticket and
+		/// the row's buttons are made from them.
+		private(set) var settings: RepoGroupSettings
 
 		@Presents
 		var repositoryDetail: RepositoryDetail.State?
@@ -124,22 +111,16 @@ struct RepositoryRowReducer {
 			return BranchNameFormatter.format(branchName, ticketId: ticketId, branchNameRegex: regex)
 		}
 
-		/// The group builds an iOS or macOS app: the Xcode button and Tuist apply. Only iOS also
-		/// brings the simulator pane.
-		var usesXcode: Bool {
-			supportsIOS || supportsMacOS
-		}
-
 		/// The group builds a macOS app and no iOS one: Run starts it on this Mac, from the terminal
 		/// toolbar rather than the simulator pane.
 		var isMacOnly: Bool {
-			supportsMacOS && !supportsIOS
+			settings.supportsMacOS && !settings.supportsIOS
 		}
 
 		/// A ticket was extracted but the group has no YouTrack URL, so the integration this row
 		/// is configured for silently does nothing — surface that where the ticket button would be.
 		var showsMissingYouTrackURLWarning: Bool {
-			ticketId != nil && YouTrackURLBuilder.normalizedBase(youtrackBaseURL).isEmpty
+			ticketId != nil && YouTrackURLBuilder.normalizedBase(settings.youtrackBaseURL).isEmpty
 		}
 
 		init(
@@ -149,19 +130,7 @@ struct RepositoryRowReducer {
 			isWorktree: Bool = false,
 			repositoryPath: String? = nil,
 			isFolderMissing: Bool = false,
-			supportsIOS: Bool = false,
-			supportsMacOS: Bool = false,
-			supportsAndroid: Bool = false,
-			mobileSubfolderPath: String = "",
-			iosSubfolderPath: String = "",
-			supportsTuist: Bool = false,
-			supportsXcodeGen: Bool = false,
-			ticketIdRegex: String = "",
-			xcodeFilePreference: XcodeFilePreference = .auto,
-			supportsWeb: Bool = false,
-			webIndexPath: String = "",
-			defaultBranch: String = "",
-			youtrackBaseURL: String = ""
+			settings: RepoGroupSettings = RepoGroupSettings()
 		) {
 			self.id = path
 			self.path = path
@@ -171,17 +140,7 @@ struct RepositoryRowReducer {
 
 			self.branchName = branchName
 
-			let ticketId: String? =
-				if ticketIdRegex.isEmpty {
-					nil
-				}
-				else {
-					GitBranchDetector.extractTicketId(from: branchName ?? name, pattern: ticketIdRegex)
-				}
-			self.ticketId = ticketId
-			self.ticketIdRegex = ticketIdRegex
-			self.youtrackBaseURL = youtrackBaseURL
-			self.defaultBranch = defaultBranch
+			self.settings = settings
 			self.unstagedChangesCount = 0
 			self.stagedChangesCount = 0
 
@@ -189,44 +148,17 @@ struct RepositoryRowReducer {
 			self.commitsBehindCount = 0
 			self.hasRemoteBranch = true
 
-			self.supportsIOS = supportsIOS
-			self.supportsMacOS = supportsMacOS
-			self.supportsAndroid = supportsAndroid
-			self.supportsTuist = supportsTuist
-			self.supportsXcodeGen = supportsXcodeGen
-			self.mobileSubfolderPath = mobileSubfolderPath
-			self.iosSubfolderPath = iosSubfolderPath
-
-			self.xcodeButton = .init(
-				repositoryPath: path,
-				iosSubfolderPath: iosSubfolderPath,
-				xcodeFilePreference: xcodeFilePreference
-			)
-			self.tuistButton = .init(repositoryPath: path, iosSubfolderPath: iosSubfolderPath)
-			self.xcodeGenButton = .init(
-				repositoryPath: path,
-				iosSubfolderPath: iosSubfolderPath,
-				xcodeFilePreference: xcodeFilePreference
-			)
-			self.terminalButton = .init(repositoryPath: path, mobileSubfolderPath: mobileSubfolderPath)
-			self.claudeCodeButton = .init(repositoryPath: path, mobileSubfolderPath: mobileSubfolderPath)
-			self.androidStudioButton = .init(repositoryPath: path, mobileSubfolderPath: mobileSubfolderPath)
-			let issueURL = ticketId.flatMap { YouTrackURLBuilder.issueURL(baseURL: youtrackBaseURL, ticketId: $0) }
-			if let ticketId, let issueURL {
-				self.ticketButton = .init(ticketId: ticketId, ticketURL: issueURL)
-			}
-			if supportsWeb, !webIndexPath.isEmpty {
-				self.webButton = .init(repositoryPath: path, webIndexPath: webIndexPath)
-			}
-
-			self.shareButton = .init(
-				branchName: branchName ?? name,
-				ticketURL: issueURL ?? ""
-			)
+			self.xcodeButton = .init(repositoryPath: path, iosSubfolderPath: settings.iosSubfolderPath)
+			self.tuistButton = .init(repositoryPath: path, iosSubfolderPath: settings.iosSubfolderPath)
+			self.xcodeGenButton = .init(repositoryPath: path, iosSubfolderPath: settings.iosSubfolderPath)
+			self.terminalButton = .init(repositoryPath: path)
+			self.claudeCodeButton = .init(repositoryPath: path)
+			self.androidStudioButton = .init(repositoryPath: path)
+			self.shareButton = .init(branchName: branchName ?? name, ticketURL: "")
 			self.deleteWorktreeButton = .init(
 				name: branchName ?? name,
 				path: path,
-				defaultBranch: defaultBranch,
+				defaultBranch: settings.defaultBranch,
 				repositoryPath: repositoryPath,
 				isFolderMissing: isFolderMissing
 			)
@@ -236,13 +168,52 @@ struct RepositoryRowReducer {
 			self.gitActionsMenu = .init(
 				repositoryPath: path,
 				currentBranch: branchName ?? name,
-				defaultBranch: defaultBranch
+				defaultBranch: settings.defaultBranch
 			)
 			self.pullRequestMenu = .init(
 				path: path,
 				repositoryPath: repositoryPath ?? path,
 				checkout: .init(branch: branchName, isFolderMissing: isFolderMissing)
 			)
+			apply(settings)
+		}
+
+		/// Takes the group's settings over, to the buttons that work from them as well. The
+		/// initializer ends with it, so a new row and one whose settings changed come out the same.
+		mutating func apply(_ settings: RepoGroupSettings) {
+			self.settings = settings
+			updateTicket()
+
+			let xcodeFilePreference = XcodeFilePreference(settings.xcodeFilePreference)
+			xcodeButton.iosSubfolderPath = settings.iosSubfolderPath
+			xcodeButton.xcodeFilePreference = xcodeFilePreference
+			tuistButton.iosSubfolderPath = settings.iosSubfolderPath
+			xcodeGenButton.iosSubfolderPath = settings.iosSubfolderPath
+			xcodeGenButton.xcodeFilePreference = xcodeFilePreference
+
+			let mobileSubfolderPath = settings.effectiveMobileSubfolderPath
+			terminalButton.mobileSubfolderPath = mobileSubfolderPath
+			claudeCodeButton.mobileSubfolderPath = mobileSubfolderPath
+			androidStudioButton.mobileSubfolderPath = mobileSubfolderPath
+
+			webButton = settings.supportsWeb && !settings.webIndexPath.isEmpty
+				? .init(repositoryPath: path, webIndexPath: settings.webIndexPath)
+				: nil
+			gitActionsMenu.setDefaultBranch(settings.defaultBranch)
+			deleteWorktreeButton.defaultBranch = settings.defaultBranch
+		}
+
+		/// Reads the ticket out of the branch name (the folder's while HEAD is detached), for the
+		/// ticket button and the share text too. Without a YouTrack URL there is a ticket but no button.
+		mutating func updateTicket() {
+			ticketId = settings.ticketIdRegex.isEmpty
+				? nil
+				: GitBranchDetector.extractTicketId(from: branchName ?? name, pattern: settings.ticketIdRegex)
+			ticketButton = ticketId.flatMap { id in
+				YouTrackURLBuilder.issueURL(baseURL: settings.youtrackBaseURL, ticketId: id)
+					.map { TicketButtonReducer.State(ticketId: id, ticketURL: $0) }
+			}
+			shareButton.updateTicketURL(ticketButton?.ticketURL ?? "")
 		}
 	}
 
@@ -359,7 +330,7 @@ struct RepositoryRowReducer {
 			case .openRepositoryDetail:
 				state.repositoryDetail = RepositoryDetail.State(
 					repositoryPath: state.path,
-					iosSubfolderPath: state.iosSubfolderPath,
+					iosSubfolderPath: state.settings.iosSubfolderPath,
 					reviewTarget: state.reviewTarget
 				)
 				return .none
@@ -446,7 +417,7 @@ struct RepositoryRowReducer {
 				state.ticketState = details?.ticketState
 				state.youtrackButton = makeYouTrackButton(
 					ticketId: state.ticketId,
-					baseURL: state.youtrackBaseURL,
+					baseURL: state.settings.youtrackBaseURL,
 					details: details,
 					existing: state.youtrackButton
 				)
@@ -650,10 +621,9 @@ struct RepositoryRowReducer {
 		state.branchName = branch
 		state.detachedHead = status.isDetached ? status.headOid : nil
 		state.headCommit = status.headOid
-		let newTicketId = state.ticketIdRegex.isEmpty
-			? nil
-			: GitBranchDetector.extractTicketId(from: branch ?? state.name, pattern: state.ticketIdRegex)
-		if newTicketId != state.ticketId {
+		let previousTicketId = state.ticketId
+		state.updateTicket()
+		if state.ticketId != previousTicketId {
 			state.androidCR = nil
 			state.iosCR = nil
 			state.androidReviewerName = nil
@@ -661,12 +631,6 @@ struct RepositoryRowReducer {
 			state.ticketState = nil
 			state.youtrackButton = nil
 		}
-		state.ticketId = newTicketId
-		state.ticketButton = newTicketId.flatMap { id in
-			YouTrackURLBuilder.issueURL(baseURL: state.youtrackBaseURL, ticketId: id)
-				.map { TicketButtonReducer.State(ticketId: id, ticketURL: $0) }
-		}
-		state.shareButton.updateTicketURL(state.ticketButton?.ticketURL ?? "")
 		state.unstagedChangesCount = unstaged
 		state.stagedChangesCount = staged
 		state.gitActionsMenu.setCurrentBranch(branch ?? state.name)
@@ -759,7 +723,7 @@ struct RepositoryRowReducer {
 		let cancelID = CancelID.youTrackFetch(state.path)
 		// No configured instance = integration disabled; report nil so stale CR
 		// state and the state menu clear on the next refresh.
-		let baseURL = YouTrackURLBuilder.normalizedBase(state.youtrackBaseURL)
+		let baseURL = YouTrackURLBuilder.normalizedBase(state.settings.youtrackBaseURL)
 		guard let ticketId = state.ticketId, !baseURL.isEmpty else {
 			return .merge(
 				.cancel(id: cancelID),
@@ -801,7 +765,7 @@ struct RepositoryRowReducer {
 		.run { [
 			path = afterFailedStatus ? state.repositoryPath ?? state.path : state.path,
 			branchName = state.branchName,
-			defaultBranch = state.defaultBranch
+			defaultBranch = state.settings.defaultBranch
 		] send in
 			// A detached HEAD has no branch a PR could come from.
 			guard

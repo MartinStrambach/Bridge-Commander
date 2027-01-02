@@ -37,12 +37,12 @@ extension RepositoryRowView {
 			store.scope(\.gitActionsMenu, action: \.gitActionsMenu).submenuEntry
 
 		case .tuist:
-			if store.usesXcode, store.supportsTuist {
+			if store.settings.usesXcode, store.settings.supportsTuist {
 				store.scope(\.tuistButton, action: \.tuistButton).submenuEntry
 			}
 
 		case .xcodeGen:
-			if store.usesXcode, store.supportsXcodeGen {
+			if store.settings.usesXcode, store.settings.supportsXcodeGen {
 				store.scope(\.xcodeGenButton, action: \.xcodeGenButton).submenuEntry
 			}
 
@@ -163,12 +163,12 @@ extension RepositoryRowView {
 			}
 
 		case .androidStudio:
-			if store.supportsAndroid {
+			if store.settings.supportsAndroid {
 				store.scope(\.androidStudioButton, action: \.androidStudioButton).menuEntry
 			}
 
 		case .xcode:
-			if store.usesXcode {
+			if store.settings.usesXcode {
 				store.scope(\.xcodeButton, action: \.xcodeButton).menuEntry
 			}
 
@@ -187,13 +187,13 @@ extension RepositoryRowView {
 				.gitActionsMenuPresentations(store: store.scope(\.gitActionsMenu, action: \.gitActionsMenu))
 
 		case .tuist:
-			if store.usesXcode, store.supportsTuist {
+			if store.settings.usesXcode, store.settings.supportsTuist {
 				Color.clear
 					.tuistPresentations(store: store.scope(\.tuistButton, action: \.tuistButton))
 			}
 
 		case .xcodeGen:
-			if store.usesXcode, store.supportsXcodeGen {
+			if store.settings.usesXcode, store.settings.supportsXcodeGen {
 				Color.clear
 					.xcodeGenPresentations(store: store.scope(\.xcodeGenButton, action: \.xcodeGenButton))
 			}
@@ -205,13 +205,13 @@ extension RepositoryRowView {
 			}
 
 		case .androidStudio:
-			if store.supportsAndroid {
+			if store.settings.supportsAndroid {
 				Color.clear
 					.androidStudioPresentations(store: store.scope(\.androidStudioButton, action: \.androidStudioButton))
 			}
 
 		case .xcode:
-			if store.usesXcode {
+			if store.settings.usesXcode {
 				Color.clear
 					.xcodeProjectPresentations(store: store.scope(\.xcodeButton, action: \.xcodeButton))
 			}

@@ -433,7 +433,7 @@ struct RepositoryListReducer {
 					return .none
 				}
 
-				let iosSubfolderPath = findRowState(for: repositoryPath, in: state)?.iosSubfolderPath ?? ""
+				let iosSubfolderPath = findRowState(for: repositoryPath, in: state)?.settings.iosSubfolderPath ?? ""
 				return .run { send in
 					do {
 						let xcodeProjectPath = XcodeProjectDetector.findXcodeProject(
@@ -580,16 +580,9 @@ struct RepositoryListReducer {
 					}
 
 					state.repositoryGroups[id: groupId]?.settings = settings
-					if var header = state.repositoryGroups[id: groupId]?.header {
-						applySettings(settings, to: &header)
-						state.repositoryGroups[id: groupId]?.header = header
-					}
-					let worktreeIds = state.repositoryGroups[id: groupId]?.worktrees.ids ?? []
-					for wtId in worktreeIds {
-						if var worktree = state.repositoryGroups[id: groupId]?.worktrees[id: wtId] {
-							applySettings(settings, to: &worktree)
-							state.repositoryGroups[id: groupId]?.worktrees[id: wtId] = worktree
-						}
+					state.repositoryGroups[id: groupId]?.header.apply(settings)
+					for worktreeId in state.repositoryGroups[id: groupId]?.worktrees.ids ?? [] {
+						state.repositoryGroups[id: groupId]?.worktrees[id: worktreeId]?.apply(settings)
 					}
 				}
 				return .none
@@ -1176,13 +1169,8 @@ struct RepositoryListReducer {
 				}
 				else {
 					let repoSettings = groupSettings(for: repositoryPath, in: state)
-					let subfolder: String =
-						if repoSettings.supportsIOS, repoSettings.supportsAndroid {
-							repoSettings.mobileSubfolderPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-						}
-						else {
-							""
-						}
+					let subfolder = repoSettings.effectiveMobileSubfolderPath
+						.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
 					let startingDirectory = (repositoryPath as NSString).appendingPathComponent(subfolder)
 					let session = TerminalSession(
 						repositoryPath: repositoryPath,
@@ -2006,13 +1994,8 @@ private func openTerminal(
 	}
 	else {
 		let repoSettings = groupSettings(for: repositoryPath, in: state)
-		let subfolder: String =
-			if repoSettings.supportsIOS, repoSettings.supportsAndroid {
-				repoSettings.mobileSubfolderPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-			}
-			else {
-				""
-			}
+		let subfolder = repoSettings.effectiveMobileSubfolderPath
+			.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
 		let startingDirectory = (repositoryPath as NSString).appendingPathComponent(subfolder)
 		session = TerminalSession(
 			repositoryPath: repositoryPath,
@@ -2122,9 +2105,6 @@ private func buildGroup(
 ) -> RepoGroupReducer.State? {
 	let isCollapsed = collapsedPaths.contains(rootPath)
 	let settings = groupSettings[rootPath] ?? RepoGroupSettings()
-	let effectiveMobileSubfolder = (settings.supportsIOS && settings.supportsAndroid)
-		? settings.mobileSubfolderPath
-		: ""
 	let allRows = scanned.map { repo in
 		RepositoryRowReducer.State(
 			path: repo.path,
@@ -2133,19 +2113,7 @@ private func buildGroup(
 			isWorktree: repo.isWorktree,
 			repositoryPath: rootPath,
 			isFolderMissing: repo.isFolderMissing,
-			supportsIOS: settings.supportsIOS,
-			supportsMacOS: settings.supportsMacOS,
-			supportsAndroid: settings.supportsAndroid,
-			mobileSubfolderPath: effectiveMobileSubfolder,
-			iosSubfolderPath: settings.iosSubfolderPath,
-			supportsTuist: settings.supportsTuist,
-			supportsXcodeGen: settings.supportsXcodeGen,
-			ticketIdRegex: settings.ticketIdRegex,
-			xcodeFilePreference: XcodeFilePreference(settings.xcodeFilePreference),
-			supportsWeb: settings.supportsWeb,
-			webIndexPath: settings.webIndexPath,
-			defaultBranch: settings.defaultBranch,
-			youtrackBaseURL: settings.youtrackBaseURL
+			settings: settings
 		)
 	}
 	guard let header = allRows.first(where: { !$0.isWorktree }) else {
@@ -2179,9 +2147,6 @@ private func mergeGroupRows(
 	}
 
 	let rowSettings = state.groupSettings[rootPath] ?? RepoGroupSettings()
-	let effectiveMobileSubfolder = (rowSettings.supportsIOS && rowSettings.supportsAndroid)
-		? rowSettings.mobileSubfolderPath
-		: ""
 
 	var updated: [RepositoryRowReducer.State] = []
 	for repo in scanned {
@@ -2202,19 +2167,7 @@ private func mergeGroupRows(
 				isWorktree: repo.isWorktree,
 				repositoryPath: rootPath,
 				isFolderMissing: repo.isFolderMissing,
-				supportsIOS: rowSettings.supportsIOS,
-				supportsMacOS: rowSettings.supportsMacOS,
-				supportsAndroid: rowSettings.supportsAndroid,
-				mobileSubfolderPath: effectiveMobileSubfolder,
-				iosSubfolderPath: rowSettings.iosSubfolderPath,
-				supportsTuist: rowSettings.supportsTuist,
-				supportsXcodeGen: rowSettings.supportsXcodeGen,
-				ticketIdRegex: rowSettings.ticketIdRegex,
-				xcodeFilePreference: XcodeFilePreference(rowSettings.xcodeFilePreference),
-				supportsWeb: rowSettings.supportsWeb,
-				webIndexPath: rowSettings.webIndexPath,
-				defaultBranch: rowSettings.defaultBranch,
-				youtrackBaseURL: rowSettings.youtrackBaseURL
+				settings: rowSettings
 			))
 		}
 	}
@@ -2270,52 +2223,6 @@ private func sortByState(
 		return s1 < s2
 	}
 	return (r1.ticketId ?? "").localizedCaseInsensitiveCompare(r2.ticketId ?? "") == .orderedDescending
-}
-
-private func applySettings(
-	_ settings: RepoGroupSettings,
-	to row: inout RepositoryRowReducer.State
-) {
-	let effectiveMobileSubfolder = (settings.supportsIOS && settings.supportsAndroid)
-		? settings.mobileSubfolderPath
-		: ""
-	row.supportsIOS = settings.supportsIOS
-	row.supportsMacOS = settings.supportsMacOS
-	row.supportsAndroid = settings.supportsAndroid
-	row.mobileSubfolderPath = effectiveMobileSubfolder
-	row.iosSubfolderPath = settings.iosSubfolderPath
-	row.supportsTuist = settings.supportsTuist
-	row.supportsXcodeGen = settings.supportsXcodeGen
-	row.ticketIdRegex = settings.ticketIdRegex
-	row.youtrackBaseURL = settings.youtrackBaseURL
-	let newTicketId = settings.ticketIdRegex.isEmpty
-		? nil
-		: GitBranchDetector.extractTicketId(from: row.branchName ?? row.name, pattern: settings.ticketIdRegex)
-	row.ticketId = newTicketId
-	row.ticketButton = newTicketId.flatMap { id in
-		YouTrackURLBuilder.issueURL(baseURL: settings.youtrackBaseURL, ticketId: id)
-			.map { TicketButtonReducer.State(ticketId: id, ticketURL: $0) }
-	}
-	row.shareButton.updateTicketURL(row.ticketButton?.ticketURL ?? "")
-	row.tuistButton.iosSubfolderPath = settings.iosSubfolderPath
-	row.xcodeGenButton.iosSubfolderPath = settings.iosSubfolderPath
-	row.xcodeGenButton.xcodeFilePreference = XcodeFilePreference(settings.xcodeFilePreference)
-	row.xcodeButton.iosSubfolderPath = settings.iosSubfolderPath
-	row.xcodeButton.xcodeFilePreference = XcodeFilePreference(settings.xcodeFilePreference)
-	row.androidStudioButton.mobileSubfolderPath = effectiveMobileSubfolder
-	row.terminalButton.mobileSubfolderPath = effectiveMobileSubfolder
-	row.claudeCodeButton.mobileSubfolderPath = effectiveMobileSubfolder
-	if settings.supportsWeb, !settings.webIndexPath.isEmpty {
-		row.webButton = .init(
-			repositoryPath: row.path,
-			webIndexPath: settings.webIndexPath
-		)
-	}
-	else {
-		row.webButton = nil
-	}
-	row.defaultBranch = settings.defaultBranch
-	row.gitActionsMenu.setDefaultBranch(settings.defaultBranch)
 }
 
 /// A panel being shown again, with the tab memory the hidden one left behind.
@@ -2379,7 +2286,7 @@ private func syncTerminalButtons(for path: String, in state: inout RepositoryLis
 		state.terminalLayout?.gitActionsMenu = nil
 		return
 	}
-	state.terminalLayout?.androidStudioButton = rowState.supportsAndroid ? rowState.androidStudioButton : nil
+	state.terminalLayout?.androidStudioButton = rowState.settings.supportsAndroid ? rowState.androidStudioButton : nil
 	state.terminalLayout?.webButton = rowState.webButton
 	state.terminalLayout?.ticketButton = rowState.ticketButton
 	state.terminalLayout?.gitActionsMenu = rowState.gitActionsMenu

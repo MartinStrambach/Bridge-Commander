@@ -1,3 +1,4 @@
+import AppSettings
 import ComposableArchitecture
 import GitCore
 import Testing
@@ -11,8 +12,7 @@ struct RepositoryRowTicketButtonGatingTests {
 			path: "/repos/app",
 			name: "app",
 			branchName: "MOB-4432_feature",
-			ticketIdRegex: "[A-Z]+-\\d+",
-			youtrackBaseURL: youtrackBaseURL
+			settings: RepoGroupSettings(ticketIdRegex: "[A-Z]+-\\d+", youtrackBaseURL: youtrackBaseURL)
 		)
 	}
 

@@ -1,3 +1,4 @@
+import AppSettings
 import ComposableArchitecture
 import Foundation
 import GitCore
@@ -42,8 +43,8 @@ extension MergedWorktreeCleanupReducer.State {
 			groupId: group.id,
 			repositoryPath: group.header.path,
 			repositoryName: group.header.name,
-			defaultBranch: group.header.defaultBranch,
-			youtrackBaseURL: group.header.youtrackBaseURL,
+			defaultBranch: group.header.settings.defaultBranch,
+			youtrackBaseURL: group.header.settings.youtrackBaseURL,
 			targets: group.worktrees.compactMap(MergedWorktreeCleanupReducer.Target.init(row:)),
 			workingPaths: workingPaths
 		)
@@ -56,7 +57,7 @@ extension MergedWorktreeCleanupReducer.Target {
 	init?(row: RepositoryRowReducer.State) {
 		guard
 			let branchName = row.branchName,
-			!DefaultBranchResolver.isDefaultBranch(branchName, configured: row.defaultBranch),
+			!DefaultBranchResolver.isDefaultBranch(branchName, configured: row.settings.defaultBranch),
 			!row.deleteWorktreeButton.holdsRowAfterRemoval
 		else {
 			return nil
