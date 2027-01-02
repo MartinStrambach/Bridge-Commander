@@ -10,11 +10,16 @@ struct ClaudeCommandTests {
 		#expect(ClaudeCommand.make() == "claude")
 		#expect(ClaudeCommand.make(prompt: "") == "claude")
 		#expect(ClaudeCommand.make(prompt: "  \n ") == "claude")
+		#expect(ClaudeCommand.make(reportsWakeUps: true) == #"claude --settings "$BC_CLAUDE_SETTINGS""#)
 	}
 
 	@Test("the prompt is one single-quoted argument, with quotes inside it escaped")
 	func quotesPrompt() {
 		#expect(ClaudeCommand.make(prompt: "Fix Martin's $HOME `bug`") == #"claude 'Fix Martin'\''s $HOME `bug`'"#)
+		#expect(
+			ClaudeCommand.make(prompt: "it's", reportsWakeUps: true)
+				== #"claude --settings "$BC_CLAUDE_SETTINGS" 'it'\''s'"#
+		)
 	}
 
 	@Test("line breaks become spaces so typing the command does not submit it early")

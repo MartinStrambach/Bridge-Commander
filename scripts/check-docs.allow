@@ -23,3 +23,7 @@ shiftBypassesMouseReporting
 selectNone
 resolveLocalLink
 setSelectionRange
+
+# Claude Code
+terminalSequence
+disableAllHooks

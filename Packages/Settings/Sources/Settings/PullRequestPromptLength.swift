@@ -7,7 +7,9 @@ extension PullRequestPrompts {
 	/// and a line typed before the shell's line editor is up goes through the tty's own editing,
 	/// which keeps 1024 bytes of it. Measured with links as long as a deeply nested project's.
 	func canBeTooLong(for kinds: [Kind]) -> Bool {
-		isTooLong(prompt(for: kinds, value: longValue))
+		// An automatic fix's command has an option more.
+		let isAutomatic = !kinds.allSatisfy(Kind.manual.contains)
+		return isTooLong(prompt(for: kinds, value: longValue), reportsWakeUps: isAutomatic)
 	}
 }
 
@@ -18,8 +20,8 @@ extension PullRequestCommand {
 	}
 }
 
-private func isTooLong(_ prompt: String) -> Bool {
-	ClaudeCommand.make(prompt: prompt).utf8.count >= 1024
+private func isTooLong(_ prompt: String, reportsWakeUps: Bool = false) -> Bool {
+	ClaudeCommand.make(prompt: prompt, reportsWakeUps: reportsWakeUps).utf8.count >= 1024
 }
 
 /// What a placeholder stands for when it is long.

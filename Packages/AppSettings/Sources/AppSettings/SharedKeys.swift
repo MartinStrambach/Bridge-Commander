@@ -182,6 +182,13 @@ public nonisolated extension SharedReaderKey where Self == AppStorageKey<Termina
 	}
 }
 
+public nonisolated extension SharedReaderKey where Self == AppStorageKey<AutomaticTabCloseDelay> {
+	/// When the terminal tab of a finished automatic fix is closed.
+	static var automaticTabCloseDelay: Self {
+		appStorage("automaticTabCloseDelay")
+	}
+}
+
 public nonisolated extension SharedReaderKey where Self == AppStorageKey<TerminalThemeSelection> {
 	/// Keeps the key the built-in-only setting used: a `TerminalThemeSelection` raw value for a
 	/// built-in theme is the bare theme name, so a previously stored theme migrates by itself.

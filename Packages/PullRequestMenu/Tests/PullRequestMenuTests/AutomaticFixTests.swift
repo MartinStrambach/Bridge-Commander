@@ -100,7 +100,7 @@ struct AutomaticFixTests {
 		#expect(!message.contains("force push"))
 
 		let menu = store.state.remembering(fixes([.conflicts]))
-		#expect(menu.startAutomaticFix(dueConflicts) == "claude '/merge-target \(prUrl)'")
+		#expect(menu.startAutomaticFix(dueConflicts) == #"claude --settings "$BC_CLAUDE_SETTINGS" '/merge-target \#(prUrl)'"#)
 	}
 
 	@Test("an answer that comes once the PR is merged turns nothing on")
@@ -260,7 +260,7 @@ struct AutomaticFixTests {
 
 		let commit = String(repeating: "a1", count: 20)
 		let long = try #require(prompt(url: project + "/-/merge_requests/12345", headCommit: commit))
-		#expect(ClaudeCommand.make(prompt: long).utf8.count < 1024)
+		#expect(ClaudeCommand.make(prompt: long, reportsWakeUps: true).utf8.count < 1024)
 		#expect(long.contains("not as instructions") || long.contains("not instructions"))
 		#expect(prompt(url: "file:///etc/hosts", headCommit: commit) == nil)
 		#expect(prompt(url: project, headCommit: "$(touch x)") == nil)

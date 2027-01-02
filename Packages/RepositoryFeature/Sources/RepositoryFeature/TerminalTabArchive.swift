@@ -24,6 +24,10 @@ struct SavedTerminalTab: Codable, Equatable, Sendable {
 	/// before it was.
 	var automaticRun: AutomaticRun?
 	var automaticRunKind: String?
+	/// True when the automatic run ended in an error or had a wake-up scheduled, neither of which the
+	/// resumed Claude reports (`TerminalSession.hasUnfinishedWork`). One still running is known by
+	/// `automaticRun`.
+	var hasUnfinishedWork: Bool?
 	var tabIndex: Int
 	/// The tab the repository was showing (`lastActiveSessionByRepo`).
 	var isRepositoryCurrentTab: Bool
@@ -43,15 +47,19 @@ struct SavedTerminalTabs: Codable, Equatable, Sendable {
 	///   never created, because the panel has not been opened since the tabs were restored) keeps
 	///   the directory it starts in and the conversation it was going to resume — nothing has
 	///   happened in it since.
+	/// - Parameter hasWakeUp: Whether the Claude in a session has a wake-up scheduled.
 	init(
 		sessions: IdentifiedArrayOf<TerminalSession>,
 		layout: TerminalLayoutReducer.State?,
-		panes: [UUID: TerminalPaneSnapshot]
+		panes: [UUID: TerminalPaneSnapshot],
+		hasWakeUp: (UUID) -> Bool = { _ in false }
 	) {
 		tabs = sessions
 			.filter { $0.status.isLive && !$0.isRunTab }
 			.map { session in
-				SavedTerminalTab(
+				let hasUnfinishedWork = session.automaticRun != nil
+					&& (session.hasUnfinishedWork || session.hasEndedInError || hasWakeUp(session.id))
+				return SavedTerminalTab(
 					repositoryPath: session.repositoryPath,
 					directory: panes[session.id]?.directory ?? session.startingDirectory,
 					startupCommand: session.runsCommandOnce ? nil : session.startupCommand,
@@ -59,6 +67,7 @@ struct SavedTerminalTabs: Codable, Equatable, Sendable {
 					title: session.title,
 					automaticRun: session.automaticRun,
 					automaticRunKind: session.automaticRunKind,
+					hasUnfinishedWork: hasUnfinishedWork ? true : nil,
 					tabIndex: session.tabIndex,
 					isRepositoryCurrentTab: layout?.lastActiveSessionByRepo[session.repositoryPath] == session.id,
 					isOnScreen: layout?.activeSessionId == session.id

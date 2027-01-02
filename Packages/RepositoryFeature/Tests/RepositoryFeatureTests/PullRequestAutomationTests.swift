@@ -91,6 +91,8 @@ struct AutomaticFixTests {
 		]
 		state.terminalSessions = sessions
 		state.terminalLayout = terminalLayout
+		// `IdleAutomaticTabTests` is about that.
+		state.$automaticTabCloseDelay.withLock { $0 = .never }
 		let store = TestStore(initialState: state) {
 			RepositoryListReducer()
 		} withDependencies: {

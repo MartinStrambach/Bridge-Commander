@@ -174,6 +174,7 @@ public struct SettingsView<Updates: View>: View {
 			terminalImagesSection
 			terminalStartupCommandSection
 			terminalNotificationsSection
+			automaticTabsSection
 
 		case .externalApps:
 			terminalAppSection
@@ -1061,6 +1062,26 @@ public struct SettingsView<Updates: View>: View {
 			Text(store.terminalNotificationSource.explanation)
 				.scaledFont(.caption)
 				.foregroundColor(.secondary)
+		}
+	}
+
+	private var automaticTabsSection: some View {
+		SettingsSection("Automatic Fixes") {
+			Picker(
+				"Close finished tabs:",
+				selection: $store.automaticTabCloseDelay.sending(\.setAutomaticTabCloseDelay)
+			) {
+				ForEach(AutomaticTabCloseDelay.allCases, id: \.self) { delay in
+					Text(delay.displayName).tag(delay)
+				}
+			}
+			.fixedSize()
+
+			Text(
+				"Closes the terminal tab of an automatic fix once Claude is done and the tab has been off screen for this long. A tab you carried on in, one that ended in an error and those of your own commands stay open. Text you typed but did not send is lost with the tab."
+			)
+			.scaledFont(.caption)
+			.foregroundColor(.secondary)
 		}
 	}
 

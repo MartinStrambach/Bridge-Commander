@@ -98,13 +98,15 @@ public struct RootRepositoryView: View {
 private struct RepositoriesWindow {
 	/// Every pane's shell is told where the simulator MCP server listens and which session it is,
 	/// so a `claude` started in it reaches the pane beside it (`ClaudeCodeRegistration`) and acts on
-	/// its repository's device.
+	/// its repository's device. It is also given the settings an automatic fix's Claude starts with
+	/// (`ClaudeWakeUpClient`).
 	let terminalViewStore: TerminalViewStore
 	let store: StoreOf<RepositoryListReducer>
 
 	init() {
 		let terminalViewStore = TerminalViewStore(additionalEnvironment: { session in
 			SimulatorMCPServer.shared.terminalEnvironment(sessionId: session.id, repositoryPath: session.repositoryPath)
+				+ [ClaudeWakeUpClient.terminalEnvironment(sessionId: session.id)]
 		})
 		self.terminalViewStore = terminalViewStore
 		self.store = Store(initialState: RepositoryListReducer.State()) {
@@ -199,6 +201,9 @@ struct RepositoryListView: View {
 		// effect. Nothing re-probes on refresh any more, so this is what clears the banners.
 		.onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
 			send(.didBecomeActive)
+		}
+		.onChange(of: store.automaticTabCloseDelay) { _, _ in
+			send(.automaticTabCloseDelayChanged)
 		}
 		.onChange(of: store.periodicRefreshInterval) { _, _ in
 			send(.periodicRefreshIntervalChanged)

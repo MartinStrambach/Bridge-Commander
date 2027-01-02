@@ -66,6 +66,12 @@ public struct TerminalSession: Identifiable, Equatable, Sendable {
 	public var automaticRun: AutomaticRun?
 	/// What the automatic run was for. Only a run of the same kind may replace the tab.
 	public var automaticRunKind: String?
+	/// The program is waiting because it ran into an error, which the user should get to see.
+	public private(set) var hasEndedInError = false
+	/// Set on a tab restored at launch whose automatic run had not ended well before: it was still
+	/// at work, had run into an error, or was to carry on later. Its resumed Claude only says that it
+	/// is at its prompt, as after work that is done.
+	public var hasUnfinishedWork = false
 	/// Set on a tab opened to run something — an app built for the simulator pane — rather than
 	/// as a shell, and shown as its name. Running it again replaces the tab, and it is not reopened
 	/// at the next launch, which would run it again.
@@ -98,6 +104,13 @@ public struct TerminalSession: Identifiable, Equatable, Sendable {
 		}
 	}
 
+	/// Whether an automatic run has done its work in the tab and nobody has carried on in it since.
+	/// Not one that ended in an error or was interrupted by a quit, nor one restored at launch until
+	/// its program is back up. As for `isReplaceable`, the pane has to be asked about a dialog.
+	public var isFinishedAutomaticRun: Bool {
+		automaticRun == .finished && status == .waitingForInput && !hasEndedInError && !hasUnfinishedWork
+	}
+
 	/// Takes a status the pane reports, and with it whether the user has taken the tab over.
 	/// `report` is what the program said as it started waiting.
 	public mutating func changeStatus(to newStatus: TerminalSessionStatus, report: TerminalProgramReport?) {
@@ -112,6 +125,7 @@ public struct TerminalSession: Identifiable, Equatable, Sendable {
 		case .launching, .active, .working, .waitingForInput, .failed:
 			break
 		}
+		hasEndedInError = newStatus == .waitingForInput && report?.state == .error
 		status = newStatus
 	}
 

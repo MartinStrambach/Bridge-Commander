@@ -124,6 +124,9 @@ public struct SettingsReducer {
 		@Shared(.terminalNotificationSource)
 		public var terminalNotificationSource = TerminalNotificationSource.default
 
+		@Shared(.automaticTabCloseDelay)
+		public var automaticTabCloseDelay = AutomaticTabCloseDelay.default
+
 		@Shared(.terminalFontSize)
 		public var terminalFontSize = TerminalFontSize.default
 
@@ -237,6 +240,7 @@ public struct SettingsReducer {
 		case setTerminalStartupCommandInNewTabs(Bool)
 		case setTerminalNotifications(Bool)
 		case setTerminalNotificationSource(TerminalNotificationSource)
+		case setAutomaticTabCloseDelay(AutomaticTabCloseDelay)
 		case setTerminalFontSize(Double)
 		case setTerminalFontName(String)
 		case setUIFontSize(Double)
@@ -1156,6 +1160,10 @@ public struct SettingsReducer {
 
 			case let .setTerminalNotificationSource(value):
 				state.$terminalNotificationSource.withLock { $0 = value }
+				return .none
+
+			case let .setAutomaticTabCloseDelay(value):
+				state.$automaticTabCloseDelay.withLock { $0 = value }
 				return .none
 
 			case let .setTerminalFontSize(size):
