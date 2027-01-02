@@ -6,6 +6,8 @@
 #   - a TCA dependency enables the same deprecation traits as the app target
 #   - every test target's folder exists (SwiftPM otherwise reports
 #     "overlapping sources")
+#   - every test target is in the test plan `make test` and Xcode's ⌘U run
+#   - it imports only modules its manifest reaches (scripts/check-imports.py)
 # Prints one line per problem and exits non-zero if there is any.
 
 set -uo pipefail
@@ -13,6 +15,7 @@ set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 pbxproj=BridgeCommander.xcodeproj/project.pbxproj
+test_plan=AllPackages.xctestplan
 problems=0
 
 problem() {
@@ -41,8 +44,12 @@ for manifest in Packages/*/Package.swift; do
   for test_target in $(perl -0777 -ne 'print "$1\n" while /\.testTarget\(\s*name:\s*"([^"]+)"/g' "$manifest"); do
     [[ -d "$dir/Tests/$test_target" ]] ||
       problem "$name: test target $test_target has no folder $dir/Tests/$test_target"
+    grep -q "\"identifier\" : \"$test_target\"" "$test_plan" ||
+      problem "$name: test target $test_target is not in $test_plan, so its tests never run. Add it in Xcode (Product > Test Plan > Edit Test Plan), or copy another target's entry"
   done
 done
+
+python3 scripts/check-imports.py || problems=$((problems + 1))
 
 if [[ $problems -eq 0 ]]; then
   echo "Packages: ok"
