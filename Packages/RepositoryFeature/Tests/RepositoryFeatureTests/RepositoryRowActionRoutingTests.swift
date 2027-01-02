@@ -120,7 +120,7 @@ struct RepositoryRowActionRoutingTests {
 		let store = makeStore(worktreeRow())
 
 		await store.send(.deleteWorktreeButton(.didRemoveSuccessfully))
-		await store.receive(\.worktreeDeleted)
+		await store.receive(\.delegate.worktreeDeleted)
 		await store.finish()
 	}
 
@@ -139,11 +139,12 @@ struct RepositoryRowActionRoutingTests {
 				TextState("Worktree was removed successfully, but:\n\nbranch kept")
 			}
 		}
+		await store.receive(\.delegate.worktreeDeletedWithWarning)
 
 		await store.send(.deleteWorktreeButton(.removalWarningAlert(.dismiss))) {
 			$0.deleteWorktreeButton.removalWarningAlert = nil
 		}
-		await store.receive(\.worktreeDeleted)
+		await store.receive(\.delegate.worktreeDeleted)
 	}
 
 	@Test("a failed removal does not rescan")
@@ -173,7 +174,7 @@ struct RepositoryRowActionRoutingTests {
 		)))
 		// The path and follow-up ride along: the list opens the terminal from them after the rescan.
 		await store.receive {
-			guard case let .worktreeCreated(path, launch) = $0 else { return false }
+			guard case let .delegate(.worktreeCreated(path, launch)) = $0 else { return false }
 			return path == "/repos/worktrees/app/fix" && launch == .terminal
 		}
 		await store.finish()
@@ -235,7 +236,7 @@ struct RepositoryRowActionRoutingTests {
 
 		await store.send(.repositoryIconTapped)
 		await store.send(.gitGraph(.presented(.delegate(.worktreeCreated(path: "/repos/alpha-feature")))))
-		await store.receive(\.worktreeCreated)
+		await store.receive(\.delegate.worktreeCreated)
 		await store.finish()
 	}
 

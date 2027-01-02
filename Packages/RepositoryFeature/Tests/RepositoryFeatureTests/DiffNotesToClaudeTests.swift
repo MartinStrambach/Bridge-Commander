@@ -23,6 +23,7 @@ struct DiffNotesToClaudeTests {
 		}
 		await scan(store)
 		await store.send(.repositoryGroups(.element(id: "/repos/alpha", action: .header(.openTerminalForRepo))))
+		await store.receive(\.repositoryGroups[id: "/repos/alpha"].rowDelegate)
 		await store.send(.terminalLayout(.newTabRequested))
 		await store.send(.terminalLayout(.selectRepo(repositoryPath: "/repos/alpha-fix")))
 		await store.send(.terminalLayout(.selectRepo(repositoryPath: "/repos/alpha")))
@@ -51,6 +52,7 @@ struct DiffNotesToClaudeTests {
 		let store = makeStore { _, sessionIds in .pasted(sessionId: sessionIds[0]) }
 		await scan(store)
 		await store.send(.repositoryGroups(.element(id: "/repos/alpha", action: .header(.openTerminalForRepo))))
+		await store.receive(\.repositoryGroups[id: "/repos/alpha"].rowDelegate)
 		await store.send(.terminalLayout(.selectRepo(repositoryPath: "/repos/alpha-fix")))
 		await store.send(.terminalLayout(.hideTerminalMode))
 
@@ -61,6 +63,25 @@ struct DiffNotesToClaudeTests {
 
 		#expect(store.state.terminalLayout?.activeRepositoryPath == "/repos/alpha-fix")
 		#expect(store.state.repositoryGroups[id: "/repos/alpha"]?.worktrees[id: "/repos/alpha-fix"]?.repositoryDetail == nil)
+	}
+
+	@Test("from the repository's own row, its sheet gets the answer and closes")
+	func fromHeaderRow() async {
+		let store = makeStore { _, sessionIds in .pasted(sessionId: sessionIds[0]) }
+		await scan(store)
+		await store.send(.repositoryGroups(.element(id: "/repos/alpha", action: .header(.openTerminalForRepo))))
+		await store.receive(\.repositoryGroups[id: "/repos/alpha"].rowDelegate)
+
+		await store.send(headerRow(.openRepositoryDetail))
+		#expect(store.state.repositoryGroups[id: "/repos/alpha"]?.header.repositoryDetail != nil)
+		await store.send(headerRow(.repositoryDetail(.presented(.delegate(
+			.sendNotesToClaude(repositoryPath: "/repos/alpha", messages: messages)
+		)))))
+		await store.receive(\.diffNotesPasted)
+		await store.finish()
+		await store.skipReceivedActions(strict: false) // the dismissal, and the row refresh after it
+
+		#expect(store.state.repositoryGroups[id: "/repos/alpha"]?.header.repositoryDetail == nil)
 	}
 
 	@Test("when no Claude takes them, the sheet stays and no terminal opens", arguments: [
@@ -85,6 +106,10 @@ struct DiffNotesToClaudeTests {
 		await store.send(worktreeRow(.repositoryDetail(.presented(.delegate(
 			.sendNotesToClaude(repositoryPath: "/repos/alpha-fix", messages: messages)
 		)))))
+	}
+
+	private func headerRow(_ action: RepositoryRowReducer.Action) -> RepositoryListReducer.Action {
+		.repositoryGroups(.element(id: "/repos/alpha", action: .header(action)))
 	}
 
 	private func worktreeRow(_ action: RepositoryRowReducer.Action) -> RepositoryListReducer.Action {

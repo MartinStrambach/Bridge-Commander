@@ -218,6 +218,36 @@ struct RepositoryRowReducer {
 	}
 
 	enum Action {
+		/// What the list has to do for the row. `RepoGroupReducer` passes it on with the row's path, so
+		/// the list acts on this alone and on none of the row's other actions.
+		@CasePathable
+		enum Delegate: Equatable {
+			/// Open the built-in terminal here.
+			case openTerminal
+			/// Open a new terminal tab here that types `command`, once.
+			case runInNewTerminalTab(command: String)
+			/// Start Claude on this in a background tab, if it still is due
+			/// (`PullRequestMenuReducer.State.startAutomaticFix`) and no Claude is at work here.
+			case automaticFixDue(DueFix)
+			/// Paste the notes into the Claude running here.
+			case sendNotesToClaude(messages: [String])
+			/// The host refused a change to the PR/MR. The list's to show: this row may be off screen, or
+			/// behind another repository's terminal, by the time the answer comes.
+			case pullRequestChangeFailed(title: String, message: String)
+			/// The git menu is up to date with the folder: after a status read, or when its poll saw a
+			/// merge end.
+			case gitStatusRead
+			/// YouTrack answered about the row's ticket, whose state may have changed.
+			case ticketFetched
+			/// Rescan the group, then open `path` in the built-in terminal when `launch` asks for it.
+			case worktreeCreated(path: String, launch: WorktreeTerminalLaunch?)
+			/// The worktree is gone, but its row has to stay until the user has read the warning.
+			/// `worktreeDeleted` follows then.
+			case worktreeDeletedWithWarning
+			case worktreeDeleted
+		}
+
+		case delegate(Delegate)
 		case onAppear
 		case refresh
 		/// Something the row shows changed on disk (`GitRepositoryWatcherClient`): a checkout in the
@@ -235,11 +265,8 @@ struct RepositoryRowReducer {
 		case openRepositoryDetail
 		case openTerminalForRepo
 		case pullRequestMenu(PullRequestMenuReducer.Action)
-		/// The list starts Claude on this in a background tab, if it still is due
-		/// (`PullRequestMenuReducer.State.startAutomaticFix`) and no Claude is at work here.
-		case automaticFixDue(DueFix)
-		/// The list opens a new terminal tab here that types `command`, once.
-		case runInNewTerminalTab(command: String)
+		/// The folder was read for this fix (`readFolder(beforeStarting:in:)`).
+		case didReadFolder(beforeStarting: DueFix)
 		case repositoryIconTapped
 		case repositoryDetail(PresentationAction<RepositoryDetail.Action>)
 		case gitGraph(PresentationAction<GitGraphReducer.Action>)
@@ -256,10 +283,6 @@ struct RepositoryRowReducer {
 		case deleteWorktreeButton(DeleteWorktreeButtonReducer.Action)
 		case createWorktreeButton(CreateWorktreeButtonReducer.Action)
 		case gitActionsMenu(GitActionsMenuReducer.Action)
-		case worktreeDeleted
-		/// The list rescans the group, then opens `path` in the built-in terminal when `launch`
-		/// asks for it.
-		case worktreeCreated(path: String, launch: WorktreeTerminalLaunch?)
 	}
 
 	private nonisolated enum CancelID: Hashable {
@@ -335,22 +358,23 @@ struct RepositoryRowReducer {
 				)
 				return .none
 
-			case .automaticFixDue:
+			case .openTerminalForRepo:
+				return .send(.delegate(.openTerminal))
+
+			case let .didReadFolder(fix):
 				state.fixAwaitingStatus = nil
-				return .none
+				return .send(.delegate(.automaticFixDue(fix)))
 
 			case let .pullRequestMenu(.delegate(action)):
 				switch action {
 				case let .claudeRequested(command):
-					return .send(.runInNewTerminalTab(command: command))
+					return .send(.delegate(.runInNewTerminalTab(command: command)))
 				case let .automaticFixDue(fix):
 					return readFolder(beforeStarting: fix, in: &state)
 				case .pullRequestOutdated:
 					return fetchPullRequest(for: state)
-				case .changeFailed:
-					// The list's to show: this row may be off screen, or behind another repository's
-					// terminal, by the time the answer comes.
-					return .none
+				case let .changeFailed(title, message):
+					return .send(.delegate(.pullRequestChangeFailed(title: title, message: message)))
 				}
 
 			case .repositoryIconTapped:
@@ -365,7 +389,7 @@ struct RepositoryRowReducer {
 			case let .gitGraph(.presented(.delegate(.worktreeCreated(path)))):
 				// The list rescans the group on this, which is what makes the new worktree's row
 				// appear. The rescan merges rows, so this one — and the open graph — survive it.
-				return .send(.worktreeCreated(path: path, launch: nil))
+				return .send(.delegate(.worktreeCreated(path: path, launch: nil)))
 
 			case .onAppear:
 				guard !state.isLoaded else {
@@ -421,7 +445,7 @@ struct RepositoryRowReducer {
 					details: details,
 					existing: state.youtrackButton
 				)
-				return .none
+				return .send(.delegate(.ticketFetched))
 
 			case let .didFetchPullRequest(details, branch):
 				// Same for a PR answer about a branch the row has left.
@@ -452,14 +476,16 @@ struct RepositoryRowReducer {
 				// refreshing immediately would rebuild the rows and destroy the
 				// alert before the user can read it.
 				case .didRemoveSuccessfully, .removalWarningAlert(.dismiss):
-					return .send(.worktreeDeleted)
+					return .send(.delegate(.worktreeDeleted))
+				case .didRemoveSuccessfullyWithWarning:
+					return .send(.delegate(.worktreeDeletedWithWarning))
 				default:
 					return .none
 				}
 
 			case let .createWorktreeButton(action):
 				if case let .didCreateSuccessfully(_, _, worktreePath, launch) = action {
-					return .send(.worktreeCreated(path: worktreePath, launch: launch))
+					return .send(.delegate(.worktreeCreated(path: worktreePath, launch: launch)))
 				}
 				return .none
 
@@ -479,6 +505,11 @@ struct RepositoryRowReducer {
 				     .stashButton(.stashPopCompleted):
 					return .send(.refresh)
 
+				case .didCheckGitStatus:
+					// Comes after each status read, once the row took the status in, and from the menu's own
+					// poll when a merge ends in between. The menu has run by now either way.
+					return .send(.delegate(.gitStatusRead))
+
 				default:
 					return .none
 				}
@@ -492,6 +523,9 @@ struct RepositoryRowReducer {
 				// Re-read the issue: the state chip and the set of reachable transitions both
 				// changed, and only YouTrack knows the new ones.
 				return fetchYouTrack(for: state)
+
+			case let .repositoryDetail(.presented(.delegate(.sendNotesToClaude(_, messages)))):
+				return .send(.delegate(.sendNotesToClaude(messages: messages)))
 
 			case .repositoryDetail(.dismiss):
 				// Refresh when detail view is closed to pick up any staging changes
@@ -709,7 +743,7 @@ struct RepositoryRowReducer {
 					: .didFetchStatusAfterChangeOnDisk(info, operation)
 			)
 			if let fix {
-				await send(.automaticFixDue(fix))
+				await send(.didReadFolder(beforeStarting: fix))
 			}
 		}
 		.cancellable(id: CancelID.statusFetch(state.path), cancelInFlight: true)

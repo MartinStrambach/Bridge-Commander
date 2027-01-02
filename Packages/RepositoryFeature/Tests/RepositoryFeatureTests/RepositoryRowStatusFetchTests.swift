@@ -36,6 +36,7 @@ struct RepositoryRowStatusFetchTests {
 			$0.pullRequestMenu.checkout.isOutdated = true
 		}
 		await store.receive(\.gitActionsMenu.didCheckGitStatus)
+		await store.receive(\.delegate.gitStatusRead)
 	}
 
 	/// A worktree whose folder is gone never gets a status. Its ticket was never looked up, so the

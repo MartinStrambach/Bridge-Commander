@@ -127,7 +127,7 @@ struct RemovedWorktreeTerminalTests {
 		await scanAlpha(store, worktrees: ["/repos/alpha-gone"])
 
 		await store.send(goneRow(.deleteWorktreeButton(.didRemoveSuccessfully)))
-		await store.receive(\.repositoryGroups[id: "/repos/alpha"].worktrees[id: "/repos/alpha-gone"].worktreeDeleted)
+		await store.receive(\.repositoryGroups[id: "/repos/alpha"].rowDelegate)
 
 		#expect(store.state.terminalSessions.map(\.id) == [alpha.id])
 	}
@@ -140,6 +140,7 @@ struct RemovedWorktreeTerminalTests {
 		await scanAlpha(store, worktrees: ["/repos/alpha-gone"])
 
 		await store.send(goneRow(.deleteWorktreeButton(.didRemoveSuccessfullyWithWarning("files left"))))
+		await store.receive(\.repositoryGroups[id: "/repos/alpha"].rowDelegate)
 		#expect(store.state.terminalSessions.map(\.id) == [alpha.id])
 		#expect(store.state.terminalLayout?.activeSessionId == alpha.id)
 

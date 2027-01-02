@@ -64,9 +64,10 @@ struct WorktreeDeleteLeavingFilesTests {
 		await store.send(row(.showConfirmation))
 		await store.send(row(.confirmationSheet(.presented(.confirmTapped(forceRemoval: true, deleteLocalBranch: true)))))
 		await store.receive(
-			\.repositoryGroups[id: main.path].worktrees[id: worktree.path].deleteWorktreeButton.didRemoveSuccessfullyWithWarning,
+			\.repositoryGroups[id: main.path].worktrees[id: worktree.path].delegate.worktreeDeletedWithWarning,
 			timeout: .seconds(30)
 		)
+		await store.receive(\.repositoryGroups[id: main.path].rowDelegate)
 
 		#expect(store.state.terminalSessions.map(\.id) == [mainTab.id])
 		#expect(store.state.terminalLayout?.activeSessionId == mainTab.id)

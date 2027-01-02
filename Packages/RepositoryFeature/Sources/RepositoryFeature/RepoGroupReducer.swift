@@ -24,6 +24,10 @@ struct RepoGroupReducer {
 		case remove
 		/// The header's "merged" chip. RepositoryListReducer intercepts and presents the cleanup sheet.
 		case cleanUpMergedTapped
+		/// What the row at `path`, the header or a worktree, asks the list to do.
+		/// RepositoryListReducer intercepts and does it. Not the group's id for the header: that is the
+		/// folder the user added, which can be a linked worktree or a symlink.
+		case rowDelegate(path: String, RepositoryRowReducer.Action.Delegate)
 		/// Delegates to the header row reducer.
 		case header(RepositoryRowReducer.Action)
 		/// Delegates to child worktree row reducers.
@@ -40,9 +44,16 @@ struct RepoGroupReducer {
 				state.isCollapsed.toggle()
 				return .none
 
+			case let .header(.delegate(action)):
+				return .send(.rowDelegate(path: state.header.path, action))
+
+			case let .worktrees(.element(id: path, action: .delegate(action))):
+				return .send(.rowDelegate(path: path, action))
+
 			case .cleanUpMergedTapped,
 			     .header,
 			     .remove,
+			     .rowDelegate,
 			     .worktrees:
 				return .none
 			}
