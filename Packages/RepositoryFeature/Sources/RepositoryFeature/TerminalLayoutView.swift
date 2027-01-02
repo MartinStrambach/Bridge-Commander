@@ -17,6 +17,8 @@ struct TerminalLayoutView: View {
 	let sessions: IdentifiedArrayOf<TerminalSession>
 	let terminalViewStore: TerminalViewStore
 	let paneEvents: TerminalPaneEvents
+	let waitingTerminalCount: Int
+	let onShowNextWaiting: () -> Void
 
 	@Environment(\.uiFontScale) private var uiFontScale
 
@@ -55,6 +57,8 @@ struct TerminalLayoutView: View {
 				sessions: sessions,
 				activeSessionId: store.activeSessionId,
 				paneEvents: paneEvents,
+				waitingTerminalCount: waitingTerminalCount,
+				onShowNextWaiting: onShowNextWaiting,
 				onRetry: { sessionId in
 					terminalViewStore.killSession(sessionId: sessionId)
 					store.send(.retryTab(sessionId: sessionId))

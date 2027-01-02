@@ -24,7 +24,7 @@ struct RepositoryListTerminalStatusTests {
 		}
 
 		await store.send(.view(.terminalSessionStatusChanged(sessionId: session.id, status: .waitingForInput))) {
-			$0.terminalSessions[id: session.id]?.status = .waitingForInput
+			$0.startWaiting(session.id)
 		}
 	}
 

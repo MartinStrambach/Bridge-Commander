@@ -171,6 +171,7 @@ struct RepositoryListView: View {
 		.animation(.spring(duration: 0.3), value: store.terminalLayout != nil)
 		.background {
 			focusSearchShortcut
+			NextWaitingTerminalShortcut(perform: showNextWaitingTerminal)
 			// ⌘A hands off to the terminal panel (select-all) while it's open, and is
 			// meaningless with no repositories — matches the toggle's own visibility.
 			if store.terminalLayout == nil, !store.repositoryGroups.isEmpty {
@@ -202,6 +203,7 @@ struct RepositoryListView: View {
 		.onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
 			send(.didBecomeActive)
 		}
+		.onAppActivityChange { send(.appActivityChanged(isActive: $0)) }
 		.onChange(of: store.automaticTabCloseDelay) { _, _ in
 			send(.automaticTabCloseDelayChanged)
 		}
@@ -316,10 +318,23 @@ struct RepositoryListView: View {
 				activeRowStore: activeRowStore,
 				sessions: store.terminalSessions,
 				terminalViewStore: terminalViewStore,
-				paneEvents: paneEvents
+				paneEvents: paneEvents,
+				waitingTerminalCount: store.waitingTerminalCount,
+				onShowNextWaiting: { showNextWaitingTerminal() }
 			)
 			.transition(.opacity)
 		}
+	}
+
+	/// False when no tab is waiting, or only the one on screen.
+	@discardableResult
+	private func showNextWaitingTerminal() -> Bool {
+		guard store.nextWaitingTerminalId != nil else {
+			return false
+		}
+
+		send(.nextWaitingTerminalRequested)
+		return true
 	}
 
 	// MARK: - Header View
@@ -387,6 +402,8 @@ struct RepositoryListView: View {
 			.headerButtonCapsule()
 
 			Spacer()
+
+			WaitingTerminalsButton(count: store.waitingTerminalCount) { showNextWaitingTerminal() }
 
 			if !store.repositoryGroups.isEmpty {
 				let repoCount = store.repositoryGroups.count

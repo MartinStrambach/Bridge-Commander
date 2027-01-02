@@ -31,13 +31,14 @@ final class ProgramStatusDetector {
 	/// How long the pane must be quiet before the foreground is checked.
 	private let foregroundCheckDelay: TimeInterval
 
-	/// The report travels with a change to `.waitingForInput`, so the notification can say who is
-	/// waiting and why.
+	/// The report travels with `.waitingForInput`, so the app can say who is waiting and why. Called
+	/// again with the same status when only the reason changes: a dialog dismissed with Escape goes
+	/// from `blocked` to `idle` with no work in between, and is no longer a question to answer.
 	private let onStatusChange: (TerminalSessionStatus, TerminalProgramReport?) -> Void
 
 	private var currentStatus: TerminalSessionStatus = .active
-	/// Whether the last status passed up was a dialog waiting for an answer.
-	private var wasBlocked = false
+	/// The reason for the `.waitingForInput` last passed on, `nil` for any other status.
+	private var currentWaitingReason: TerminalProgramReport.State?
 	private var pendingForegroundCheck: DispatchWorkItem?
 
 	/// Set once the pane's session is killed. The shell's exit writes a last frame, and acting on it
@@ -114,7 +115,8 @@ final class ProgramStatusDetector {
 	/// `fg` keeps its process group, and does not report again until its state changes). Claude
 	/// leaves its records standing when suspended, so `vim` run meanwhile must not count as Claude
 	/// back. A report whose job is not known is set aside only for the shell; a foreground that
-	/// can't be told leaves the report standing.
+	/// can't be told changes nothing: a report standing stays so, and one left behind is not taken
+	/// up again, as it would be once the shell has exited and there is no foreground left to read.
 	/// Called on the debounce, and directly by tests so they need not wait one out.
 	func checkForeground() {
 		guard !isStopped, report != nil else {
@@ -127,7 +129,7 @@ final class ProgramStatusDetector {
 		case let .job(group):
 			reportingJob.map { $0 != group } ?? false
 		case nil:
-			false
+			isReportLeftBehind
 		}
 		guard isLeftBehind != isReportLeftBehind else {
 			return
@@ -180,18 +182,17 @@ final class ProgramStatusDetector {
 	}
 
 	private func reportStatus(_ status: TerminalSessionStatus, reason: @autoclosure () -> String) {
-		// A dialog the user declines can end the turn with no work in between. The pane waits either
-		// way, but whoever tells a finished turn from a question needs to hear of it.
-		let hasDialogEnded = wasBlocked && !isBlocked
-		guard status != currentStatus || hasDialogEnded else {
+		let waitingReport = status == .waitingForInput ? report : nil
+		// `done` and `idle` are one reason: the turn is over, whichever the program calls it.
+		let waitingReason = waitingReport?.state == .done ? .idle : waitingReport?.state
+		guard status != currentStatus || waitingReason != currentWaitingReason else {
 			return
 		}
 
-		wasBlocked = isBlocked
-
 		trace("\(currentStatus) → \(status) on \(reason())")
 		currentStatus = status
-		onStatusChange(status, status == .waitingForInput ? report : nil)
+		currentWaitingReason = waitingReason
+		onStatusChange(status, waitingReport)
 	}
 
 	/// Records a status decision when `BC_TERMINAL_STATUS_LOG` is set in the environment. Read it

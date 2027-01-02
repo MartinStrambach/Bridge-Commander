@@ -28,6 +28,31 @@ struct CreatedWorktreeTerminalTests {
 		#expect(store.state.pendingWorktreeLaunches.isEmpty)
 	}
 
+	@Test("Claude done with the prompt it was started with is news, though it never waited before")
+	func claudeDoneWithItsPrompt() async throws {
+		let posted = LockIsolated<[UUID]>([])
+		let store = makeStore(groupCommand: "")
+		store.dependencies[TerminalNotificationClient.self].post = { content in
+			posted.withValue { $0.append(content.sessionId) }
+		}
+		store.dependencies[TerminalNotificationClient.self].isAppActive = { false }
+		await scanAlpha(store, worktrees: [])
+		await store.send(created("/repos/alpha-new", launch: .command("claude 'Work on MOB-1'")))
+		await scanAlpha(store, worktrees: ["/repos/alpha-new"])
+		let tab = try #require(store.state.terminalSessions.first)
+
+		await store.send(.view(.terminalSessionStatusChanged(sessionId: tab.id, status: .active)))
+		await store.send(.view(.terminalSessionStatusChanged(sessionId: tab.id, status: .working)))
+		await store.send(.view(.terminalSessionStatusChanged(
+			sessionId: tab.id,
+			status: .waitingForInput,
+			report: TerminalProgramReport(program: "claude-code", state: .done, message: nil)
+		)))
+
+		#expect(store.state.terminalAttention.queue == [tab.id])
+		#expect(posted.value == [tab.id])
+	}
+
 	@Test("opening the terminal alone keeps the group's startup command")
 	func terminalKeepsGroupCommand() async {
 		let store = makeStore(groupCommand: "mise install")
