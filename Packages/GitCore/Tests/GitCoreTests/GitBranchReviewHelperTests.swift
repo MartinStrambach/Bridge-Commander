@@ -541,4 +541,174 @@ struct GitBranchReviewHelperTests {
 			return
 		}
 	}
+
+	// MARK: - Lines of Other Commits
+
+	private func position(
+		_ path: String,
+		_ lines: ClosedRange<Int>,
+		_ revision: GitLinePosition.Revision,
+		_ side: GitLinePosition.Side = .new
+	) -> GitLinePosition {
+		GitLinePosition(path: path, lines: lines, revision: revision, side: side)
+	}
+
+	@Test("lines of a commit are found on disk, past later commits and uncommitted edits")
+	func locatesLinesOnDisk() async throws {
+		let fixture = try await Fixture()
+		defer { fixture.remove() }
+		let text = (1...20).map { "line \($0)" }
+		try fixture.write(text.joined(separator: "\n") + "\n", to: "a b.txt")
+		try await fixture.commitAll("commented on")
+		let commit = try await fixture.git("rev-parse", "HEAD")
+		// Would join the two changes below into one hunk.
+		try await fixture.git("config", "diff.interHunkContext", "50")
+		try await fixture.git("config", "diff.noprefix", "true")
+		try fixture.write((["new 1", "new 2"] + text).joined(separator: "\n") + "\n", to: "a b.txt")
+		try await fixture.commitAll("two lines on top")
+		var edited = ["new 1", "new 2"] + text
+		edited[11] = "edited" // line 10 of the commit
+		try fixture.write(edited.joined(separator: "\n") + "\n", to: "a b.txt")
+
+		let positions = [
+			position("a b.txt", 3...5, .commit(commit)),
+			position("a b.txt", 10...10, .commit(commit)),
+			position("a b.txt", 9...11, .commit(commit)),
+			position("edited.txt", 2...2, .commit(commit)),
+		]
+		let mergeBase = try await fixture.review().get().base.mergeBase
+		let places = await GitBranchReviewHelper.locateLines(at: fixture.repo, positions: positions, mergeBase: mergeBase)
+
+		#expect(positions.map { places[$0] } == [
+			.unchanged(5...7),
+			.changed(near: 12),
+			.changed(near: 13),
+			.unchanged(2...2),
+		])
+	}
+
+	@Test("removed lines are found in the commit the branch left its base at")
+	func locatesRemovedLines() async throws {
+		let fixture = try await Fixture()
+		defer { fixture.remove() }
+		let head = try await fixture.git("rev-parse", "HEAD")
+		let oldBase = try await fixture.git("rev-parse", "main")
+		// The base moves on and the branch takes it in, which the host does not know yet.
+		try await fixture.git("checkout", "main")
+		try fixture.write("zero\none\ntwo\nthree\n", to: "edited.txt")
+		try await fixture.commitAll("a line on top")
+		try await fixture.git("push", "origin", "main")
+		try await fixture.git("checkout", "feature")
+		try await fixture.git("merge", "main")
+
+		let positions = [
+			position("edited.txt", 2...2, .mergeBase(head, oldBase), .old),
+			position("edited.txt", 2...2, .commit(oldBase), .old),
+		]
+		let mergeBase = try await fixture.review().get().base.mergeBase
+		let places = await GitBranchReviewHelper.locateLines(at: fixture.repo, positions: positions, mergeBase: mergeBase)
+		#expect(mergeBase != oldBase)
+		#expect(positions.map { places[$0] } == [.unchanged(3...3), .unchanged(3...3)])
+	}
+
+	@Test("a commit that is not here, or is no commit's name, leaves its lines unknown", arguments: [
+		"0123456789012345678901234567890123456789", "--output=x", "HEAD", "",
+	])
+	func unknownCommit(name: String) async throws {
+		let fixture = try await Fixture()
+		defer { fixture.remove() }
+		let lines = position("edited.txt", 1...1, .commit(name))
+		let places = await GitBranchReviewHelper.locateLines(at: fixture.repo, positions: [lines], mergeBase: "main")
+		#expect(places == [lines: .unknown])
+	}
+
+	@Test("a removed line of a renamed file is found under the file's old name")
+	func locatesRemovedLineOfRenamedFile() async throws {
+		let fixture = try await Fixture()
+		defer { fixture.remove() }
+		let oldBase = try await fixture.git("rev-parse", "main")
+		try await fixture.git("mv", "old-name.txt", "new name.txt")
+		try await fixture.commitAll("rename")
+		let head = try await fixture.git("rev-parse", "HEAD")
+		try await fixture.git("checkout", "main")
+		try fixture.write((["zero"] + (1...20).map { "line \($0)" }).joined(separator: "\n") + "\n", to: "old-name.txt")
+		try await fixture.commitAll("a line on top")
+		try await fixture.git("push", "origin", "main")
+		try await fixture.git("checkout", "feature")
+		try await fixture.git("merge", "main")
+
+		// The host may name the file either way.
+		let positions = ["new name.txt", "old-name.txt"].map { position($0, 4...5, .mergeBase(head, oldBase), .old) }
+		let mergeBase = try await fixture.review().get().base.mergeBase
+		let places = await GitBranchReviewHelper.locateLines(at: fixture.repo, positions: positions, mergeBase: mergeBase)
+		#expect(positions.map { places[$0] } == [.unchanged(5...6), .unchanged(5...6)])
+	}
+
+	@Test("a cancelled search starts no more git")
+	func cancelledSearch() async throws {
+		let fixture = try await Fixture()
+		defer { fixture.remove() }
+		let lines = try await position("kept.txt", 1...1, .commit(fixture.git("rev-parse", "HEAD")))
+		let places = await Task {
+			withUnsafeCurrentTask { $0?.cancel() }
+			return await GitBranchReviewHelper.locateLines(at: fixture.repo, positions: [lines], mergeBase: "main")
+		}.value
+		#expect(places.isEmpty)
+	}
+
+	@Test("lines of a file the commit does not have are unknown, not unchanged")
+	func locatesLineOfMissingFile() async throws {
+		let fixture = try await Fixture()
+		defer { fixture.remove() }
+		let commit = try await fixture.git("rev-parse", "HEAD")
+		try fixture.write("one\ntwo\n", to: "later.txt")
+		try await fixture.commitAll("later")
+		let positions = [
+			position("later.txt", 1...1, .commit(commit)),
+			position("never.txt", 1...1, .commit(commit)),
+			position("never.txt", 1...1, .mergeBase(commit, commit), .old),
+			position("kept.txt", 1...1, .commit(commit)),
+		]
+		let places = await GitBranchReviewHelper.locateLines(at: fixture.repo, positions: positions, mergeBase: commit)
+		#expect(positions.map { places[$0] } == [.unknown, .unknown, .unknown, .unchanged(1...1)])
+	}
+
+	@Test("a line of a file that is gone is near its beginning")
+	func locatesLineOfRemovedFile() async throws {
+		let fixture = try await Fixture()
+		defer { fixture.remove() }
+		let commit = try await fixture.git("rev-parse", "HEAD")
+		try await fixture.git("rm", "old-name.txt")
+		let lines = position("old-name.txt", 7...7, .commit(commit))
+		let places = await GitBranchReviewHelper.locateLines(at: fixture.repo, positions: [lines], mergeBase: "main")
+		#expect(places == [lines: .changed(near: 1)])
+	}
+}
+
+@Suite("Line numbers across a diff")
+struct GitLineMapTests {
+	/// Line 3 replaced by three, two lines put in after line 5, lines 8 and 9 removed.
+	private let map = GitLineMap(parts: [
+		"index 1..2\n@@ -3 +3,3 @@ func f() {\n-old\n+a\n+b\n+c\n@@ -5,0 +8,2 @@\n+d\n+e\n@@ -8,2 +11,0 @@\n-g\n-h\n",
+	])
+
+	@Test("every line has a place", arguments: [
+		(1...2, .unchanged(1...2)),
+		(3...3, .changed(near: 3)),
+		(4...5, .unchanged(6...7)),
+		// The same lines, but something is between them now.
+		(5...6, .changed(near: 10)),
+		(6...7, .unchanged(10...11)),
+		(8...9, .changed(near: 11)),
+		(10...10, .unchanged(12...12)),
+		(7...10, .changed(near: 12)),
+	] as [(ClosedRange<Int>, GitLinePlace)])
+	func places(lines: ClosedRange<Int>, place: GitLinePlace) {
+		#expect(map.place(of: lines) == place)
+	}
+
+	@Test("without changes every line stays")
+	func noChanges() {
+		#expect(GitLineMap(parts: []).place(of: 4...9) == .unchanged(4...9))
+	}
 }

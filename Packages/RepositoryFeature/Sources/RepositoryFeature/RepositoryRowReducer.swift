@@ -360,7 +360,8 @@ struct RepositoryRowReducer {
 				state.repositoryDetail = RepositoryDetail.State(
 					repositoryPath: state.path,
 					iosSubfolderPath: state.iosSubfolderPath,
-					reviewTarget: state.reviewTarget
+					reviewTarget: state.reviewTarget,
+					pullRequest: state.reviewedPullRequest
 				)
 				return .none
 

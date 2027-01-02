@@ -28,7 +28,10 @@ let package = Package(
         ),
         .testTarget(
             name: "GitHostingTests",
-            dependencies: ["GitHosting"]
+            dependencies: [
+                "GitHosting",
+                .product(name: "GitCore", package: "GitCore"),
+            ]
         ),
     ]
 )

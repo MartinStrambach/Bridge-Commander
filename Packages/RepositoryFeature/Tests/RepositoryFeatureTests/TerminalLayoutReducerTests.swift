@@ -66,11 +66,18 @@ struct TerminalLayoutReducerTests {
 		}
 
 		let target = BranchReviewTarget(pullRequestTarget: "develop", configuredDefaultBranch: "main")
-		await store.send(.stagingButtonTapped(repositoryPath: "/repos/alpha", iosSubfolderPath: "ios", reviewTarget: target)) {
+		let pullRequest = ReviewedPullRequest(url: "https://github.com/o/app/pull/1", unresolvedDiscussionsCount: 2)
+		await store.send(.stagingButtonTapped(
+			repositoryPath: "/repos/alpha",
+			iosSubfolderPath: "ios",
+			reviewTarget: target,
+			pullRequest: pullRequest
+		)) {
 			$0.stagingDetail = RepositoryDetail.State(
 				repositoryPath: "/repos/alpha",
 				iosSubfolderPath: "ios",
-				reviewTarget: target
+				reviewTarget: target,
+				pullRequest: pullRequest
 			)
 		}
 		await store.send(.stagingDetail(.dismiss)) {

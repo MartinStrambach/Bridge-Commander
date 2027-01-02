@@ -15,8 +15,15 @@ struct DiffNote: Identifiable, Equatable, Sendable {
 	/// this is pasted into a terminal.
 	var message: String {
 		let quote = location.quote.map { ", at \"\($0)\"" } ?? ""
-		let line = "- \(location.description)\(quote): \(text)"
-		let scalars = line.unicodeScalars.map { scalar -> Unicode.Scalar in
+		return "- \(location.description)\(quote): \(text)".onOneLine
+	}
+}
+
+extension String {
+	/// With a space for every line break and other control character, each of which would be a key
+	/// press in a terminal.
+	var onOneLine: String {
+		let scalars = unicodeScalars.map { scalar -> Unicode.Scalar in
 			switch scalar.properties.generalCategory {
 			case .control,
 			     .lineSeparator,
@@ -142,11 +149,19 @@ extension AppUI.FileDiff {
 	}
 }
 
-/// The notes of one worktree that have not been sent yet.
+/// What is collected for one worktree's Claude and has not been sent yet.
 struct DiffNotes: Equatable, Sendable {
 	var notes: [DiffNote] = []
+	/// Review discussions to send along.
+	var discussions: [ChosenDiscussion] = []
 	/// What is typed in the note field.
 	var draft = ""
+
+	/// One line of text each: the notes, then the discussions with what to do about them.
+	var messages: [String] {
+		notes.map(\.message)
+			+ (discussions.isEmpty ? [] : [discussions.introduction] + discussions.map(\.message))
+	}
 }
 
 extension SharedKey where Self == InMemoryKey<[String: DiffNotes]>.Default {

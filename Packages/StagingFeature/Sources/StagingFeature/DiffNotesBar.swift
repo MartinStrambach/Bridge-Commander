@@ -2,8 +2,8 @@ import AppUI
 import ComposableArchitecture
 import SwiftUI
 
-/// Under the diff: the field for a note about the selected lines, and the notes waiting to be sent
-/// to the worktree's Claude. Empty while there is neither.
+/// Under the diff: the field for a note about the selected lines, and the notes and review
+/// discussions waiting to be sent to the worktree's Claude. Empty while there is none of them.
 ///
 /// It decides that itself: a parent reading the notes would rebuild the whole diff beside the bar
 /// on every character typed.
@@ -28,7 +28,7 @@ struct DiffNotesBar: View {
 
 	private var bar: some View {
 		VStack(alignment: .leading, spacing: 8) {
-			if !store.notes.notes.isEmpty {
+			if !store.notes.notes.isEmpty || !store.notes.discussions.isEmpty {
 				ScrollView { noteRows }
 					.scrollBounceBehavior(.basedOnSize)
 					.frame(maxHeight: 120)
@@ -71,13 +71,15 @@ struct DiffNotesBar: View {
 						.help("Keep this note and send it together with others")
 				}
 				else {
-					Text("Select lines in the diff to add another note")
+					Text(store.notes.notes.isEmpty
+						? "Select lines in the diff to add a note"
+						: "Select lines in the diff to add another note")
 						.scaledFont(.caption)
 						.foregroundStyle(.secondary)
 					Spacer()
 				}
 
-				Button(store.sendableNoteCount > 1 ? "Send \(store.sendableNoteCount) Notes to Claude" : "Send to Claude") {
+				Button(sendTitle) {
 					store.send(.sendNotesTapped)
 				}
 				.buttonStyle(.scaledBorderedProminent)
@@ -90,33 +92,67 @@ struct DiffNotesBar: View {
 		.background(Color(nsColor: .windowBackgroundColor))
 	}
 
+	private var sendTitle: String {
+		let notes = store.sendableNoteCount
+		let discussions = store.notes.discussions.count
+		return switch (notes, discussions) {
+		case (...1, 0), (0, 1): "Send to Claude"
+		case (_, 0): "Send \(notes) Notes to Claude"
+		case (0, _): "Send \(discussions) Discussions to Claude"
+		default: "Send \(notes + discussions) Items to Claude"
+		}
+	}
+
 	private var noteRows: some View {
 		VStack(alignment: .leading, spacing: 4) {
 			ForEach(store.notes.notes) { note in
-				HStack(spacing: 6) {
-					Text("\((note.location.path as NSString).lastPathComponent):\(note.location.lineDescription)")
-						.scaledFont(.caption, design: .monospaced)
-						.foregroundStyle(.secondary)
-						.lineLimit(1)
-						.help(note.location.description)
-					Text(note.text)
-						.scaledFont(.caption)
-						.lineLimit(1)
-						.help(note.text)
-					Spacer()
-					Button {
-						store.send(.removeNoteTapped(note.id))
-					} label: {
-						Image(systemName: "xmark")
-							.scaledFont(size: 9)
-							.padding(3)
-							.contentShape(Rectangle())
-					}
-					.buttonStyle(.borderless)
-					.help("Remove note")
-					.accessibilityLabel("Remove note")
-				}
+				row(
+					place: "\((note.location.path as NSString).lastPathComponent):\(note.location.lineDescription)",
+					placeHelp: note.location.description,
+					text: note.text,
+					removeTitle: "Remove note",
+					onRemove: { store.send(.removeNoteTapped(note.id)) }
+				)
 			}
+			ForEach(store.notes.discussions) { discussion in
+				row(
+					place: (discussion.reference as NSString).lastPathComponent,
+					placeHelp: discussion.reference,
+					text: "\(discussion.author): \(discussion.beginning)",
+					removeTitle: "Do not send this discussion",
+					onRemove: { store.send(.discussionChosen(discussion.id, false)) }
+				)
+			}
+		}
+	}
+
+	private func row(
+		place: String,
+		placeHelp: String,
+		text: String,
+		removeTitle: String,
+		onRemove: @escaping () -> Void
+	) -> some View {
+		HStack(spacing: 6) {
+			Text(place)
+				.scaledFont(.caption, design: .monospaced)
+				.foregroundStyle(.secondary)
+				.lineLimit(1)
+				.help(placeHelp)
+			Text(text)
+				.scaledFont(.caption)
+				.lineLimit(1)
+				.help(text)
+			Spacer()
+			Button(action: onRemove) {
+				Image(systemName: "xmark")
+					.scaledFont(size: 9)
+					.padding(3)
+					.contentShape(Rectangle())
+			}
+			.buttonStyle(.borderless)
+			.help(removeTitle)
+			.accessibilityLabel(removeTitle)
 		}
 	}
 }

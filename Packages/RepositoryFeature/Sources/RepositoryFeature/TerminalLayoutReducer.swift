@@ -99,7 +99,12 @@ struct TerminalLayoutReducer {
 	enum Action {
 		case selectRepo(repositoryPath: String)
 		case hideTerminalMode
-		case stagingButtonTapped(repositoryPath: String, iosSubfolderPath: String, reviewTarget: BranchReviewTarget)
+		case stagingButtonTapped(
+			repositoryPath: String,
+			iosSubfolderPath: String,
+			reviewTarget: BranchReviewTarget,
+			pullRequest: ReviewedPullRequest? = nil
+		)
 		case gitGraphButtonTapped(repositoryPath: String, repositoryName: String)
 		case pushButtonTapped(repositoryPath: String)
 		/// From the "Push Failed" alert, when git refused the toolbar's push as non-fast-forward.
@@ -176,11 +181,12 @@ struct TerminalLayoutReducer {
 				// Parent RepositoryListReducer handles this by setting terminalLayout = nil
 				return .none
 
-			case let .stagingButtonTapped(repositoryPath, iosSubfolderPath, reviewTarget):
+			case let .stagingButtonTapped(repositoryPath, iosSubfolderPath, reviewTarget, pullRequest):
 				state.stagingDetail = RepositoryDetail.State(
 					repositoryPath: repositoryPath,
 					iosSubfolderPath: iosSubfolderPath,
-					reviewTarget: reviewTarget
+					reviewTarget: reviewTarget,
+					pullRequest: pullRequest
 				)
 				return .none
 

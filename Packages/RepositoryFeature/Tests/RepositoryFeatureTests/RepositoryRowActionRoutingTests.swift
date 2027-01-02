@@ -92,6 +92,7 @@ struct RepositoryRowActionRoutingTests {
 			url: "https://github.com/o/app/pull/1",
 			state: .ready,
 			provider: .github,
+			unresolvedDiscussionsCount: 2,
 			targetBranch: "develop"
 		))
 		let store = makeStore(row)
@@ -101,7 +102,11 @@ struct RepositoryRowActionRoutingTests {
 			$0.repositoryDetail = RepositoryDetail.State(
 				repositoryPath: "/repos/app",
 				iosSubfolderPath: "ios",
-				reviewTarget: BranchReviewTarget(pullRequestTarget: "develop", configuredDefaultBranch: "trunk")
+				reviewTarget: BranchReviewTarget(pullRequestTarget: "develop", configuredDefaultBranch: "trunk"),
+				pullRequest: ReviewedPullRequest(
+					url: "https://github.com/o/app/pull/1",
+					unresolvedDiscussionsCount: 2
+				)
 			)
 		}
 

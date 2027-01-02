@@ -40,6 +40,10 @@ public struct RepositoryDetail: Sendable {
 		var branchReview: Result<GitBranchReview, GitBranchReviewProblem>?
 		/// The file that was open when the scope was switched, to open again in the other one.
 		var fileIdToKeep: String?
+		/// The open PR's/MR's unresolved discussions, which the whole branch's diffs show.
+		var discussions: ReviewDiscussions.State
+		/// The discussions that are about none of the branch's files.
+		var discussionsElsewhere: [DiffDiscussion] = []
 		var alert: ScrollableAlert?
 		@Presents
 		var commitSheet: CommitReducer.State?
@@ -75,15 +79,29 @@ public struct RepositoryDetail: Sendable {
 		public init(
 			repositoryPath: String,
 			iosSubfolderPath: String,
-			reviewTarget: BranchReviewTarget = BranchReviewTarget()
+			reviewTarget: BranchReviewTarget = BranchReviewTarget(),
+			pullRequest: ReviewedPullRequest? = nil
 		) {
 			self.repositoryPath = repositoryPath
 			self.reviewTarget = reviewTarget
+			self.discussions = ReviewDiscussions.State(repositoryPath: repositoryPath, pullRequest: pullRequest)
 			self.diffViewer = FileDiffViewer.State(repositoryPath: repositoryPath)
 			self.mergeStatus = MergeStatus.State(repositoryPath: repositoryPath)
 			self.staged = FileChangeList.State(repositoryPath: repositoryPath, iosSubfolderPath: iosSubfolderPath, listType: .staged)
 			self.unstaged = FileChangeList.State(repositoryPath: repositoryPath, iosSubfolderPath: iosSubfolderPath, listType: .unstaged)
 			self.branch = FileChangeList.State(repositoryPath: repositoryPath, iosSubfolderPath: iosSubfolderPath, listType: .branch)
+		}
+
+		/// Shows the discussions on the files listed now. Before they were read there is nothing to
+		/// show, and what the user chose earlier is kept.
+		mutating func updateDiscussions() {
+			guard let placed = discussions.placed else {
+				return
+			}
+
+			diffViewer.showDiscussions(placed)
+			branch.discussionCounts = placed.counts(in: branch.files)
+			discussionsElsewhere = placed.displayElsewhere(than: branch.files)
 		}
 	}
 
@@ -97,6 +115,7 @@ public struct RepositoryDetail: Sendable {
 		case deleteFilesCompleted([FileChange])
 		case discardFilesCompleted([FileChange])
 		case diffViewer(FileDiffViewer.Action)
+		case discussions(ReviewDiscussions.Action)
 		case loadChanges
 		case loadChangesResponse(GitFileChanges)
 		case loadBranchResponse(Result<GitBranchReview, GitBranchReviewProblem>)
@@ -151,6 +170,7 @@ public struct RepositoryDetail: Sendable {
 		Scope(\.unstaged, action: \.unstaged) { FileChangeList() }
 		Scope(\.branch, action: \.branch) { FileChangeList() }
 		Scope(\.diffViewer, action: \.diffViewer) { FileDiffViewer() }
+		Scope(\.discussions, action: \.discussions) { ReviewDiscussions() }
 		Scope(\.mergeStatus, action: \.mergeStatus) { MergeStatus() }
 
 		Reduce { state, action in
@@ -189,7 +209,16 @@ public struct RepositoryDetail: Sendable {
 				state.unpushedCommitsCount = review?.unpushedCount ?? state.unpushedCommitsCount
 				let fileId = state.diffViewer.fileId ?? state.fileIdToKeep
 				state.fileIdToKeep = nil
-				return selectBranchFile(at: state.branch.files.firstIndex { $0.id == fileId } ?? 0, state: &state)
+				state.updateDiscussions()
+				let selection = selectBranchFile(at: state.branch.files.firstIndex { $0.id == fileId } ?? 0, state: &state)
+				guard let review else {
+					return selection
+				}
+				return .merge(selection, .send(.discussions(.branchRead(mergeBase: review.base.mergeBase))))
+
+			case .discussions(.located):
+				state.updateDiscussions()
+				return .none
 
 			case let .loadChangesResponse(changes):
 				guard state.changesScope == .uncommitted else {
@@ -316,9 +345,14 @@ public struct RepositoryDetail: Sendable {
 					}
 				}
 
+			case let .diffViewer(.loadResponse(.success(_?), _, .branch(mergeBase))):
+				// The file may have been edited since the branch was read, and its numbers are new ones.
+				return .send(.discussions(.branchRead(mergeBase: mergeBase)))
+
 			case let .diffViewer(.delegate(.fileHasNoChanges(fileId, .branch))):
 				let index = state.branch.files.firstIndex { $0.id == fileId } ?? 0
 				state.branch.files.removeAll { $0.id == fileId }
+				state.updateDiscussions()
 				return selectBranchFile(at: index, state: &state)
 
 			case let .diffViewer(.delegate(.fileHasNoChanges(fileId, version))):
@@ -358,7 +392,10 @@ public struct RepositoryDetail: Sendable {
 				return .send(.delegate(.sendNotesToClaude(repositoryPath: state.repositoryPath, messages: messages)))
 
 			case .notesDelivered(.sent):
-				state.diffViewer.updateNotes { $0.notes = [] }
+				state.diffViewer.updateNotes {
+					$0.notes = []
+					$0.discussions = []
+				}
 				// Out of the way of the tab the notes now wait in.
 				return .run { _ in await dismiss() }
 
@@ -503,7 +540,7 @@ public struct RepositoryDetail: Sendable {
 	/// newer one.
 	private func loadChanges(state: inout State) -> EffectOf<RepositoryDetail> {
 		state.isLoadingChanges = true
-		return .merge(
+		let files: EffectOf<RepositoryDetail> = .merge(
 			.run { [path = state.repositoryPath, scope = state.changesScope, target = state.reviewTarget] send in
 				guard scope == .uncommitted else {
 					await send(.loadBranchResponse(gitBranchReviewClient.fetchReview(path, target)))
@@ -524,6 +561,8 @@ public struct RepositoryDetail: Sendable {
 			}
 		)
 		.cancellable(id: CancellableId.loadChanges, cancelInFlight: true)
+		// The host is asked only while its discussions are on screen.
+		return state.changesScope == .wholeBranch ? .merge(files, .send(.discussions(.load))) : files
 	}
 
 	/// Opens the branch's file at `index`, or the last one when there are fewer by now.

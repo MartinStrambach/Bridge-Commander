@@ -20,6 +20,8 @@ public struct FileChangeList: Sendable {
 		var files: [FileChange] = []
 		var selectedFileIds: Set<String> = []
 		var isLoading = true
+		/// Unresolved review discussions by file; only the whole branch's list has them.
+		var discussionCounts: [FileChange.ID: Int] = [:]
 
 		@Presents
 		var alert: AlertState<Action.Alert>?
