@@ -11,11 +11,14 @@ import os
 /// can host itself. Each terminal pane is started with `BC_SIMULATOR_MCP_URL` and
 /// `BC_TERMINAL_SESSION_ID`, which the Claude Code registration expands into the server URL and a
 /// header, so a call is known to come from a particular tab (`ClaudeCodeRegistration`).
+///
+/// Loopback keeps other computers out, not other programs on this Mac, and the tools act as the
+/// user. So what a pane gets in `BC_TERMINAL_SESSION_ID` is a random token, and a request without
+/// one is refused.
 public final class SimulatorMCPServer: @unchecked Sendable {
 	public static let shared = SimulatorMCPServer()
 
-	/// Release and debug builds run side by side, so each has its own port. The registration's
-	/// fallback URL (used by a `claude` started outside the app's panes) is the release one.
+	/// Release and debug builds run side by side, so each has its own port.
 	static let releasePort: UInt16 = 47615
 	static let debugPort: UInt16 = 47616
 
@@ -24,7 +27,14 @@ public final class SimulatorMCPServer: @unchecked Sendable {
 	}
 
 	public static let urlEnvironmentVariable = "BC_SIMULATOR_MCP_URL"
+	/// Holds the pane's token, not its session's id. The name is part of the registration users
+	/// already have in their Claude Code configuration, so it stays.
 	public static let sessionEnvironmentVariable = "BC_TERMINAL_SESSION_ID"
+	/// Where nothing can listen, so connecting fails at once. Not a port of the app's: while the app
+	/// is not using it, another user's program could.
+	static let unavailableURL = "http://127.0.0.1:0\(SimulatorMCPHandler.path)"
+	/// How long a new pane waits for the server to be listening. Binding takes milliseconds.
+	private static let startTimeout = DispatchTimeInterval.seconds(2)
 
 	private struct State {
 		/// Set by the one caller of `startIfNeeded` that starts the server, under the lock, before
@@ -32,35 +42,85 @@ public final class SimulatorMCPServer: @unchecked Sendable {
 		/// tell a concurrent caller that one is on its way.
 		var isStarted = false
 		var listener: NWListener?
+		/// The port the server is listening on; `nil` while it is not.
 		var port: UInt16?
+		/// Whether the first start has come to an end, listening or not.
+		var hasSettled = false
+		/// Whether a pane has waited for that in vain; no other waits again.
+		var hasTimedOut = false
 		var subscribers: [UUID: AsyncStream<SimulatorActivity>.Continuation] = [:]
-		/// The repository each terminal session was started in, from `terminalEnvironment`, so a
-		/// call from that session acts on the repository's own device. Never pruned: an entry is a
-		/// few bytes, and a closed session's id never comes back.
-		var sessionRepositories: [UUID: String] = [:]
+		/// The terminal each token was given to, from `terminalEnvironment`. Kept in memory only, so
+		/// a token ends with the app, and dropped when the listener fails: the panes that have them go
+		/// on calling its port, which another program can then take. A closed tab's stays: it is a few
+		/// bytes, and what still runs from the tab was started by the user all the same.
+		var callers: [String: SimulatorMCPCaller] = [:]
 	}
 
 	private let state = OSAllocatedUnfairLock<State>(uncheckedState: State())
-	private let queue = DispatchQueue(label: "com.bridgecommander.simulator.mcp")
+	private let queue = DispatchQueue(label: "com.bridgecommander.simulator.mcp", qos: .userInitiated)
 	private let logger = Logger(subsystem: "com.bridgecommander", category: "SimulatorMCP")
+	private let preferredPort: UInt16
+	/// Left once the first start has settled (`State.hasSettled`).
+	private let settling = DispatchGroup()
 
-	private init() {}
-
-	/// The URL a pane's `claude` should use. The preferred port until the listener says otherwise,
-	/// so panes created before it is up still get the right address in the usual case.
-	public var endpointURL: String {
-		"http://127.0.0.1:\(state.withLock { $0.port } ?? Self.preferredPort)\(SimulatorMCPHandler.path)"
+	init(preferredPort: UInt16 = SimulatorMCPServer.preferredPort) {
+		self.preferredPort = preferredPort
+		settling.enter()
 	}
 
-	/// The variables a terminal pane is started with, `NAME=value`. Also notes the session's
-	/// repository: every shell, restored tabs' included, is started through here.
+	deinit {
+		let (listener, hasSettled) = state.withLock { ($0.listener, $0.hasSettled) }
+		listener?.cancel()
+		// Dispatch traps on a group released while entered.
+		if !hasSettled {
+			settling.leave()
+		}
+	}
+
+	/// The variables a terminal pane is started with, `NAME=value`: where the server listens and a
+	/// token of the pane's own. Every shell, restored tabs' included, is started through here.
+	///
+	/// Waits for the server to be listening, which only the first pane after launch can notice.
+	/// Until then the preferred port may be someone else's, and a pane told that address would send
+	/// its token there.
 	public func terminalEnvironment(sessionId: UUID, repositoryPath: String) -> [String] {
 		startIfNeeded()
-		state.withLock { $0.sessionRepositories[sessionId] = repositoryPath }
+		if !state.withLock({ $0.hasTimedOut }), settling.wait(timeout: .now() + Self.startTimeout) == .timedOut {
+			state.withLock { $0.hasTimedOut = true }
+		}
+		return environment(for: SimulatorMCPCaller(sessionId: sessionId, repositoryPath: repositoryPath))
+	}
+
+	/// The variables for `caller`'s shell as things stand: without a token, and with an address
+	/// nothing answers at, while the server is not listening.
+	func environment(for caller: SimulatorMCPCaller) -> [String] {
+		let token = Self.makeToken()
+		// One step, so that a listener failing in between does not leave the token behind.
+		let port = state.withLock { state in
+			if state.port != nil {
+				state.callers[token] = caller
+			}
+			return state.port
+		}
+		guard let port else {
+			logger.error("Simulator MCP server is not listening; a terminal starts without it")
+			return ["\(Self.urlEnvironmentVariable)=\(Self.unavailableURL)"]
+		}
 		return [
-			"\(Self.urlEnvironmentVariable)=\(endpointURL)",
-			"\(Self.sessionEnvironmentVariable)=\(sessionId.uuidString)",
+			"\(Self.urlEnvironmentVariable)=http://127.0.0.1:\(port)\(SimulatorMCPHandler.path)",
+			"\(Self.sessionEnvironmentVariable)=\(token)",
 		]
+	}
+
+	/// 256 random bits, in hexadecimal. The system generator is a cryptographic one.
+	static func makeToken() -> String {
+		var generator = SystemRandomNumberGenerator()
+		return (0..<4)
+			.map { _ in
+				let digits = String(generator.next(), radix: 16)
+				return String(repeating: "0", count: 16 - digits.count) + digits
+			}
+			.joined()
 	}
 
 	/// Calls that touched a device, for the pane to come up showing it.
@@ -82,11 +142,22 @@ public final class SimulatorMCPServer: @unchecked Sendable {
 			}
 			// Claimed before the listener exists so concurrent callers start only one.
 			state.isStarted = true
-			state.port = Self.preferredPort
 			return true
 		}
 		if needsStart {
-			start(port: Self.preferredPort)
+			start(port: preferredPort)
+		}
+	}
+
+	/// Notes where the server listens now, `nil` for nowhere, and lets waiting panes go on.
+	private func settle(port: UInt16?) {
+		let isFirst = state.withLock { state in
+			state.port = port
+			defer { state.hasSettled = true }
+			return !state.hasSettled
+		}
+		if isFirst {
+			settling.leave()
 		}
 	}
 
@@ -106,16 +177,25 @@ public final class SimulatorMCPServer: @unchecked Sendable {
 				switch newState {
 				case .ready:
 					let bound = listener.port?.rawValue ?? port
-					self.state.withLock { $0.port = bound }
+					self.settle(port: bound)
 					self.logger.info("Simulator MCP server listening on 127.0.0.1:\(bound)")
 				case let .failed(error):
 					listener.cancel()
 					self.logger.error("Simulator MCP listener on \(port) failed: \(error.localizedDescription)")
 					// The preferred port is taken (another copy of the app, say): any free port
 					// still serves the panes, which are told the actual URL.
+					self.state.withLock { state in
+						state.port = nil
+						state.callers = [:]
+					}
 					if port != 0 {
 						self.start(port: 0)
 					}
+					else {
+						self.settle(port: nil)
+					}
+				case let .waiting(error):
+					self.logger.error("Simulator MCP listener on \(port) is waiting: \(error.localizedDescription)")
 				default:
 					break
 				}
@@ -127,6 +207,9 @@ public final class SimulatorMCPServer: @unchecked Sendable {
 			logger.error("Simulator MCP listener could not be created: \(error.localizedDescription)")
 			if port != 0 {
 				start(port: 0)
+			}
+			else {
+				settle(port: nil)
 			}
 		}
 	}
@@ -141,16 +224,18 @@ public final class SimulatorMCPServer: @unchecked Sendable {
 
 	private func accept(_ connection: NWConnection) {
 		let handler = SimulatorMCPHandler(
-			actions: { [weak self] sessionId in
-				let repositoryPath = sessionId.flatMap { id in self?.state.withLock { $0.sessionRepositories[id] } }
-				return LiveSimulatorToolActions(repositoryPath: repositoryPath)
+			caller: { [weak self] token in
+				self?.state.withLock { $0.callers[token] }
+			},
+			actions: { caller in
+				LiveSimulatorToolActions(repositoryPath: caller.repositoryPath)
 			},
 			onActivity: { [weak self] activity in
 				self?.publish(activity)
 			}
 		)
 		let session = HTTPConnectionSession(connection: connection, handler: handler, port: { [weak self] in
-			self?.state.withLock { $0.port } ?? Self.preferredPort
+			self?.state.withLock { $0.port } ?? 0
 		})
 		session.start(queue: queue)
 	}
@@ -283,14 +368,14 @@ private final class HTTPConnectionSession: @unchecked Sendable {
 	}
 }
 
-/// The tool actions against the real simulators, for a call from `repositoryPath`'s terminal (`nil`
-/// for a `claude` outside the app): the device it uses by default is that repository's.
+/// The tool actions against the real simulators, for a call from `repositoryPath`'s terminal: the
+/// device it uses by default is that repository's.
 ///
 /// A call can be cancelled (`SimulatorMCPHandler.isCancelledByDisconnect`). Reading and waiting stop
 /// there and then, but whatever changes the device goes through `uninterrupted`, except typing, which
 /// `SimulatorHost.inTypingOrder` keeps whole.
 private struct LiveSimulatorToolActions: SimulatorToolActions {
-	let repositoryPath: String?
+	let repositoryPath: String
 
 	private var host: SimulatorHost {
 		.shared
