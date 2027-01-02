@@ -14,7 +14,7 @@ macOS app for managing Git repositories and worktrees. Built with SwiftUI + TCA 
 The app is modularized into SPM packages under `Packages/`, with the thin app target in `BridgeCommander/`.
 
 ```
-BridgeCommander/          # App entry point (BridgeCommanderApp.swift), Sparkle updater
+BridgeCommander/          # App entry point (BridgeCommanderApp.swift), main window's sections (MainView.swift), Sparkle updater
 Packages/
   ActivityLog/            # Shareable log of git commands, network requests and errors (Settings ▸ Activity Log)
   KeychainStorage/        # Secrets (access tokens) in the login Keychain, as `@Shared(.keychain(…))` keys
@@ -38,10 +38,10 @@ Packages/
   CreateWorktreeFeature/  # Create-worktree button and dialog (branch, ticket, new ticket, PR/MR)
   WorktreeRemovalFeature/ # Delete-worktree button and the cleanup of merged worktrees
   SimulatorFeature/       # iOS simulator pane beside the terminal + MCP server for Claude Code
-  RepositoryFeature/      # Repository list/row views and reducers (top-level feature; hosts the window's sections)
+  RepositoryFeature/      # Repository list/row views and reducers (top-level feature; the Repositories section)
 ```
 
-The Homer console section is the `HomerFeature` product of a separate repository, https://github.com/MartinStrambach/Homer-console-mac-app (its own modules, tests and a standalone app), which RepositoryFeature depends on by version. Change it there, tag a release, and raise the requirement in `Packages/RepositoryFeature/Package.swift`; to work on both at once, point that dependency at a local checkout (`.package(path:)`) and switch it back before committing.
+The Homer console section is the `HomerFeature` product of a separate repository, https://github.com/MartinStrambach/Homer-console-mac-app (its own modules, tests and a standalone app), which the app target depends on by version. Change it there, tag a release, and raise the requirement in the Xcode project (Package Dependencies); to work on both at once, drag a local checkout into the project, which overrides the released version, and remove it before committing.
 
 ### App Target
 

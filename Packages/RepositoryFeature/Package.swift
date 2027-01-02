@@ -25,7 +25,6 @@ let package = Package(
 		.package(path: "../StagingFeature"),
 		.package(path: "../YouTrackMenu"),
 		.package(path: "../WorktreeRemovalFeature"),
-		.package(url: "https://github.com/MartinStrambach/Homer-console-mac-app", from: "0.7.1"),
 		.package(path: "../SimulatorFeature"),
 	],
 	targets: [
@@ -49,7 +48,6 @@ let package = Package(
 				.product(name: "StagingFeature", package: "StagingFeature"),
 				.product(name: "YouTrackMenu", package: "YouTrackMenu"),
 				.product(name: "WorktreeRemovalFeature", package: "WorktreeRemovalFeature"),
-				.product(name: "HomerFeature", package: "Homer-console-mac-app"),
 				.product(name: "SimulatorFeature", package: "SimulatorFeature"),
 			]
 		),

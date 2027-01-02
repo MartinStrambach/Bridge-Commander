@@ -16,6 +16,7 @@
 		93B04D082F7933D7008328A2 /* TerminalFeature in Frameworks */ = {isa = PBXBuildFile; productRef = 93B04D072F7933D7008328A2 /* TerminalFeature */; };
 		93B04D0B2F7933E3008328A2 /* RepositoryFeature in Frameworks */ = {isa = PBXBuildFile; productRef = 93B04D0A2F7933E3008328A2 /* RepositoryFeature */; };
 		93F5A1012FC1000100AE9EB8 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 93F5A1022FC1000100AE9EB8 /* Sparkle */; };
+		93F5A1052FF4000100AE9EB8 /* HomerFeature in Frameworks */ = {isa = PBXBuildFile; productRef = 93F5A1062FF4000100AE9EB8 /* HomerFeature */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -80,6 +81,7 @@
 				93B04D052F7933CA008328A2 /* ToolsIntegration in Frameworks */,
 				93F5A1012FC1000100AE9EB8 /* Sparkle in Frameworks */,
 				93AC71022FE0000100AE9EB8 /* ActivityLog in Frameworks */,
+				93F5A1052FF4000100AE9EB8 /* HomerFeature in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -151,6 +153,7 @@
 				93B04D0A2F7933E3008328A2 /* RepositoryFeature */,
 				93F5A1022FC1000100AE9EB8 /* Sparkle */,
 				93AC71032FE0000100AE9EB8 /* ActivityLog */,
+				93F5A1062FF4000100AE9EB8 /* HomerFeature */,
 			);
 			productName = BridgeCommander;
 			productReference = 93351BB42ECD3F1A006D4609 /* BridgeCommander.app */;
@@ -183,6 +186,7 @@
 			packageReferences = (
 				93351C492ECF9BAD006D4609 /* XCRemoteSwiftPackageReference "swift-composable-architecture" */,
 				93F5A1032FC1000100AE9EB8 /* XCRemoteSwiftPackageReference "Sparkle" */,
+				93F5A1072FF4000100AE9EB8 /* XCRemoteSwiftPackageReference "Homer-console-mac-app" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 93351BB52ECD3F1A006D4609 /* Products */;
@@ -458,6 +462,14 @@
 				minimumVersion = 2.10.0;
 			};
 		};
+		93F5A1072FF4000100AE9EB8 /* XCRemoteSwiftPackageReference "Homer-console-mac-app" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/MartinStrambach/Homer-console-mac-app";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.7.1;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -498,6 +510,11 @@
 		93AC71032FE0000100AE9EB8 /* ActivityLog */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ActivityLog;
+		};
+		93F5A1062FF4000100AE9EB8 /* HomerFeature */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 93F5A1072FF4000100AE9EB8 /* XCRemoteSwiftPackageReference "Homer-console-mac-app" */;
+			productName = HomerFeature;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
