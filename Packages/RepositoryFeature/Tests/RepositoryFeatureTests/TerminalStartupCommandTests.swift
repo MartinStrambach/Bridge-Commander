@@ -270,6 +270,7 @@ struct TerminalStartupCommandTests {
 	/// `.selectRepo` and `.newTabRequested` only act inside an open panel.
 	private func openPanel(_ store: TestStoreOf<RepositoryListReducer>, on groupId: String) async {
 		await store.send(.repositoryGroups(.element(id: groupId, action: .header(.openTerminalForRepo))))
+		await store.receive(\.repositoryGroups[id: groupId].rowDelegate)
 	}
 
 	private func scanned(_ path: String, isWorktree: Bool) -> ScannedRepository {

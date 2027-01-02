@@ -535,7 +535,7 @@ struct RepositoryRowView: View {
 			))
 
 		case .tuist:
-			if store.usesXcode, store.supportsTuist {
+			if store.settings.usesXcode, store.settings.supportsTuist {
 				TuistButtonView(store: store.scope(
 					\.tuistButton,
 					action: \.tuistButton
@@ -543,7 +543,7 @@ struct RepositoryRowView: View {
 			}
 
 		case .xcodeGen:
-			if store.usesXcode, store.supportsXcodeGen {
+			if store.settings.usesXcode, store.settings.supportsXcodeGen {
 				XcodeGenButtonView(store: store.scope(
 					\.xcodeGenButton,
 					action: \.xcodeGenButton
@@ -676,7 +676,7 @@ struct RepositoryRowView: View {
 	private func toolButton(_ item: RepositoryRowItem) -> some View {
 		switch item {
 		case .androidStudio:
-			if store.supportsAndroid {
+			if store.settings.supportsAndroid {
 				AndroidStudioButtonView(store: store.scope(
 					\.androidStudioButton,
 					action: \.androidStudioButton
@@ -684,7 +684,7 @@ struct RepositoryRowView: View {
 			}
 
 		case .xcode:
-			if store.usesXcode {
+			if store.settings.usesXcode {
 				XcodeProjectButtonView(store: store.scope(
 					\.xcodeButton,
 					action: \.xcodeButton

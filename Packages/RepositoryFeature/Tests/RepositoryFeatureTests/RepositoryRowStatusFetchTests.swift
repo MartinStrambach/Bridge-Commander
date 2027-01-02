@@ -1,3 +1,4 @@
+import AppSettings
 import ComposableArchitecture
 import GitActionsMenu
 import GitCore
@@ -35,6 +36,7 @@ struct RepositoryRowStatusFetchTests {
 			$0.pullRequestMenu.checkout.isOutdated = true
 		}
 		await store.receive(\.gitActionsMenu.didCheckGitStatus)
+		await store.receive(\.delegate.gitStatusRead)
 	}
 
 	/// A worktree whose folder is gone never gets a status. Its ticket was never looked up, so the
@@ -48,8 +50,7 @@ struct RepositoryRowStatusFetchTests {
 			isWorktree: true,
 			repositoryPath: "/repos/app",
 			isFolderMissing: true,
-			ticketIdRegex: "[A-Z]+-\\d+",
-			youtrackBaseURL: "https://youtrack.example.com"
+			settings: RepoGroupSettings(ticketIdRegex: "[A-Z]+-\\d+", youtrackBaseURL: "https://youtrack.example.com")
 		)
 		let store = TestStore(initialState: row) {
 			RepositoryRowReducer()
@@ -321,7 +322,7 @@ struct RepositoryRowStatusFetchTests {
 			path: "/repos/LS-1234_feature",
 			name: "LS-1234_feature",
 			branchName: nil,
-			ticketIdRegex: "[A-Z]+-\\d+"
+			settings: RepoGroupSettings(ticketIdRegex: "[A-Z]+-\\d+")
 		)
 		let store = makeStore(row, remote: nil)
 
@@ -356,9 +357,11 @@ struct RepositoryRowStatusFetchTests {
 			path: "/repos/app",
 			name: "app",
 			branchName: branchName,
-			ticketIdRegex: ticketIdRegex,
-			defaultBranch: defaultBranch,
-			youtrackBaseURL: youtrackBaseURL
+			settings: RepoGroupSettings(
+				ticketIdRegex: ticketIdRegex,
+				defaultBranch: defaultBranch,
+				youtrackBaseURL: youtrackBaseURL
+			)
 		)
 	}
 

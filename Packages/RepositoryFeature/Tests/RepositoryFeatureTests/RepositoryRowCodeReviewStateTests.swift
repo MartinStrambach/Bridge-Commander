@@ -1,3 +1,4 @@
+import AppSettings
 import ComposableArchitecture
 import GitCore
 import Testing
@@ -11,8 +12,7 @@ struct RepositoryRowCodeReviewStateTests {
 			path: "/repos/app",
 			name: "app",
 			branchName: "LS-1234_feature",
-			ticketIdRegex: "[A-Z]+-\\d+",
-			youtrackBaseURL: "https://youtrack.example.com"
+			settings: RepoGroupSettings(ticketIdRegex: "[A-Z]+-\\d+", youtrackBaseURL: "https://youtrack.example.com")
 		)
 		state.androidCR = .waiting
 		state.iosCR = .waiting

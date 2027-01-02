@@ -223,7 +223,8 @@ struct AutomaticFixTests {
 	@Test("waits for a Claude just started here to say what it is doing")
 	func waitsForStartingClaude() async throws {
 		let store = makeStore(turnedOn())
-		await store.send(rowAction(.runInNewTerminalTab(command: "claude 'Resolve the conflicts'")))
+		await store.send(rowAction(.delegate(.runInNewTerminalTab(command: "claude 'Resolve the conflicts'"))))
+		await store.receive(\.repositoryGroups[id: "/repos/app"].rowDelegate)
 		let tab = try #require(store.state.terminalSessions.first)
 		await store.send(.view(.terminalSessionStatusChanged(sessionId: tab.id, status: .active)))
 		await fetch(details(), store)
@@ -239,7 +240,8 @@ struct AutomaticFixTests {
 	func silentProgram() async throws {
 		let now = LockIsolated(Date.now)
 		let store = makeStore(turnedOn(), now: now)
-		await store.send(rowAction(.runInNewTerminalTab(command: "claude 'Resolve the conflicts'")))
+		await store.send(rowAction(.delegate(.runInNewTerminalTab(command: "claude 'Resolve the conflicts'"))))
+		await store.receive(\.repositoryGroups[id: "/repos/app"].rowDelegate)
 		let tab = try #require(store.state.terminalSessions.first)
 		await store.send(.view(.terminalSessionStatusChanged(sessionId: tab.id, status: .active)))
 		await fetch(details(), store)
@@ -296,7 +298,7 @@ struct AutomaticFixTests {
 	func mergeStartedSince() async {
 		let store = makeStore(turnedOn())
 		await store.send(rowAction(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: clean()), .merge)))
-		await store.send(rowAction(.automaticFixDue(DueFix(task: .failedPipeline, occurrence: "aaa \(prUrl)/checks"))))
+		await store.send(rowAction(.didReadFolder(beforeStarting: DueFix(task: .failedPipeline, occurrence: "aaa \(prUrl)/checks"))))
 		await settle(store)
 		#expect(store.state.terminalSessions.isEmpty)
 	}
@@ -463,7 +465,8 @@ struct AutomaticFixTests {
 	func keepsManualFix() async throws {
 		let folder = LockIsolated<String?>(clean())
 		let store = makeStore(turnedOn(), folder: folder)
-		await store.send(rowAction(.runInNewTerminalTab(command: "claude 'Resolve the conflicts'")))
+		await store.send(rowAction(.delegate(.runInNewTerminalTab(command: "claude 'Resolve the conflicts'"))))
+		await store.receive(\.repositoryGroups[id: "/repos/app"].rowDelegate)
 		let manual = try #require(store.state.terminalSessions.first)
 		await finishTurn(manual.id, store)
 		await fetch(details(), store)
@@ -614,6 +617,7 @@ struct AutomaticFixTests {
 	func refusalShownByList() async {
 		let store = makeStore(failedRow())
 		await store.send(rowAction(.pullRequestMenu(.delegate(.changeFailed(title: "Not Turned On", message: "Refused")))))
+		await store.receive(\.repositoryGroups[id: "/repos/app"].rowDelegate)
 		#expect(store.state.alert.map { String(state: $0.title) } == "Not Turned On")
 	}
 

@@ -115,6 +115,25 @@ struct RepoGroupSettingsCodableTests {
 		#expect(RepoGroupSettings(supportsIOS: true, supportsMacOS: true).usesXcode)
 	}
 
+	@Test("the mobile subfolder applies only to a group with both mobile apps")
+	func effectiveMobileSubfolderPath() {
+		func path(supportsIOS: Bool = false, supportsMacOS: Bool = false, supportsAndroid: Bool = false) -> String {
+			RepoGroupSettings(
+				supportsIOS: supportsIOS,
+				supportsMacOS: supportsMacOS,
+				supportsAndroid: supportsAndroid,
+				mobileSubfolderPath: "mobile"
+			)
+			.effectiveMobileSubfolderPath
+		}
+
+		#expect(path(supportsIOS: true, supportsAndroid: true) == "mobile")
+		#expect(path(supportsIOS: true) == "")
+		#expect(path(supportsAndroid: true) == "")
+		#expect(path(supportsMacOS: true, supportsAndroid: true) == "")
+		#expect(path() == "")
+	}
+
 	@Test("an unknown xcodeFilePreference value does not wipe the rest of the settings")
 	func unknownEnumValueFallsBackToAuto() throws {
 		// decodeIfPresent of an undecodable enum throws on the value, so the whole

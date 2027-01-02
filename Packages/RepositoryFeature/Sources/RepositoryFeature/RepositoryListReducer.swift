@@ -433,7 +433,7 @@ struct RepositoryListReducer {
 					return .none
 				}
 
-				let iosSubfolderPath = findRowState(for: repositoryPath, in: state)?.iosSubfolderPath ?? ""
+				let iosSubfolderPath = findRowState(for: repositoryPath, in: state)?.settings.iosSubfolderPath ?? ""
 				return .run { send in
 					do {
 						let xcodeProjectPath = XcodeProjectDetector.findXcodeProject(
@@ -580,16 +580,9 @@ struct RepositoryListReducer {
 					}
 
 					state.repositoryGroups[id: groupId]?.settings = settings
-					if var header = state.repositoryGroups[id: groupId]?.header {
-						applySettings(settings, to: &header)
-						state.repositoryGroups[id: groupId]?.header = header
-					}
-					let worktreeIds = state.repositoryGroups[id: groupId]?.worktrees.ids ?? []
-					for wtId in worktreeIds {
-						if var worktree = state.repositoryGroups[id: groupId]?.worktrees[id: wtId] {
-							applySettings(settings, to: &worktree)
-							state.repositoryGroups[id: groupId]?.worktrees[id: wtId] = worktree
-						}
+					state.repositoryGroups[id: groupId]?.header.apply(settings)
+					for worktreeId in state.repositoryGroups[id: groupId]?.worktrees.ids ?? [] {
+						state.repositoryGroups[id: groupId]?.worktrees[id: worktreeId]?.apply(settings)
 					}
 				}
 				return .none
@@ -822,47 +815,10 @@ struct RepositoryListReducer {
 					.cancellable(id: CancellableId.scan, cancelInFlight: true)
 				)
 
-			// MARK: - Per-group scan (worktree added/removed)
+			// MARK: - Rows
 
-			case let .repositoryGroups(.element(id: groupId, action: .header(.worktreeCreated(path, launch)))),
-			     let .repositoryGroups(.element(id: groupId, action: .worktrees(.element(_, .worktreeCreated(path, launch))))):
-				if let launch {
-					state.pendingWorktreeLaunches[resolvedPath(path)] = launch
-				}
-				return rescanGroup(groupId, in: &state)
-
-			// The header's own path, not the group's id: that is the folder the user added, which can
-			// be a linked worktree or a symlink.
-			case let .repositoryGroups(.element(id: groupId, action: .header(.runInNewTerminalTab(command)))):
-				guard let path = state.repositoryGroups[id: groupId]?.header.path else {
-					return .none
-				}
-
-				openOneTimeTab(for: path, command: command, in: &state)
-				return .none
-
-			case let .repositoryGroups(.element(_, .worktrees(.element(id: path, .runInNewTerminalTab(command))))):
-				openOneTimeTab(for: path, command: command, in: &state)
-				return .none
-
-			case let .repositoryGroups(.element(id: groupId, action: .header(.automaticFixDue(fix)))):
-				guard let path = state.repositoryGroups[id: groupId]?.header.path else {
-					return .none
-				}
-
-				return checkPanesBefore(fix, for: path, in: state)
-
-			case let .repositoryGroups(.element(_, .worktrees(.element(id: path, .automaticFixDue(fix))))):
-				return checkPanesBefore(fix, for: path, in: state)
-
-			case let .repositoryGroups(.element(_, .header(.pullRequestMenu(.delegate(.changeFailed(title, message)))))),
-			     let .repositoryGroups(.element(_, .worktrees(.element(_, .pullRequestMenu(.delegate(.changeFailed(title, message))))))):
-				state.alert = AlertState {
-					TextState(title)
-				} message: {
-					TextState(message)
-				}
-				return .none
+			case let .repositoryGroups(.element(id: groupId, action: .rowDelegate(path, action))):
+				return handle(action, fromRowAt: path, in: groupId, state: &state)
 
 			case let .automaticFixPanesChecked(path, fix):
 				let before = state.terminalSessions.ids
@@ -892,19 +848,6 @@ struct RepositoryListReducer {
 				return .run { [terminalNotificationClient] _ in
 					await terminalNotificationClient.remove(sessionId)
 				}
-
-			case let .repositoryGroups(.element(id: groupId, action: .worktrees(.element(id: worktreePath, .worktreeDeleted)))):
-				closeTerminalSessions(ofRemovedWorktree: worktreePath, in: &state)
-				return rescanGroup(groupId, in: &state)
-
-			// The worktree is gone, but its row reports `worktreeDeleted` only once the warning
-			// is dismissed. Its shells do not wait for that.
-			case let .repositoryGroups(.element(
-				id: _,
-				action: .worktrees(.element(id: worktreePath, .deleteWorktreeButton(.didRemoveSuccessfullyWithWarning)))
-			)):
-				closeTerminalSessions(ofRemovedWorktree: worktreePath, in: &state)
-				return .none
 
 			// MARK: - Scan Results
 
@@ -1035,49 +978,12 @@ struct RepositoryListReducer {
 				}
 				.cancellable(id: CancellableId.periodicRefresh, cancelInFlight: true)
 
-			// MARK: - Terminal
-
-			case let .repositoryGroups(.element(id: groupId, action: .header(.openTerminalForRepo))):
-				guard let repositoryPath = state.repositoryGroups[id: groupId]?.header.path else {
-					return .none
-				}
-
-				return openTerminal(for: repositoryPath, in: &state)
-
-			case let .repositoryGroups(.element(
-				id: _,
-				action: .worktrees(.element(id: repositoryPath, action: .openTerminalForRepo))
-			)):
-				return openTerminal(for: repositoryPath, in: &state)
-
 			// MARK: - Diff Notes
 
 			// The staging panel is the same sheet from the terminal panel and from a row.
 			case let .terminalLayout(.stagingDetail(.presented(.delegate(.sendNotesToClaude(path, messages))))):
 				return pasteDiffNotes(messages, for: path, in: state) {
 					.terminalLayout(.stagingDetail(.presented($0)))
-				}
-
-			case let .repositoryGroups(.element(
-				id: groupId,
-				action: .header(.repositoryDetail(.presented(.delegate(.sendNotesToClaude(path, messages)))))
-			)):
-				return pasteDiffNotes(messages, for: path, in: state) {
-					.repositoryGroups(.element(id: groupId, action: .header(.repositoryDetail(.presented($0)))))
-				}
-
-			case let .repositoryGroups(.element(
-				id: groupId,
-				action: .worktrees(.element(
-					id: rowId,
-					action: .repositoryDetail(.presented(.delegate(.sendNotesToClaude(path, messages))))
-				))
-			)):
-				return pasteDiffNotes(messages, for: path, in: state) {
-					.repositoryGroups(.element(
-						id: groupId,
-						action: .worktrees(.element(id: rowId, action: .repositoryDetail(.presented($0))))
-					))
 				}
 
 			// MARK: - Collapse Persistence
@@ -1134,39 +1040,9 @@ struct RepositoryListReducer {
 
 			// MARK: - Re-sort on YouTrack fetch
 
-			case .repositoryGroups(.element(_, .header(.didFetchYouTrack))),
-			     .repositoryGroups(.element(_, .worktrees(.element(_, .didFetchYouTrack)))):
-				guard state.sortMode == .state else {
-					return .none
-				}
-
-				@Dependency(\.continuousClock)
-				var clock
-
-				// Debounce: many rows fetch in parallel — sort once after the burst settles
-				return .run { send in
-					try await clock.sleep(for: .milliseconds(300))
-					await send(.performDebouncedSort)
-				}
-				.cancellable(id: CancellableId.sortAfterFetch, cancelInFlight: true)
-
 			case .performDebouncedSort:
 				sortGroupsInState(in: &state)
 				return .none
-
-			// MARK: - Terminal git menu sync
-
-			// Fired once per row status fetch (see RepositoryRowReducer.didFetchStatus), by which
-			// point the row's own menu state is already updated — copy it into the terminal header's
-			// menu when that row is the one opened in the terminal.
-			case let .repositoryGroups(.element(id: groupId, action: .header(.gitActionsMenu(.didCheckGitStatus)))):
-				guard let path = state.repositoryGroups[id: groupId]?.header.path else {
-					return .none
-				}
-				return syncTerminalGitMenu(for: path, in: &state)
-
-			case let .repositoryGroups(.element(_, .worktrees(.element(id: path, .gitActionsMenu(.didCheckGitStatus))))):
-				return syncTerminalGitMenu(for: path, in: &state)
 
 			// MARK: - Terminal Layout
 
@@ -1176,13 +1052,8 @@ struct RepositoryListReducer {
 				}
 				else {
 					let repoSettings = groupSettings(for: repositoryPath, in: state)
-					let subfolder: String =
-						if repoSettings.supportsIOS, repoSettings.supportsAndroid {
-							repoSettings.mobileSubfolderPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-						}
-						else {
-							""
-						}
+					let subfolder = repoSettings.effectiveMobileSubfolderPath
+						.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
 					let startingDirectory = (repositoryPath as NSString).appendingPathComponent(subfolder)
 					let session = TerminalSession(
 						repositoryPath: repositoryPath,
@@ -1485,7 +1356,7 @@ struct RepositoryListReducer {
 				}
 				return refreshRow(for: path, in: state)
 
-			case let .terminalLayout(.gitGraph(.presented(.delegate(.worktreeCreated(worktreePath))))):
+			case .terminalLayout(.gitGraph(.presented(.delegate(.worktreeCreated)))):
 				// Rescan the graph's group, as a worktree created from its rows would.
 				guard
 					let path = state.terminalLayout?.gitGraph?.repositoryPath,
@@ -1493,7 +1364,7 @@ struct RepositoryListReducer {
 				else {
 					return .none
 				}
-				return .send(.repositoryGroups(.element(id: group.id, action: .header(.worktreeCreated(path: worktreePath, launch: nil)))))
+				return rescanGroup(group.id, in: &state)
 
 			case .terminalLayout(.refreshActiveRepoRequested):
 				// ⌘R in terminal mode refreshes just the opened repo. The home-directory
@@ -1696,6 +1567,77 @@ struct RepositoryListReducer {
 			}
 
 			await send(.automaticFixPanesChecked(path: path, fix))
+		}
+	}
+
+	/// Does what a row asked for (`RepositoryRowReducer.Action.Delegate`).
+	private func handle(
+		_ action: RepositoryRowReducer.Action.Delegate,
+		fromRowAt path: String,
+		in groupId: String,
+		state: inout State
+	) -> EffectOf<RepositoryListReducer> {
+		switch action {
+		case .openTerminal:
+			return openTerminal(for: path, in: &state)
+
+		case let .runInNewTerminalTab(command):
+			openOneTimeTab(for: path, command: command, in: &state)
+			return .none
+
+		case let .automaticFixDue(fix):
+			return checkPanesBefore(fix, for: path, in: state)
+
+		case let .sendNotesToClaude(messages):
+			let isHeader = state.repositoryGroups[id: groupId]?.header.path == path
+			return pasteDiffNotes(messages, for: path, in: state) {
+				let reply = RepositoryRowReducer.Action.repositoryDetail(.presented($0))
+				return .repositoryGroups(.element(
+					id: groupId,
+					action: isHeader ? .header(reply) : .worktrees(.element(id: path, action: reply))
+				))
+			}
+
+		case let .pullRequestChangeFailed(title, message):
+			state.alert = AlertState {
+				TextState(title)
+			} message: {
+				TextState(message)
+			}
+			return .none
+
+		case .gitStatusRead:
+			return syncTerminalGitMenu(for: path, in: &state)
+
+		case .ticketFetched:
+			guard state.sortMode == .state else {
+				return .none
+			}
+
+			@Dependency(\.continuousClock)
+			var clock
+
+			// Debounce: many rows fetch in parallel — sort once after the burst settles
+			return .run { send in
+				try await clock.sleep(for: .milliseconds(300))
+				await send(.performDebouncedSort)
+			}
+			.cancellable(id: CancellableId.sortAfterFetch, cancelInFlight: true)
+
+		case let .worktreeCreated(worktreePath, launch):
+			if let launch {
+				state.pendingWorktreeLaunches[resolvedPath(worktreePath)] = launch
+			}
+			return rescanGroup(groupId, in: &state)
+
+		// Its shells do not wait for the warning to be dismissed.
+		case .worktreeDeletedWithWarning:
+			closeTerminalSessions(ofRemovedWorktree: path, in: &state)
+			return .none
+
+		case .worktreeDeleted:
+			closeTerminalSessions(ofRemovedWorktree: path, in: &state)
+			return rescanGroup(groupId, in: &state)
 		}
 	}
 
@@ -2006,13 +1948,8 @@ private func openTerminal(
 	}
 	else {
 		let repoSettings = groupSettings(for: repositoryPath, in: state)
-		let subfolder: String =
-			if repoSettings.supportsIOS, repoSettings.supportsAndroid {
-				repoSettings.mobileSubfolderPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-			}
-			else {
-				""
-			}
+		let subfolder = repoSettings.effectiveMobileSubfolderPath
+			.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
 		let startingDirectory = (repositoryPath as NSString).appendingPathComponent(subfolder)
 		session = TerminalSession(
 			repositoryPath: repositoryPath,
@@ -2122,9 +2059,6 @@ private func buildGroup(
 ) -> RepoGroupReducer.State? {
 	let isCollapsed = collapsedPaths.contains(rootPath)
 	let settings = groupSettings[rootPath] ?? RepoGroupSettings()
-	let effectiveMobileSubfolder = (settings.supportsIOS && settings.supportsAndroid)
-		? settings.mobileSubfolderPath
-		: ""
 	let allRows = scanned.map { repo in
 		RepositoryRowReducer.State(
 			path: repo.path,
@@ -2133,19 +2067,7 @@ private func buildGroup(
 			isWorktree: repo.isWorktree,
 			repositoryPath: rootPath,
 			isFolderMissing: repo.isFolderMissing,
-			supportsIOS: settings.supportsIOS,
-			supportsMacOS: settings.supportsMacOS,
-			supportsAndroid: settings.supportsAndroid,
-			mobileSubfolderPath: effectiveMobileSubfolder,
-			iosSubfolderPath: settings.iosSubfolderPath,
-			supportsTuist: settings.supportsTuist,
-			supportsXcodeGen: settings.supportsXcodeGen,
-			ticketIdRegex: settings.ticketIdRegex,
-			xcodeFilePreference: XcodeFilePreference(settings.xcodeFilePreference),
-			supportsWeb: settings.supportsWeb,
-			webIndexPath: settings.webIndexPath,
-			defaultBranch: settings.defaultBranch,
-			youtrackBaseURL: settings.youtrackBaseURL
+			settings: settings
 		)
 	}
 	guard let header = allRows.first(where: { !$0.isWorktree }) else {
@@ -2179,9 +2101,6 @@ private func mergeGroupRows(
 	}
 
 	let rowSettings = state.groupSettings[rootPath] ?? RepoGroupSettings()
-	let effectiveMobileSubfolder = (rowSettings.supportsIOS && rowSettings.supportsAndroid)
-		? rowSettings.mobileSubfolderPath
-		: ""
 
 	var updated: [RepositoryRowReducer.State] = []
 	for repo in scanned {
@@ -2202,19 +2121,7 @@ private func mergeGroupRows(
 				isWorktree: repo.isWorktree,
 				repositoryPath: rootPath,
 				isFolderMissing: repo.isFolderMissing,
-				supportsIOS: rowSettings.supportsIOS,
-				supportsMacOS: rowSettings.supportsMacOS,
-				supportsAndroid: rowSettings.supportsAndroid,
-				mobileSubfolderPath: effectiveMobileSubfolder,
-				iosSubfolderPath: rowSettings.iosSubfolderPath,
-				supportsTuist: rowSettings.supportsTuist,
-				supportsXcodeGen: rowSettings.supportsXcodeGen,
-				ticketIdRegex: rowSettings.ticketIdRegex,
-				xcodeFilePreference: XcodeFilePreference(rowSettings.xcodeFilePreference),
-				supportsWeb: rowSettings.supportsWeb,
-				webIndexPath: rowSettings.webIndexPath,
-				defaultBranch: rowSettings.defaultBranch,
-				youtrackBaseURL: rowSettings.youtrackBaseURL
+				settings: rowSettings
 			))
 		}
 	}
@@ -2270,52 +2177,6 @@ private func sortByState(
 		return s1 < s2
 	}
 	return (r1.ticketId ?? "").localizedCaseInsensitiveCompare(r2.ticketId ?? "") == .orderedDescending
-}
-
-private func applySettings(
-	_ settings: RepoGroupSettings,
-	to row: inout RepositoryRowReducer.State
-) {
-	let effectiveMobileSubfolder = (settings.supportsIOS && settings.supportsAndroid)
-		? settings.mobileSubfolderPath
-		: ""
-	row.supportsIOS = settings.supportsIOS
-	row.supportsMacOS = settings.supportsMacOS
-	row.supportsAndroid = settings.supportsAndroid
-	row.mobileSubfolderPath = effectiveMobileSubfolder
-	row.iosSubfolderPath = settings.iosSubfolderPath
-	row.supportsTuist = settings.supportsTuist
-	row.supportsXcodeGen = settings.supportsXcodeGen
-	row.ticketIdRegex = settings.ticketIdRegex
-	row.youtrackBaseURL = settings.youtrackBaseURL
-	let newTicketId = settings.ticketIdRegex.isEmpty
-		? nil
-		: GitBranchDetector.extractTicketId(from: row.branchName ?? row.name, pattern: settings.ticketIdRegex)
-	row.ticketId = newTicketId
-	row.ticketButton = newTicketId.flatMap { id in
-		YouTrackURLBuilder.issueURL(baseURL: settings.youtrackBaseURL, ticketId: id)
-			.map { TicketButtonReducer.State(ticketId: id, ticketURL: $0) }
-	}
-	row.shareButton.updateTicketURL(row.ticketButton?.ticketURL ?? "")
-	row.tuistButton.iosSubfolderPath = settings.iosSubfolderPath
-	row.xcodeGenButton.iosSubfolderPath = settings.iosSubfolderPath
-	row.xcodeGenButton.xcodeFilePreference = XcodeFilePreference(settings.xcodeFilePreference)
-	row.xcodeButton.iosSubfolderPath = settings.iosSubfolderPath
-	row.xcodeButton.xcodeFilePreference = XcodeFilePreference(settings.xcodeFilePreference)
-	row.androidStudioButton.mobileSubfolderPath = effectiveMobileSubfolder
-	row.terminalButton.mobileSubfolderPath = effectiveMobileSubfolder
-	row.claudeCodeButton.mobileSubfolderPath = effectiveMobileSubfolder
-	if settings.supportsWeb, !settings.webIndexPath.isEmpty {
-		row.webButton = .init(
-			repositoryPath: row.path,
-			webIndexPath: settings.webIndexPath
-		)
-	}
-	else {
-		row.webButton = nil
-	}
-	row.defaultBranch = settings.defaultBranch
-	row.gitActionsMenu.setDefaultBranch(settings.defaultBranch)
 }
 
 /// A panel being shown again, with the tab memory the hidden one left behind.
@@ -2379,7 +2240,7 @@ private func syncTerminalButtons(for path: String, in state: inout RepositoryLis
 		state.terminalLayout?.gitActionsMenu = nil
 		return
 	}
-	state.terminalLayout?.androidStudioButton = rowState.supportsAndroid ? rowState.androidStudioButton : nil
+	state.terminalLayout?.androidStudioButton = rowState.settings.supportsAndroid ? rowState.androidStudioButton : nil
 	state.terminalLayout?.webButton = rowState.webButton
 	state.terminalLayout?.ticketButton = rowState.ticketButton
 	state.terminalLayout?.gitActionsMenu = rowState.gitActionsMenu

@@ -1,3 +1,4 @@
+import AppSettings
 import Foundation
 import GitActionsMenu
 import GitCore
@@ -38,7 +39,7 @@ extension RepositoryRowReducer.State {
 	var reviewTarget: BranchReviewTarget {
 		BranchReviewTarget(
 			pullRequestTarget: openPullRequest?.targetBranch,
-			configuredDefaultBranch: defaultBranch
+			configuredDefaultBranch: settings.defaultBranch
 		)
 	}
 

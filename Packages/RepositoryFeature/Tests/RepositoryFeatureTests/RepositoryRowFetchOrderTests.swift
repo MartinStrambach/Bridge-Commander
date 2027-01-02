@@ -1,3 +1,4 @@
+import AppSettings
 import ComposableArchitecture
 import GitCore
 import GitHosting
@@ -140,8 +141,7 @@ struct RepositoryRowFetchOrderTests {
 			path: "/repos/app",
 			name: "app",
 			branchName: branchName,
-			ticketIdRegex: ticketIdRegex,
-			youtrackBaseURL: youtrackBaseURL
+			settings: RepoGroupSettings(ticketIdRegex: ticketIdRegex, youtrackBaseURL: youtrackBaseURL)
 		)
 	}
 

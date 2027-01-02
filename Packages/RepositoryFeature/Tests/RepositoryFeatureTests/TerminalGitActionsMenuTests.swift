@@ -193,12 +193,13 @@ struct TerminalGitActionsMenuTests {
 
 		// Unlike the other gating fields — set by the row reducer before it reports the status
 		// — the merge flag is set by the row's *menu* while handling this very action. The copy
-		// still sees it because `forEach` runs the row before the parent; a sync moved ahead of
-		// the child (or a merge probe of its own) would lag a refresh behind and fail here.
+		// still sees it because the row reports `gitStatusRead` only after its menu ran; a sync
+		// moved ahead of that (or a merge probe of its own) would lag a refresh behind and fail here.
 		await store.send(.repositoryGroups(.element(
 			id: "/repos/alpha",
 			action: .header(.gitActionsMenu(.didCheckGitStatus(.rebase)))
 		)))
+		await store.receive(\.repositoryGroups[id: "/repos/alpha"].rowDelegate)
 
 		#expect(store.state.terminalLayout?.gitActionsMenu?.ongoingOperation == .rebase)
 
@@ -208,6 +209,7 @@ struct TerminalGitActionsMenuTests {
 			id: "/repos/alpha",
 			action: .header(.gitActionsMenu(.didCheckGitStatus(nil)))
 		)))
+		await store.receive(\.repositoryGroups[id: "/repos/alpha"].rowDelegate)
 
 		#expect(store.state.terminalLayout?.gitActionsMenu?.ongoingOperation == nil)
 		await store.finish()
@@ -234,6 +236,8 @@ struct TerminalGitActionsMenuTests {
 			id: "/repos/beta",
 			action: .header(.gitActionsMenu(.didCheckGitStatus(nil)))
 		)))
+		await store.receive(\.repositoryGroups[id: "/repos/beta"].header.delegate.gitStatusRead)
+		await store.receive(\.repositoryGroups[id: "/repos/beta"].rowDelegate)
 		await store.finish()
 	}
 

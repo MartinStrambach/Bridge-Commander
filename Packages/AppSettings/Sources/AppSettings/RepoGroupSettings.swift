@@ -24,7 +24,7 @@ public nonisolated struct RepoGroupSettings: Codable, Equatable, Sendable {
 	public var supportsAndroid: Bool = false
 	/// Configurable only when both supportsIOS && supportsAndroid.
 	/// Used by built-in Terminal, Claude Code, and Android Studio.
-	/// When only one or neither platform is enabled this is treated as empty (repo root).
+	/// Read it through `effectiveMobileSubfolderPath`: with one platform or none it does not apply.
 	public var mobileSubfolderPath: String = ""
 	/// Where the Xcode project / Tuist manifest lives, shared by the iOS and macOS apps. Used by
 	/// Tuist, Xcode and Staging; shown in Settings as "Xcode Project Path" whenever `usesXcode`.
@@ -118,6 +118,12 @@ public nonisolated struct RepoGroupSettings: Codable, Equatable, Sendable {
 	/// shared Xcode project path apply.
 	public var usesXcode: Bool {
 		supportsIOS || supportsMacOS
+	}
+
+	/// The folder the built-in Terminal, Claude Code and Android Studio start in: the mobile
+	/// subfolder when the group builds both mobile apps, else empty (the repository's root).
+	public var effectiveMobileSubfolderPath: String {
+		supportsIOS && supportsAndroid ? mobileSubfolderPath : ""
 	}
 
 	/// The tab the create-worktree dialog opens on: the group's own pick, else `fallback` (the

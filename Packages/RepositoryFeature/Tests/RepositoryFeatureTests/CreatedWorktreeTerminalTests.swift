@@ -18,7 +18,7 @@ struct CreatedWorktreeTerminalTests {
 		let store = makeStore(groupCommand: "mise install")
 		await scanAlpha(store, worktrees: [])
 
-		await store.send(created("/repos/alpha-new", launch: .command("claude 'Work on MOB-1'")))
+		await create("/repos/alpha-new", launch: .command("claude 'Work on MOB-1'"), in: store)
 		#expect(store.state.terminalSessions.isEmpty)
 
 		await scanAlpha(store, worktrees: ["/repos/alpha-new"])
@@ -33,7 +33,7 @@ struct CreatedWorktreeTerminalTests {
 		let store = makeStore(groupCommand: "mise install")
 		await scanAlpha(store, worktrees: [])
 
-		await store.send(created("/repos/alpha-new", launch: .terminal))
+		await create("/repos/alpha-new", launch: .terminal, in: store)
 		await scanAlpha(store, worktrees: ["/repos/alpha-new"])
 
 		#expect(store.state.terminalSessions.map(\.startupCommand) == ["mise install"])
@@ -44,7 +44,7 @@ struct CreatedWorktreeTerminalTests {
 		let store = makeStore(groupCommand: "")
 		await scanAlpha(store, worktrees: [])
 
-		await store.send(created("/repos/alpha-new", launch: nil))
+		await create("/repos/alpha-new", launch: nil, in: store)
 		await scanAlpha(store, worktrees: ["/repos/alpha-new"])
 
 		#expect(store.state.terminalSessions.isEmpty)
@@ -56,7 +56,7 @@ struct CreatedWorktreeTerminalTests {
 		let store = makeStore(groupCommand: "")
 		await scanAlpha(store, worktrees: [])
 
-		await store.send(created("/repos/alpha-new", launch: .command("claude")))
+		await create("/repos/alpha-new", launch: .command("claude"), in: store)
 		await scanAlpha(store, worktrees: ["/repos/alpha-other"])
 		#expect(store.state.terminalSessions.isEmpty)
 
@@ -77,7 +77,7 @@ struct CreatedWorktreeTerminalTests {
 
 		let store = makeStore(groupCommand: "")
 		await scanAlpha(store, worktrees: [])
-		await store.send(created(link.appending(component: "wt").path, launch: .command("claude")))
+		await create(link.appending(component: "wt").path, launch: .command("claude"), in: store)
 		await scanAlpha(store, worktrees: [real.appending(component: "wt").path])
 
 		#expect(store.state.terminalSessions.count == 1)
@@ -105,8 +105,16 @@ struct CreatedWorktreeTerminalTests {
 	}
 
 	/// The header row reports the creation, as it does for the dialog on a group's root row.
-	private func created(_ path: String, launch: WorktreeTerminalLaunch?) -> RepositoryListReducer.Action {
-		.repositoryGroups(.element(id: "/repos/alpha", action: .header(.worktreeCreated(path: path, launch: launch))))
+	private func create(
+		_ path: String,
+		launch: WorktreeTerminalLaunch?,
+		in store: TestStoreOf<RepositoryListReducer>
+	) async {
+		await store.send(.repositoryGroups(.element(
+			id: "/repos/alpha",
+			action: .header(.delegate(.worktreeCreated(path: path, launch: launch)))
+		)))
+		await store.receive(\.repositoryGroups[id: "/repos/alpha"].rowDelegate)
 	}
 
 	private func scanAlpha(_ store: TestStoreOf<RepositoryListReducer>, worktrees: [String]) async {

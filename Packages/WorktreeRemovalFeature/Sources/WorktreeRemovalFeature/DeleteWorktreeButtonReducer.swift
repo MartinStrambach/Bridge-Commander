@@ -9,7 +9,8 @@ public struct DeleteWorktreeButtonReducer {
 	public struct State: Equatable {
 		let name: String
 		let path: String
-		let defaultBranch: String
+		/// The group's configured default branch, which a delete never removes. Empty = master/main.
+		public var defaultBranch: String
 		/// The group's repository, where git runs once the worktree's own folder is gone.
 		public var repositoryPath: String?
 		/// See `ScannedRepository.isFolderMissing`.

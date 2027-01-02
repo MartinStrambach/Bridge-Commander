@@ -103,6 +103,8 @@ struct RepositoryListRefreshTests {
 			id: "/repos/alpha",
 			action: .header(.didFetchYouTrack(nil, ticketId: nil))
 		)))
+		await store.receive(\.repositoryGroups[id: "/repos/alpha"].header.delegate.ticketFetched)
+		await store.receive(\.repositoryGroups[id: "/repos/alpha"].rowDelegate)
 
 		await clock.advance(by: .milliseconds(300))
 		await store.receive(\.performDebouncedSort)
@@ -127,11 +129,15 @@ struct RepositoryListRefreshTests {
 			id: "/repos/alpha",
 			action: .header(.didFetchYouTrack(nil, ticketId: nil))
 		)))
+		await store.receive(\.repositoryGroups[id: "/repos/alpha"].header.delegate.ticketFetched)
+		await store.receive(\.repositoryGroups[id: "/repos/alpha"].rowDelegate)
 		await clock.advance(by: .milliseconds(200))
 		await store.send(.repositoryGroups(.element(
 			id: "/repos/alpha",
 			action: .worktrees(.element(id: "/repos/alpha-one", action: .didFetchYouTrack(nil, ticketId: nil)))
 		)))
+		await store.receive(\.repositoryGroups[id: "/repos/alpha"].worktrees[id: "/repos/alpha-one"].delegate.ticketFetched)
+		await store.receive(\.repositoryGroups[id: "/repos/alpha"].rowDelegate)
 		await clock.advance(by: .milliseconds(300))
 
 		await store.receive(\.performDebouncedSort)
@@ -157,6 +163,8 @@ struct RepositoryListRefreshTests {
 			id: "/repos/alpha",
 			action: .header(.didFetchYouTrack(nil, ticketId: nil))
 		)))
+		await store.receive(\.repositoryGroups[id: "/repos/alpha"].header.delegate.ticketFetched)
+		await store.receive(\.repositoryGroups[id: "/repos/alpha"].rowDelegate)
 		await clock.advance(by: .seconds(1))
 
 		// Exhaustive: any `performDebouncedSort` reaching the queue fails here.

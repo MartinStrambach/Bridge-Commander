@@ -84,7 +84,7 @@ public struct GitActionsMenuReducer {
 		}
 
 		/// Updates the configured default branch and keeps the merge and checkout buttons in sync.
-		/// Called when group settings change (see RepositoryListReducer.applySettings).
+		/// Called when group settings change (the row's `apply(_:)`).
 		public mutating func setDefaultBranch(_ branch: String) {
 			defaultBranch = branch
 			mergeMasterButton.defaultBranch = branch

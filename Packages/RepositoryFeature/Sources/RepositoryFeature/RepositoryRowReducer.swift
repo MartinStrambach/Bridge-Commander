@@ -83,22 +83,9 @@ struct RepositoryRowReducer {
 		/// lands rather than alongside it under the branch the row knew before.
 		var isStashCheckPending = false
 
-		var supportsIOS: Bool
-		var supportsMacOS: Bool
-		var supportsAndroid: Bool
-		var supportsTuist: Bool
-		var supportsXcodeGen: Bool
-		/// Empty when not (supportsIOS && supportsAndroid). Passed to Terminal, Claude Code, Android Studio.
-		var mobileSubfolderPath: String
-		/// Passed to Tuist, XcodeGen and Xcode: the Xcode project path shared by the iOS and macOS apps.
-		var iosSubfolderPath: String
-		/// Regex for extracting ticket IDs from branch names. Empty = no ticket parsing.
-		var ticketIdRegex: String
-		/// Per-group YouTrack instance base URL. Empty = YouTrack integration off (no ticket
-		/// button, no issue fetch); ticket ID parsing itself stays governed by `ticketIdRegex`.
-		var youtrackBaseURL: String
-		/// Per-group configured default branch. Empty = master/main fallback.
-		var defaultBranch: String
+		/// The group's settings. `apply(_:)` is the only way to change them, because the ticket and
+		/// the row's buttons are made from them.
+		private(set) var settings: RepoGroupSettings
 
 		@Presents
 		var repositoryDetail: RepositoryDetail.State?
@@ -124,22 +111,16 @@ struct RepositoryRowReducer {
 			return BranchNameFormatter.format(branchName, ticketId: ticketId, branchNameRegex: regex)
 		}
 
-		/// The group builds an iOS or macOS app: the Xcode button and Tuist apply. Only iOS also
-		/// brings the simulator pane.
-		var usesXcode: Bool {
-			supportsIOS || supportsMacOS
-		}
-
 		/// The group builds a macOS app and no iOS one: Run starts it on this Mac, from the terminal
 		/// toolbar rather than the simulator pane.
 		var isMacOnly: Bool {
-			supportsMacOS && !supportsIOS
+			settings.supportsMacOS && !settings.supportsIOS
 		}
 
 		/// A ticket was extracted but the group has no YouTrack URL, so the integration this row
 		/// is configured for silently does nothing — surface that where the ticket button would be.
 		var showsMissingYouTrackURLWarning: Bool {
-			ticketId != nil && YouTrackURLBuilder.normalizedBase(youtrackBaseURL).isEmpty
+			ticketId != nil && YouTrackURLBuilder.normalizedBase(settings.youtrackBaseURL).isEmpty
 		}
 
 		init(
@@ -149,19 +130,7 @@ struct RepositoryRowReducer {
 			isWorktree: Bool = false,
 			repositoryPath: String? = nil,
 			isFolderMissing: Bool = false,
-			supportsIOS: Bool = false,
-			supportsMacOS: Bool = false,
-			supportsAndroid: Bool = false,
-			mobileSubfolderPath: String = "",
-			iosSubfolderPath: String = "",
-			supportsTuist: Bool = false,
-			supportsXcodeGen: Bool = false,
-			ticketIdRegex: String = "",
-			xcodeFilePreference: XcodeFilePreference = .auto,
-			supportsWeb: Bool = false,
-			webIndexPath: String = "",
-			defaultBranch: String = "",
-			youtrackBaseURL: String = ""
+			settings: RepoGroupSettings = RepoGroupSettings()
 		) {
 			self.id = path
 			self.path = path
@@ -171,17 +140,7 @@ struct RepositoryRowReducer {
 
 			self.branchName = branchName
 
-			let ticketId: String? =
-				if ticketIdRegex.isEmpty {
-					nil
-				}
-				else {
-					GitBranchDetector.extractTicketId(from: branchName ?? name, pattern: ticketIdRegex)
-				}
-			self.ticketId = ticketId
-			self.ticketIdRegex = ticketIdRegex
-			self.youtrackBaseURL = youtrackBaseURL
-			self.defaultBranch = defaultBranch
+			self.settings = settings
 			self.unstagedChangesCount = 0
 			self.stagedChangesCount = 0
 
@@ -189,44 +148,17 @@ struct RepositoryRowReducer {
 			self.commitsBehindCount = 0
 			self.hasRemoteBranch = true
 
-			self.supportsIOS = supportsIOS
-			self.supportsMacOS = supportsMacOS
-			self.supportsAndroid = supportsAndroid
-			self.supportsTuist = supportsTuist
-			self.supportsXcodeGen = supportsXcodeGen
-			self.mobileSubfolderPath = mobileSubfolderPath
-			self.iosSubfolderPath = iosSubfolderPath
-
-			self.xcodeButton = .init(
-				repositoryPath: path,
-				iosSubfolderPath: iosSubfolderPath,
-				xcodeFilePreference: xcodeFilePreference
-			)
-			self.tuistButton = .init(repositoryPath: path, iosSubfolderPath: iosSubfolderPath)
-			self.xcodeGenButton = .init(
-				repositoryPath: path,
-				iosSubfolderPath: iosSubfolderPath,
-				xcodeFilePreference: xcodeFilePreference
-			)
-			self.terminalButton = .init(repositoryPath: path, mobileSubfolderPath: mobileSubfolderPath)
-			self.claudeCodeButton = .init(repositoryPath: path, mobileSubfolderPath: mobileSubfolderPath)
-			self.androidStudioButton = .init(repositoryPath: path, mobileSubfolderPath: mobileSubfolderPath)
-			let issueURL = ticketId.flatMap { YouTrackURLBuilder.issueURL(baseURL: youtrackBaseURL, ticketId: $0) }
-			if let ticketId, let issueURL {
-				self.ticketButton = .init(ticketId: ticketId, ticketURL: issueURL)
-			}
-			if supportsWeb, !webIndexPath.isEmpty {
-				self.webButton = .init(repositoryPath: path, webIndexPath: webIndexPath)
-			}
-
-			self.shareButton = .init(
-				branchName: branchName ?? name,
-				ticketURL: issueURL ?? ""
-			)
+			self.xcodeButton = .init(repositoryPath: path, iosSubfolderPath: settings.iosSubfolderPath)
+			self.tuistButton = .init(repositoryPath: path, iosSubfolderPath: settings.iosSubfolderPath)
+			self.xcodeGenButton = .init(repositoryPath: path, iosSubfolderPath: settings.iosSubfolderPath)
+			self.terminalButton = .init(repositoryPath: path)
+			self.claudeCodeButton = .init(repositoryPath: path)
+			self.androidStudioButton = .init(repositoryPath: path)
+			self.shareButton = .init(branchName: branchName ?? name, ticketURL: "")
 			self.deleteWorktreeButton = .init(
 				name: branchName ?? name,
 				path: path,
-				defaultBranch: defaultBranch,
+				defaultBranch: settings.defaultBranch,
 				repositoryPath: repositoryPath,
 				isFolderMissing: isFolderMissing
 			)
@@ -236,17 +168,86 @@ struct RepositoryRowReducer {
 			self.gitActionsMenu = .init(
 				repositoryPath: path,
 				currentBranch: branchName ?? name,
-				defaultBranch: defaultBranch
+				defaultBranch: settings.defaultBranch
 			)
 			self.pullRequestMenu = .init(
 				path: path,
 				repositoryPath: repositoryPath ?? path,
 				checkout: .init(branch: branchName, isFolderMissing: isFolderMissing)
 			)
+			apply(settings)
+		}
+
+		/// Takes the group's settings over, to the buttons that work from them as well. The
+		/// initializer ends with it, so a new row and one whose settings changed come out the same.
+		mutating func apply(_ settings: RepoGroupSettings) {
+			self.settings = settings
+			updateTicket()
+
+			let xcodeFilePreference = XcodeFilePreference(settings.xcodeFilePreference)
+			xcodeButton.iosSubfolderPath = settings.iosSubfolderPath
+			xcodeButton.xcodeFilePreference = xcodeFilePreference
+			tuistButton.iosSubfolderPath = settings.iosSubfolderPath
+			xcodeGenButton.iosSubfolderPath = settings.iosSubfolderPath
+			xcodeGenButton.xcodeFilePreference = xcodeFilePreference
+
+			let mobileSubfolderPath = settings.effectiveMobileSubfolderPath
+			terminalButton.mobileSubfolderPath = mobileSubfolderPath
+			claudeCodeButton.mobileSubfolderPath = mobileSubfolderPath
+			androidStudioButton.mobileSubfolderPath = mobileSubfolderPath
+
+			webButton = settings.supportsWeb && !settings.webIndexPath.isEmpty
+				? .init(repositoryPath: path, webIndexPath: settings.webIndexPath)
+				: nil
+			gitActionsMenu.setDefaultBranch(settings.defaultBranch)
+			deleteWorktreeButton.defaultBranch = settings.defaultBranch
+		}
+
+		/// Reads the ticket out of the branch name (the folder's while HEAD is detached), for the
+		/// ticket button and the share text too. Without a YouTrack URL there is a ticket but no button.
+		mutating func updateTicket() {
+			ticketId = settings.ticketIdRegex.isEmpty
+				? nil
+				: GitBranchDetector.extractTicketId(from: branchName ?? name, pattern: settings.ticketIdRegex)
+			ticketButton = ticketId.flatMap { id in
+				YouTrackURLBuilder.issueURL(baseURL: settings.youtrackBaseURL, ticketId: id)
+					.map { TicketButtonReducer.State(ticketId: id, ticketURL: $0) }
+			}
+			shareButton.updateTicketURL(ticketButton?.ticketURL ?? "")
 		}
 	}
 
 	enum Action {
+		/// What the list has to do for the row. `RepoGroupReducer` passes it on with the row's path, so
+		/// the list acts on this alone and on none of the row's other actions.
+		@CasePathable
+		enum Delegate: Equatable {
+			/// Open the built-in terminal here.
+			case openTerminal
+			/// Open a new terminal tab here that types `command`, once.
+			case runInNewTerminalTab(command: String)
+			/// Start Claude on this in a background tab, if it still is due
+			/// (`PullRequestMenuReducer.State.startAutomaticFix`) and no Claude is at work here.
+			case automaticFixDue(DueFix)
+			/// Paste the notes into the Claude running here.
+			case sendNotesToClaude(messages: [String])
+			/// The host refused a change to the PR/MR. The list's to show: this row may be off screen, or
+			/// behind another repository's terminal, by the time the answer comes.
+			case pullRequestChangeFailed(title: String, message: String)
+			/// The git menu is up to date with the folder: after a status read, or when its poll saw a
+			/// merge end.
+			case gitStatusRead
+			/// YouTrack answered about the row's ticket, whose state may have changed.
+			case ticketFetched
+			/// Rescan the group, then open `path` in the built-in terminal when `launch` asks for it.
+			case worktreeCreated(path: String, launch: WorktreeTerminalLaunch?)
+			/// The worktree is gone, but its row has to stay until the user has read the warning.
+			/// `worktreeDeleted` follows then.
+			case worktreeDeletedWithWarning
+			case worktreeDeleted
+		}
+
+		case delegate(Delegate)
 		case onAppear
 		case refresh
 		/// Something the row shows changed on disk (`GitRepositoryWatcherClient`): a checkout in the
@@ -264,11 +265,8 @@ struct RepositoryRowReducer {
 		case openRepositoryDetail
 		case openTerminalForRepo
 		case pullRequestMenu(PullRequestMenuReducer.Action)
-		/// The list starts Claude on this in a background tab, if it still is due
-		/// (`PullRequestMenuReducer.State.startAutomaticFix`) and no Claude is at work here.
-		case automaticFixDue(DueFix)
-		/// The list opens a new terminal tab here that types `command`, once.
-		case runInNewTerminalTab(command: String)
+		/// The folder was read for this fix (`readFolder(beforeStarting:in:)`).
+		case didReadFolder(beforeStarting: DueFix)
 		case repositoryIconTapped
 		case repositoryDetail(PresentationAction<RepositoryDetail.Action>)
 		case gitGraph(PresentationAction<GitGraphReducer.Action>)
@@ -285,10 +283,6 @@ struct RepositoryRowReducer {
 		case deleteWorktreeButton(DeleteWorktreeButtonReducer.Action)
 		case createWorktreeButton(CreateWorktreeButtonReducer.Action)
 		case gitActionsMenu(GitActionsMenuReducer.Action)
-		case worktreeDeleted
-		/// The list rescans the group, then opens `path` in the built-in terminal when `launch`
-		/// asks for it.
-		case worktreeCreated(path: String, launch: WorktreeTerminalLaunch?)
 	}
 
 	private nonisolated enum CancelID: Hashable {
@@ -359,27 +353,28 @@ struct RepositoryRowReducer {
 			case .openRepositoryDetail:
 				state.repositoryDetail = RepositoryDetail.State(
 					repositoryPath: state.path,
-					iosSubfolderPath: state.iosSubfolderPath,
+					iosSubfolderPath: state.settings.iosSubfolderPath,
 					reviewTarget: state.reviewTarget
 				)
 				return .none
 
-			case .automaticFixDue:
+			case .openTerminalForRepo:
+				return .send(.delegate(.openTerminal))
+
+			case let .didReadFolder(fix):
 				state.fixAwaitingStatus = nil
-				return .none
+				return .send(.delegate(.automaticFixDue(fix)))
 
 			case let .pullRequestMenu(.delegate(action)):
 				switch action {
 				case let .claudeRequested(command):
-					return .send(.runInNewTerminalTab(command: command))
+					return .send(.delegate(.runInNewTerminalTab(command: command)))
 				case let .automaticFixDue(fix):
 					return readFolder(beforeStarting: fix, in: &state)
 				case .pullRequestOutdated:
 					return fetchPullRequest(for: state)
-				case .changeFailed:
-					// The list's to show: this row may be off screen, or behind another repository's
-					// terminal, by the time the answer comes.
-					return .none
+				case let .changeFailed(title, message):
+					return .send(.delegate(.pullRequestChangeFailed(title: title, message: message)))
 				}
 
 			case .repositoryIconTapped:
@@ -394,7 +389,7 @@ struct RepositoryRowReducer {
 			case let .gitGraph(.presented(.delegate(.worktreeCreated(path)))):
 				// The list rescans the group on this, which is what makes the new worktree's row
 				// appear. The rescan merges rows, so this one — and the open graph — survive it.
-				return .send(.worktreeCreated(path: path, launch: nil))
+				return .send(.delegate(.worktreeCreated(path: path, launch: nil)))
 
 			case .onAppear:
 				guard !state.isLoaded else {
@@ -446,11 +441,11 @@ struct RepositoryRowReducer {
 				state.ticketState = details?.ticketState
 				state.youtrackButton = makeYouTrackButton(
 					ticketId: state.ticketId,
-					baseURL: state.youtrackBaseURL,
+					baseURL: state.settings.youtrackBaseURL,
 					details: details,
 					existing: state.youtrackButton
 				)
-				return .none
+				return .send(.delegate(.ticketFetched))
 
 			case let .didFetchPullRequest(details, branch):
 				// Same for a PR answer about a branch the row has left.
@@ -481,14 +476,16 @@ struct RepositoryRowReducer {
 				// refreshing immediately would rebuild the rows and destroy the
 				// alert before the user can read it.
 				case .didRemoveSuccessfully, .removalWarningAlert(.dismiss):
-					return .send(.worktreeDeleted)
+					return .send(.delegate(.worktreeDeleted))
+				case .didRemoveSuccessfullyWithWarning:
+					return .send(.delegate(.worktreeDeletedWithWarning))
 				default:
 					return .none
 				}
 
 			case let .createWorktreeButton(action):
 				if case let .didCreateSuccessfully(_, _, worktreePath, launch) = action {
-					return .send(.worktreeCreated(path: worktreePath, launch: launch))
+					return .send(.delegate(.worktreeCreated(path: worktreePath, launch: launch)))
 				}
 				return .none
 
@@ -508,6 +505,11 @@ struct RepositoryRowReducer {
 				     .stashButton(.stashPopCompleted):
 					return .send(.refresh)
 
+				case .didCheckGitStatus:
+					// Comes after each status read, once the row took the status in, and from the menu's own
+					// poll when a merge ends in between. The menu has run by now either way.
+					return .send(.delegate(.gitStatusRead))
+
 				default:
 					return .none
 				}
@@ -521,6 +523,9 @@ struct RepositoryRowReducer {
 				// Re-read the issue: the state chip and the set of reachable transitions both
 				// changed, and only YouTrack knows the new ones.
 				return fetchYouTrack(for: state)
+
+			case let .repositoryDetail(.presented(.delegate(.sendNotesToClaude(_, messages)))):
+				return .send(.delegate(.sendNotesToClaude(messages: messages)))
 
 			case .repositoryDetail(.dismiss):
 				// Refresh when detail view is closed to pick up any staging changes
@@ -650,10 +655,9 @@ struct RepositoryRowReducer {
 		state.branchName = branch
 		state.detachedHead = status.isDetached ? status.headOid : nil
 		state.headCommit = status.headOid
-		let newTicketId = state.ticketIdRegex.isEmpty
-			? nil
-			: GitBranchDetector.extractTicketId(from: branch ?? state.name, pattern: state.ticketIdRegex)
-		if newTicketId != state.ticketId {
+		let previousTicketId = state.ticketId
+		state.updateTicket()
+		if state.ticketId != previousTicketId {
 			state.androidCR = nil
 			state.iosCR = nil
 			state.androidReviewerName = nil
@@ -661,12 +665,6 @@ struct RepositoryRowReducer {
 			state.ticketState = nil
 			state.youtrackButton = nil
 		}
-		state.ticketId = newTicketId
-		state.ticketButton = newTicketId.flatMap { id in
-			YouTrackURLBuilder.issueURL(baseURL: state.youtrackBaseURL, ticketId: id)
-				.map { TicketButtonReducer.State(ticketId: id, ticketURL: $0) }
-		}
-		state.shareButton.updateTicketURL(state.ticketButton?.ticketURL ?? "")
 		state.unstagedChangesCount = unstaged
 		state.stagedChangesCount = staged
 		state.gitActionsMenu.setCurrentBranch(branch ?? state.name)
@@ -745,7 +743,7 @@ struct RepositoryRowReducer {
 					: .didFetchStatusAfterChangeOnDisk(info, operation)
 			)
 			if let fix {
-				await send(.automaticFixDue(fix))
+				await send(.didReadFolder(beforeStarting: fix))
 			}
 		}
 		.cancellable(id: CancelID.statusFetch(state.path), cancelInFlight: true)
@@ -759,7 +757,7 @@ struct RepositoryRowReducer {
 		let cancelID = CancelID.youTrackFetch(state.path)
 		// No configured instance = integration disabled; report nil so stale CR
 		// state and the state menu clear on the next refresh.
-		let baseURL = YouTrackURLBuilder.normalizedBase(state.youtrackBaseURL)
+		let baseURL = YouTrackURLBuilder.normalizedBase(state.settings.youtrackBaseURL)
 		guard let ticketId = state.ticketId, !baseURL.isEmpty else {
 			return .merge(
 				.cancel(id: cancelID),
@@ -801,7 +799,7 @@ struct RepositoryRowReducer {
 		.run { [
 			path = afterFailedStatus ? state.repositoryPath ?? state.path : state.path,
 			branchName = state.branchName,
-			defaultBranch = state.defaultBranch
+			defaultBranch = state.settings.defaultBranch
 		] send in
 			// A detached HEAD has no branch a PR could come from.
 			guard
