@@ -21,7 +21,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 log_dir="${TMPDIR:-/tmp}/bridge-commander-check"
 mkdir -p "$log_dir"
 
-diagnostic='^/[^:]+:[0-9]+:([0-9]+:)? (error|warning): '
+diagnostic="^/[^:]+:[0-9]+:([0-9]+:)? (error|warning): |^error: '[^']+' is missing a dependency on "
 
 all_packages() {
   for manifest in Packages/*/Package.swift; do
@@ -120,7 +120,7 @@ log="$log_dir/test.log"
 results="$log_dir/test.xcresult"
 rm -rf "$results"
 
-# The skip flags are explained in scripts/build.sh.
+# The skip flags and the build setting are explained in scripts/build.sh.
 xcodebuild test \
   -project BridgeCommander.xcodeproj \
   -scheme BridgeCommander \
@@ -129,6 +129,7 @@ xcodebuild test \
   -skipMacroValidation \
   -skipPackagePluginValidation \
   -resultBundlePath "$results" \
+  DIAGNOSE_MISSING_TARGET_DEPENDENCIES=YES_ERROR \
   "${only_testing[@]}" >"$log" 2>&1
 status=$?
 # swift colours its diagnostics even into a file; strip the colours and links.

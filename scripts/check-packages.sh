@@ -7,7 +7,6 @@
 #   - every test target's folder exists (SwiftPM otherwise reports
 #     "overlapping sources")
 #   - every test target is in the test plan `make test` and Xcode's ⌘U run
-#   - it imports only modules its manifest reaches (scripts/check-imports.py)
 # Prints one line per problem and exits non-zero if there is any.
 
 set -uo pipefail
@@ -48,8 +47,6 @@ for manifest in Packages/*/Package.swift; do
       problem "$name: test target $test_target is not in $test_plan, so its tests never run. Add it in Xcode (Product > Test Plan > Edit Test Plan), or copy another target's entry"
   done
 done
-
-python3 scripts/check-imports.py || problems=$((problems + 1))
 
 if [[ $problems -eq 0 ]]; then
   echo "Packages: ok"

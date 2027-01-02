@@ -15,6 +15,10 @@ log="$log_dir/app-build.log"
 # -skipMacroValidation / -skipPackagePluginValidation: a command-line build cannot
 # answer Xcode's "Trust & Enable" prompt for the TCA/Dependencies macros or
 # SwiftTerm's build plugin.
+# DIAGNOSE_MISSING_TARGET_DEPENDENCIES: fail when a package imports a module its
+# manifest does not reach. All packages build into one folder, so such an import
+# compiles whenever something else built the module first. Passed here because
+# packages do not inherit the project's build settings.
 xcodebuild \
   -project BridgeCommander.xcodeproj \
   -scheme BridgeCommander \
@@ -22,6 +26,7 @@ xcodebuild \
   -destination 'platform=macOS' \
   -skipMacroValidation \
   -skipPackagePluginValidation \
+  DIAGNOSE_MISSING_TARGET_DEPENDENCIES=YES_ERROR \
   "$@" \
   build >"$log" 2>&1
 status=$?
@@ -30,11 +35,12 @@ perl -pi -e 's/\e\[[0-9;]*m//g; s/\e\]8;;.*?\e\\//g' "$log"
 
 # Compiler diagnostics only: "/path/File.swift:12:5: error: …". Matching on the
 # path prefix keeps out build-plugin descriptions and linkd noise that merely
-# contain "error".
-grep -E '^/[^:]+:[0-9]+:([0-9]+:)? (error|warning): ' "$log" | sort -u
+# contain "error". A missing dependency is reported without a path.
+missing_dependency="^error: '[^']+' is missing a dependency on "
+grep -E "^/[^:]+:[0-9]+:([0-9]+:)? (error|warning): |$missing_dependency" "$log" | sort -u
 grep -E '^\*\* BUILD (SUCCEEDED|FAILED) \*\*' "$log" | tail -1
 
-if [[ $status -ne 0 ]] && ! grep -qE '^/[^:]+:[0-9]+:([0-9]+:)? error: ' "$log"; then
+if [[ $status -ne 0 ]] && ! grep -qE "^/[^:]+:[0-9]+:([0-9]+:)? error: |$missing_dependency" "$log"; then
   # Failed without a compiler error (package resolution, signing, macro trust):
   # show the end of the log, where xcodebuild says why.
   echo "--- last lines of $log"
