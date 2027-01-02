@@ -62,7 +62,7 @@ TCA throughout. Dependencies are `@DependencyClient` structs of closures, confor
 ## Common Tasks
 
 **New Button:**
-- A tool button or generator menu (an IDE, a build tool) goes in `Packages/ActionButtons/Sources/ActionButtons/` as `XxxButtonReducer.swift` + `XxxButtonView.swift`, public like its neighbours (see `Packages/ActionButtons/README.md`); any other row button in `Packages/RepositoryFeature/Sources/RepositoryFeature/`
+- A tool button or generator menu (an IDE, a build tool) goes in `Packages/ActionButtons/Sources/ActionButtons/` as `XxxButtonReducer.swift` + `XxxButtonView.swift`, public like its neighbours (see `Packages/ActionButtons/README.md`); any other row button in `Packages/RepositoryFeature/Sources/RepositoryFeature/Row/`
 - If it goes in the row's action bar: add a `RepositoryRowItem` case (`AppSettings/RepositoryRowLayout.swift`), render it in `RepositoryRowView`'s item switch and in `RepositoryRowMoreMenu.swift` (see `Packages/RepositoryFeature/README.md`)
 
 **New Git Operation:**

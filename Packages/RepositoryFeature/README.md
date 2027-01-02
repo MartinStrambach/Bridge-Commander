@@ -4,6 +4,20 @@ Repository list/row views and reducers (top-level feature).
 
 Design notes and gotchas for this package. Project-wide conventions are in the root `CLAUDE.md`.
 
+## Folders
+
+- `List/`: the list, its groups and sections, filters and sorting
+- `Row/`: one repository's or worktree's row
+- `Terminal/`: the terminal panel, its sidebar and its tabs
+- `Shared/`: what both the rows and the terminal panel use
+- At the top level only `RepositoriesView`, the package's entry point
+
+`Row/` and `Terminal/` are meant to become packages that know nothing of each other, with the list putting them together. So `Row/` uses nothing from the other two, and `Terminal/` should gain no new use of `List/`; what both rows and terminal need goes in `Shared/`. The compiler does not check this while they are one module.
+
+`Terminal/` is not there yet. Its toolbar and sidebar scope the row's own store, which stays the way to show a row's state there until the split. It also still uses the list for the sidebar's groups, the filter of automatic runs (`TerminalFilter.swift`) and the idle tabs.
+
+The tests are sorted the same way, by what they are about rather than by the reducer they run: most tests of the terminal run the whole list.
+
 ## Notes
 
 - `RepositoryListReducer` / `RepositoryListView` — main list state. The header's ✕ removes every tracked repository, so it asks first (`removeAllRepositoriesAlert`); until 2026-12-30 one click emptied the list and lost its order
