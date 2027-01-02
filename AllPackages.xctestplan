@@ -1,0 +1,191 @@
+{
+  "configurations" : [
+    {
+      "id" : "6E0F6B0B-2F0C-4B5E-9B43-6C1B7A0D5E21",
+      "name" : "Default",
+      "options" : {}
+    }
+  ],
+  "defaultOptions" : {
+    "codeCoverage" : false
+  },
+  "testTargets" : [
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Packages/ActionButtons",
+        "identifier" : "ActionButtonsTests",
+        "name" : "ActionButtonsTests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Packages/ActivityLog",
+        "identifier" : "ActivityLogTests",
+        "name" : "ActivityLogTests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Packages/AppSettings",
+        "identifier" : "AppSettingsTests",
+        "name" : "AppSettingsTests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Packages/AppUI",
+        "identifier" : "AppUITests",
+        "name" : "AppUITests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Packages/ClaudeCode",
+        "identifier" : "ClaudeCodeTests",
+        "name" : "ClaudeCodeTests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Packages/CloneRepositoryFeature",
+        "identifier" : "CloneRepositoryFeatureTests",
+        "name" : "CloneRepositoryFeatureTests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Packages/CreateWorktreeFeature",
+        "identifier" : "CreateWorktreeFeatureTests",
+        "name" : "CreateWorktreeFeatureTests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Packages/GitActionsMenu",
+        "identifier" : "GitActionsMenuTests",
+        "name" : "GitActionsMenuTests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Packages/GitCore",
+        "identifier" : "GitCoreTests",
+        "name" : "GitCoreTests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Packages/GitGraphFeature",
+        "identifier" : "GitGraphFeatureTests",
+        "name" : "GitGraphFeatureTests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Packages/GitHosting",
+        "identifier" : "GitHostingTests",
+        "name" : "GitHostingTests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Packages/KeychainStorage",
+        "identifier" : "KeychainStorageTests",
+        "name" : "KeychainStorageTests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Packages/ProcessExecution",
+        "identifier" : "ProcessExecutionTests",
+        "name" : "ProcessExecutionTests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Packages/PullRequestMenu",
+        "identifier" : "PullRequestMenuTests",
+        "name" : "PullRequestMenuTests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Packages/RepositoryFeature",
+        "identifier" : "RepositoryFeatureTests",
+        "name" : "RepositoryFeatureTests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Packages/Settings",
+        "identifier" : "SettingsTests",
+        "name" : "SettingsTests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Packages/SimulatorFeature",
+        "identifier" : "SimulatorFeatureTests",
+        "name" : "SimulatorFeatureTests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Packages/StagingFeature",
+        "identifier" : "StagingFeatureTests",
+        "name" : "StagingFeatureTests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Packages/TerminalFeature",
+        "identifier" : "TerminalFeatureTests",
+        "name" : "TerminalFeatureTests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Packages/ToolsIntegration",
+        "identifier" : "ToolsIntegrationTests",
+        "name" : "ToolsIntegrationTests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Packages/WorktreeRemovalFeature",
+        "identifier" : "WorktreeRemovalFeatureTests",
+        "name" : "WorktreeRemovalFeatureTests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Packages/YouTrackMenu",
+        "identifier" : "YouTrackMenuTests",
+        "name" : "YouTrackMenuTests"
+      }
+    }
+  ],
+  "version" : 1
+}

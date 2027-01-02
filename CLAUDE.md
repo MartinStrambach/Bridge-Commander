@@ -77,6 +77,7 @@ TCA throughout. Dependencies are `@DependencyClient` structs of closures, confor
 **New Package:**
 - Start from a small package's `Package.swift` (e.g. `Packages/YouTrackMenu/Package.swift`): it carries the closing settings loop and the TCA deprecation traits. Create `Tests/<Name>Tests/` before declaring the test target, and add a `README.md`
 - In Xcode, drag `Packages/<Name>` into the project's Packages group (and add its product to the app target if the app links it)
+- Add its test target to `AllPackages.xctestplan`
 - `scripts/check-packages.sh` (part of `make check`) lists whatever is still missing
 
 **Key Files:**
@@ -100,9 +101,9 @@ TCA throughout. Dependencies are `@DependencyClient` structs of closures, confor
 
 ## Build, Test & Run
 
-**`make check` before calling a change done.** It checks the package setup, the docs and the history for secrets, builds the app, and tests the packages changed since `origin/main` plus the packages that depend on one whose public API changed. Each step prints only errors, failures and a result line; full logs go to `$TMPDIR/bridge-commander-check/`. The steps also run alone:
+**`make check` before calling a change done.** It checks the package setup, the docs and the history for secrets, builds the app, and tests the packages changed since `origin/main` plus the packages that depend on one whose public API changed. Each step prints only errors, failures and a result line; full logs go to `$TMPDIR/bridge-commander-check/<worktree folder>/`. The steps also run alone:
 - `make build`: the app, Debug (`scripts/build.sh`; extra arguments go to `xcodebuild`)
-- `make test`: the changed packages, and the dependents of those whose public API changed (`scripts/changed-api.py` compares the declarations with the merge base) or whose internals their tests import with `@testable`; `make test PKG=all`, or `PKG="GitCore AppUI"`. It runs TerminalFeature through `xcodebuild test`, because `swift test` cannot build SwiftTerm's Metal shader
+- `make test`: the changed packages, and the dependents of those whose public API changed (`scripts/changed-api.py` compares the declarations with the merge base) or whose internals their tests import with `@testable`; `make test PKG=all`, or `PKG="GitCore AppUI"`. All of them run through the scheme's test plan, `AllPackages.xctestplan` (⌘U in Xcode), in the app's DerivedData, so dependencies are built once; `test.xcresult` beside the logs holds the details
 - `scripts/check-packages.sh` and `scripts/check-docs.py`. The second fails when a backticked name in CLAUDE.md, CODING_STANDARDS.md or a README is gone from the code, or when this file grows past its line budget
 - `make secrets`: Betterleaks over the branch's whole history (`scripts/check-secrets.sh`). The pre-push hook (`make hooks`, once per clone) and the Secrets workflow run the same script. On a finding, take the secret out of the commit that added it; never push with `--no-verify`. Only a value that is not a secret goes in `.betterleaksignore`
 

@@ -32,6 +32,12 @@ struct ActivityLogTests {
 	}
 
 	@Test
+	func testRunsLeaveNoSharedLog() {
+		#expect(ActivityLog.isTestRunner(bundleIdentifier: Bundle.main.bundleIdentifier))
+		#expect(!ActivityLog.isTestRunner(bundleIdentifier: "com.bridgecommander.BridgeCommander"))
+	}
+
+	@Test
 	func exportHoldsRecordedEntriesAfterAHeader() async {
 		let log = makeLog()
 		log.record(.network, "GET https://example.com → 200 in 12 ms")

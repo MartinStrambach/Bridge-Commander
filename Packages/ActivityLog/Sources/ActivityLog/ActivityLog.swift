@@ -23,9 +23,12 @@ public nonisolated enum ActivityLogCategory: String, Sendable {
 /// becomes the previous one (replacing the one before) and a new file starts, so the log never
 /// holds more than about twice the cap.
 public nonisolated final class ActivityLog: Sendable {
-	/// Writes nothing in a process without a bundle identifier — a package's `swift test`, whose
-	/// git commands would otherwise leave a log in Application Support on every run.
-	public static let shared = ActivityLog(directory: defaultDirectory, isEnabled: Bundle.main.bundleIdentifier != nil)
+	/// Writes nothing in a test run, whose git commands would otherwise leave a log in
+	/// Application Support every time.
+	public static let shared = ActivityLog(
+		directory: defaultDirectory,
+		isEnabled: !isTestRunner(bundleIdentifier: Bundle.main.bundleIdentifier)
+	)
 
 	/// User defaults key of Settings' "Record read-only git commands" toggle. Read on every git
 	/// command rather than observed, so this package needs no Sharing dependency.
@@ -65,6 +68,12 @@ public nonisolated final class ActivityLog: Sendable {
 		return appSupport
 			.appending(component: Bundle.main.bundleIdentifier ?? "BridgeCommander")
 			.appending(component: "Logs")
+	}
+
+	/// Whether the process with this bundle identifier runs tests: Xcode's runner has one of its
+	/// own, `swift test`'s has none.
+	static func isTestRunner(bundleIdentifier: String?) -> Bool {
+		bundleIdentifier == nil || bundleIdentifier == "com.apple.dt.xctest.tool"
 	}
 
 	// MARK: - Recording

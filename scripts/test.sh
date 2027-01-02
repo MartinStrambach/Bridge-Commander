@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Run package tests, several packages at once, and print only failures and a
-# one-line result per package. Full logs are kept per package.
+# Run package tests through the app scheme's test plan (AllPackages.xctestplan) and
+# print only failures and a one-line result per package. The full log and the result
+# bundle (open it in Xcode) are kept.
 #
 # Usage:
 #   scripts/test.sh                 packages changed since origin/main (committed,
@@ -10,50 +11,19 @@
 #   scripts/test.sh all             every package
 #   scripts/test.sh GitCore AppUI   just these
 #
-# TerminalFeature goes through `xcodebuild test`: `swift test` cannot compile
-# SwiftTerm's Metal shader (see Packages/TerminalFeature/README.md).
+# One xcodebuild run in the app's DerivedData rather than a `swift test` per package:
+# that way the dependencies are built once, and the app build's products are reused.
 
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-log_dir="${TMPDIR:-/tmp}/bridge-commander-check"
+# A folder per worktree: checks often run in several at once.
+log_dir="${TMPDIR:-/tmp}/bridge-commander-check/$(basename "$PWD")"
 mkdir -p "$log_dir"
 
-diagnostic='^/[^:]+:[0-9]+:([0-9]+:)? (error|warning): '
-
-# Runs one package's tests; called through xargs below.
-if [[ "${1:-}" == "--one" ]]; then
-  name="$2"
-  log="$log_dir/test-$name.log"
-  if [[ ! -d "Packages/$name/Tests" ]]; then
-    echo "skip $name (no tests)"
-    exit 0
-  fi
-  if [[ "$name" == "TerminalFeature" ]]; then
-    (cd "Packages/$name" && xcodebuild test -scheme "$name" -destination 'platform=macOS' \
-      -skipPackagePluginValidation) >"$log" 2>&1
-  else
-    swift test --package-path "Packages/$name" >"$log" 2>&1
-  fi
-  status=$?
-  # swift colours its diagnostics even into a file; strip the colours and links.
-  perl -pi -e 's/\e\[[0-9;]*m//g; s/\e\]8;;.*?\e\\//g' "$log"
-  summary=$(grep -E 'Test run with [0-9]+ tests?' "$log" | tail -1 | sed -E 's/^[^A-Za-z]*//')
-  if [[ $status -eq 0 ]]; then
-    echo "ok   $name${summary:+ — $summary}"
-  else
-    echo "FAIL $name${summary:+ — $summary} (log: $log)"
-    # Compiler diagnostics, then Swift Testing / XCTest failures.
-    { grep -E "$diagnostic" "$log" | sort -u
-      grep -E '✘ Test .*(recorded an issue|failed)|error: -\[' "$log"
-    } | head -40 | sed 's/^/     /'
-    if ! grep -qE "$diagnostic|✘ Test" "$log"; then
-      grep -v '^\s*$' "$log" | tail -15 | sed 's/^/     /'
-    fi
-  fi
-  exit $status
-fi
+missing_dependency="^error: '[^']+' is missing a dependency on "
+diagnostic="^/[^:]+:[0-9]+:([0-9]+:)? (error|warning): |$missing_dependency"
 
 all_packages() {
   for manifest in Packages/*/Package.swift; do
@@ -128,14 +98,56 @@ else
   packages="$*"
 fi
 
-# RepositoryFeature takes the longest. Started from the middle of the list, it ran on alone
-# after the others were done, so start it first.
-case " $packages " in
-  *" RepositoryFeature "*)
-    packages="RepositoryFeature $(echo " $packages " | sed 's/ RepositoryFeature / /')"
-    ;;
-esac
+only_testing=()
+targets=()
+for name in $packages; do
+  manifest="Packages/$name/Package.swift"
+  if [[ ! -f "$manifest" ]]; then
+    echo "No package named $name"
+    exit 1
+  fi
+  package_targets=$(perl -0777 -ne 'print "$1\n" while /\.testTarget\(\s*name:\s*"([^"]+)"/g' "$manifest")
+  if [[ -z "$package_targets" ]]; then
+    echo "skip $name (no tests)"
+  fi
+  for target in $package_targets; do
+    only_testing+=("-only-testing:$target")
+    targets+=("$name/$target")
+  done
+done
+[[ ${#targets[@]} -eq 0 ]] && exit 0
 
 echo "Testing:$(echo " $packages" | tr -s ' ')"
-# Four at a time: each package builds its own copy of the dependencies.
-echo $packages | tr ' ' '\n' | grep -v '^$' | xargs -P 4 -I{} bash "${BASH_SOURCE[0]}" --one {}
+log="$log_dir/test.log"
+results="$log_dir/test.xcresult"
+rm -rf "$results"
+
+# The skip flags and the build setting are explained in scripts/build.sh.
+xcodebuild test \
+  -project BridgeCommander.xcodeproj \
+  -scheme BridgeCommander \
+  -testPlan AllPackages \
+  -destination 'platform=macOS' \
+  -skipMacroValidation \
+  -skipPackagePluginValidation \
+  -resultBundlePath "$results" \
+  DIAGNOSE_MISSING_TARGET_DEPENDENCIES=YES_ERROR \
+  "${only_testing[@]}" >"$log" 2>&1
+status=$?
+# swift colours its diagnostics even into a file; strip the colours and links.
+perl -pi -e 's/\e\[[0-9;]*m//g; s/\e\]8;;.*?\e\\//g' "$log"
+
+grep -E "$diagnostic" "$log" | sort -u | head -40
+python3 scripts/test-report.py "$results" "${targets[@]}"
+report=$?
+
+if [[ $status -ne 0 ]] && ! grep -qE "^/[^:]+:[0-9]+:([0-9]+:)? error: |$missing_dependency|^Test case .* failed" "$log"; then
+  # Failed without a compiler error or a failed test (package resolution, a locked
+  # build database, a runner that died): show the end of the log, where xcodebuild
+  # says why.
+  echo "--- last lines of $log"
+  grep -v '^\s*$' "$log" | tail -15
+fi
+
+echo "Full log: $log"
+[[ $status -eq 0 && $report -eq 0 ]]
