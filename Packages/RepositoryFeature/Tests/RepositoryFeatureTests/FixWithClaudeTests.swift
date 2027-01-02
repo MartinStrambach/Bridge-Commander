@@ -26,7 +26,7 @@ struct FixWithClaudeTests {
 		await store.send(tapped([.unresolvedDiscussions]))
 		await store.skipReceivedActions()
 
-		let sessions = store.state.terminalSessions
+		let sessions = store.state.terminals.sessions
 		#expect(sessions.count == 2)
 		let tab = try #require(sessions.last)
 		#expect(tab.repositoryPath == "/repos/alpha-fix")
@@ -35,7 +35,7 @@ struct FixWithClaudeTests {
 		#expect(tab.startupCommand?.hasPrefix("claude 'The merge request \(mergeRequest) ") == true)
 		#expect(tab.startupCommand?.contains("review discussions") == true)
 		#expect(tab.startupCommand?.contains("pipeline") == false)
-		#expect(store.state.terminalLayout?.activeSessionId == tab.id)
+		#expect(store.state.terminals.activeSessionId == tab.id)
 	}
 
 	@Test("the main checkout's tab opens in it, also when the group was added by a linked worktree's path")
@@ -47,8 +47,8 @@ struct FixWithClaudeTests {
 		await store.send(.repositoryGroups(.element(id: "/repos/alpha", action: .header(.pullRequestMenu(.fixWithClaudeTapped([.conflicts]))))))
 		await store.skipReceivedActions()
 
-		#expect(store.state.terminalSessions.map(\.repositoryPath) == ["/repos/alpha-main"])
-		#expect(store.state.terminalSessions.map(\.startingDirectory) == ["/repos/alpha-main"])
+		#expect(store.state.terminals.sessions.map(\.repositoryPath) == ["/repos/alpha-main"])
+		#expect(store.state.terminals.sessions.map(\.startingDirectory) == ["/repos/alpha-main"])
 	}
 
 	@Test("a problem that is gone by the time it is chosen opens nothing")
@@ -58,7 +58,7 @@ struct FixWithClaudeTests {
 		await store.send(tapped([.conflicts]))
 		await store.skipReceivedActions(strict: false)
 
-		#expect(store.state.terminalSessions.isEmpty)
+		#expect(store.state.terminals.sessions.isEmpty)
 		#expect(store.state.terminalLayout == nil)
 	}
 
@@ -83,9 +83,10 @@ struct FixWithClaudeTests {
 
 		await store.send(tapped([.conflicts]))
 		await store.skipReceivedActions()
-		await store.send(.terminalLayout(.retryTab(sessionId: tab.id)))
+		await store.send(.terminals(.retryTab(sessionId: tab.id)))
+		await store.receive(\.terminals.sessionBuilt)
 
-		let retried = store.state.terminalSessions.first
+		let retried = store.state.terminals.sessions.first
 		#expect(retried?.id != tab.id)
 		#expect(retried?.startupCommand == "claude 'fix'")
 		#expect(retried?.runsCommandOnce == true)
@@ -134,12 +135,14 @@ struct FixWithClaudeTests {
 				settings: RepoGroupSettings()
 			),
 		]
-		state.terminalSessions = sessions
+		state.terminals.sessions = sessions
 		let store = TestStore(initialState: state) {
 			RepositoryListReducer()
 		} withDependencies: {
 			$0[TerminalNotificationClient.self].post = { content in posted.withValue { $0.append(content.sessionId) } }
 			$0[TerminalNotificationClient.self].remove = { _ in }
+			$0[TerminalPanesClient.self].kill = { _ in }
+			$0.uuid = .incrementing
 		}
 		store.exhaustivity = .off
 		return store

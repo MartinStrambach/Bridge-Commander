@@ -63,7 +63,7 @@ struct ClaudePasteTests {
 		}
 
 		func close() {
-			store.killSessions(notIn: [])
+			store.killAllSessions()
 			try? FileManager.default.removeItem(at: directory)
 		}
 	}

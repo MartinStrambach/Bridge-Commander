@@ -26,6 +26,7 @@ let package = Package(
 			dependencies: [
 				"TerminalFeature",
 				.product(name: "ClaudeCode", package: "ClaudeCode"),
+				.product(name: "IdentifiedCollections", package: "swift-identified-collections"),
 				.product(name: "SwiftTerm", package: "SwiftTerm"),
 			]
 		),

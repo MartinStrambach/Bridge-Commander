@@ -13,7 +13,7 @@ struct BackgroundTerminalStarterTests {
 		let terminalViewStore = TerminalViewStore(shellExecutable: "/bin/cat", shellArguments: [])
 		let oneTime = TerminalSession(repositoryPath: "/", startupCommand: "claude 'fix'", runsCommandOnce: true)
 		let restored = TerminalSession(repositoryPath: "/", startupCommand: "claude")
-		defer { terminalViewStore.killSessions(notIn: []) }
+		defer { terminalViewStore.killAllSessions() }
 
 		let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100), styleMask: [], backing: .buffered, defer: false)
 		window.contentView = NSHostingView(rootView: BackgroundTerminalStarter(

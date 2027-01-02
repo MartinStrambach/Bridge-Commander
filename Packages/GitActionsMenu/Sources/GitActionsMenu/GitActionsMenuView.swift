@@ -166,23 +166,34 @@ private struct GitActionsMenuPresentations: ViewModifier {
 	@Bindable
 	var store: StoreOf<GitActionsMenuReducer>
 
+	/// Off under the repository list while the terminal panel covers it: the panel's toolbar
+	/// shows the same store, and one alert or dialog bound by two presenters is shown twice.
+	@Environment(\.presentsButtonAlerts)
+	private var presentsAlerts
+
 	func body(content: Content) -> some View {
 		content
 			.scrollableAlert(
-				store.alert,
+				presentsAlerts ? store.alert : nil,
 				onDismiss: { store.send(.alertDismissed) },
 				onAction: { store.send(.alertActionTapped) }
 			)
 			.confirmationDialog(
-				$store.scope(\.discardButton.$confirmationDialog, action: \.discardButton.confirmationDialog)
+				presentsAlerts
+					? $store.scope(\.discardButton.$confirmationDialog, action: \.discardButton.confirmationDialog)
+					: .constant(nil)
 			)
 			// Presented here rather than on the menu item, for the same reason as the discard
 			// dialog above: dialogs attached inside a macOS `Menu` do not present reliably.
 			.confirmationDialog(
-				$store.scope(\.stashButton.$confirmationDialog, action: \.stashButton.confirmationDialog)
+				presentsAlerts
+					? $store.scope(\.stashButton.$confirmationDialog, action: \.stashButton.confirmationDialog)
+					: .constant(nil)
 			)
 			.confirmationDialog(
-				$store.scope(\.abortButton.$confirmationDialog, action: \.abortButton.confirmationDialog)
+				presentsAlerts
+					? $store.scope(\.abortButton.$confirmationDialog, action: \.abortButton.confirmationDialog)
+					: .constant(nil)
 			)
 	}
 }

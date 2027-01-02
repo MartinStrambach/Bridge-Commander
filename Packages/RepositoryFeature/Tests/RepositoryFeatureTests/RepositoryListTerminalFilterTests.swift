@@ -137,7 +137,7 @@ struct RepositoryListTerminalFilterTests {
 			return session
 		}
 		var state = RepositoryListReducer.State()
-		state.terminalSessions = [
+		state.terminals.sessions = [
 			session("/shell"), session("/mixed"), session("/mixed", .finished),
 			session("/taken", .takenOver), session("/dead", .finished, .failed("exited")),
 		]

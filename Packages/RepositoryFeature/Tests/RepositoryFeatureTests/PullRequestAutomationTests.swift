@@ -73,7 +73,7 @@ struct AutomaticFixTests {
 	private func makeStore(
 		_ row: RepositoryRowReducer.State,
 		sessions: IdentifiedArrayOf<TerminalSession> = [],
-		terminalLayout: TerminalLayoutReducer.State? = nil,
+		shown: TerminalSession? = nil,
 		folder: LockIsolated<String?> = LockIsolated(clean()),
 		blockedSessions: LockIsolated<[UUID]> = LockIsolated([]),
 		now: LockIsolated<Date> = LockIsolated(.now),
@@ -89,8 +89,12 @@ struct AutomaticFixTests {
 				settings: RepoGroupSettings()
 			),
 		]
-		state.terminalSessions = sessions
-		state.terminalLayout = terminalLayout
+		state.terminals.sessions = sessions
+		if let shown {
+			state.terminals.show(shown)
+			state.terminals.showPanel()
+			state.terminalLayout = TerminalLayoutReducer.State()
+		}
 		let store = TestStore(initialState: state) {
 			RepositoryListReducer()
 		} withDependencies: {
@@ -101,11 +105,13 @@ struct AutomaticFixTests {
 			$0[ClaudePaneClient.self].isBlockedOnDialog = { ids in
 				ids.contains { blockedSessions.value.contains($0) }
 			}
+			$0[TerminalPanesClient.self].kill = { _ in }
 			$0[TerminalNotificationClient.self].isAppActive = { false }
 			$0[TerminalNotificationClient.self].post = { _ in }
 			$0[TerminalNotificationClient.self].remove = { id in removedNotifications.withValue { $0.append(id) } }
 			$0.continuousClock = ImmediateClock()
 			$0.date = DateGenerator { now.value }
+			$0.uuid = .incrementing
 		}
 		store.exhaustivity = .off
 		return store
@@ -149,7 +155,7 @@ struct AutomaticFixTests {
 	func offByDefault() async {
 		let store = makeStore(failedRow())
 		await fetch(details(), store)
-		#expect(store.state.terminalSessions.isEmpty)
+		#expect(store.state.terminals.sessions.isEmpty)
 	}
 
 	@Test("asks first, then starts on the failure at hand; turning it off forgets it")
@@ -164,7 +170,7 @@ struct AutomaticFixTests {
 
 		await store.send(rowAction(.pullRequestMenu(.alert(.presented(.fixAutomatically(.failedPipeline, prUrl: prUrl))))))
 		await settle(store)
-		#expect(store.state.terminalSessions.count == 1)
+		#expect(store.state.terminals.sessions.count == 1)
 		#expect(fix(in: store)?.attempts == 1)
 
 		await store.send(rowAction(.pullRequestMenu(.automaticFixToggled(.failedPipeline, false))))
@@ -178,16 +184,16 @@ struct AutomaticFixTests {
 		let store = makeStore(turnedOn())
 		await fetch(details(), store)
 
-		let tab = try #require(store.state.terminalSessions.first)
+		let tab = try #require(store.state.terminals.sessions.first)
 		#expect(tab.repositoryPath == "/repos/app-fix")
 		#expect(tab.runsCommandOnce)
 		#expect(tab.startupCommand?.contains(prUrl) == true)
 		#expect(tab.startupCommand?.contains("push it, never with force") == true)
 		#expect(store.state.terminalLayout == nil)
-		#expect(BackgroundTerminalStarter.waiting(in: store.state.terminalSessions) == [tab])
+		#expect(BackgroundTerminalStarter.waiting(in: store.state.terminals.sessions) == [tab])
 
 		await fetch(details(), store)
-		#expect(store.state.terminalSessions.count == 1)
+		#expect(store.state.terminals.sessions.count == 1)
 		#expect(store.state.repositoryGroups[0].worktrees[0].pullRequestMenu.automaticFix(.failedPipeline) == .started)
 	}
 
@@ -195,13 +201,11 @@ struct AutomaticFixTests {
 	func keepsTabOnScreen() async {
 		var shown = TerminalSession(repositoryPath: "/repos/app-fix")
 		shown.status = .active
-		var layout = TerminalLayoutReducer.State()
-		layout.activate(shown)
-		let store = makeStore(turnedOn(), sessions: [shown], terminalLayout: layout)
+		let store = makeStore(turnedOn(), sessions: [shown], shown: shown)
 		await fetch(details(), store)
 
-		#expect(store.state.terminalSessions.map(\.tabIndex) == [1, 2])
-		#expect(store.state.terminalLayout?.activeSessionId == shown.id)
+		#expect(store.state.terminals.sessions.map(\.tabIndex) == [1, 2])
+		#expect(store.state.terminals.activeSessionId == shown.id)
 	}
 
 	@Test("waits while a Claude is at work in the folder, and starts at a later refresh")
@@ -210,27 +214,27 @@ struct AutomaticFixTests {
 		busy.status = .working
 		let store = makeStore(turnedOn(), sessions: [busy])
 		await fetch(details(), store)
-		#expect(store.state.terminalSessions.count == 1)
+		#expect(store.state.terminals.sessions.count == 1)
 		#expect(fix(in: store)?.attempts == 0)
 
 		await store.send(.view(.terminalSessionStatusChanged(sessionId: busy.id, status: .active)))
 		await fetch(details(), store)
-		#expect(store.state.terminalSessions.count == 2)
+		#expect(store.state.terminals.sessions.count == 2)
 	}
 
 	@Test("waits for a Claude just started here to say what it is doing")
 	func waitsForStartingClaude() async throws {
 		let store = makeStore(turnedOn())
 		await store.send(rowAction(.runInNewTerminalTab(command: "claude 'Resolve the conflicts'")))
-		let tab = try #require(store.state.terminalSessions.first)
+		let tab = try #require(store.state.terminals.sessions.first)
 		await store.send(.view(.terminalSessionStatusChanged(sessionId: tab.id, status: .active)))
 		await fetch(details(), store)
-		#expect(store.state.terminalSessions.count == 1)
+		#expect(store.state.terminals.sessions.count == 1)
 
 		await store.send(.view(.terminalSessionStatusChanged(sessionId: tab.id, status: .working)))
 		await store.send(.view(.terminalSessionStatusChanged(sessionId: tab.id, status: .active)))
 		await fetch(details(), store)
-		#expect(store.state.terminalSessions.count == 2)
+		#expect(store.state.terminals.sessions.count == 2)
 	}
 
 	@Test("a one-time command that never reports stops counting after a minute")
@@ -238,14 +242,14 @@ struct AutomaticFixTests {
 		let now = LockIsolated(Date.now)
 		let store = makeStore(turnedOn(), now: now)
 		await store.send(rowAction(.runInNewTerminalTab(command: "claude 'Resolve the conflicts'")))
-		let tab = try #require(store.state.terminalSessions.first)
+		let tab = try #require(store.state.terminals.sessions.first)
 		await store.send(.view(.terminalSessionStatusChanged(sessionId: tab.id, status: .active)))
 		await fetch(details(), store)
-		#expect(store.state.terminalSessions.count == 1)
+		#expect(store.state.terminals.sessions.count == 1)
 
 		now.withValue { $0 += 120 }
 		await fetch(details(), store)
-		#expect(store.state.terminalSessions.count == 2)
+		#expect(store.state.terminals.sessions.count == 2)
 	}
 
 	@Test("a change on disk that replaces the status fetch does not lose the start")
@@ -255,7 +259,7 @@ struct AutomaticFixTests {
 		let store = makeStore(row)
 		await store.send(rowAction(.changedOnDisk(.status)))
 		await settle(store)
-		#expect(store.state.terminalSessions.count == 1)
+		#expect(store.state.terminals.sessions.count == 1)
 		#expect(store.state.repositoryGroups[0].worktrees[0].fixAwaitingStatus == nil)
 	}
 
@@ -267,12 +271,12 @@ struct AutomaticFixTests {
 		let blocked = LockIsolated<[UUID]>([askingId])
 		let store = makeStore(turnedOn(), sessions: [asking], blockedSessions: blocked)
 		await fetch(details(), store)
-		#expect(store.state.terminalSessions.count == 1)
+		#expect(store.state.terminals.sessions.count == 1)
 		#expect(fix(in: store)?.attempts == 0)
 
 		blocked.setValue([])
 		await fetch(details(), store)
-		#expect(store.state.terminalSessions.count == 2)
+		#expect(store.state.terminals.sessions.count == 2)
 	}
 
 	@Test("the folder is read again before a start: what changed since the refresh holds it")
@@ -280,13 +284,13 @@ struct AutomaticFixTests {
 		let folder = LockIsolated<String?>(clean() + "\n1 .M N... 100644 100644 100644 aaa aaa App.swift")
 		let store = makeStore(turnedOn(), folder: folder)
 		await fetch(details(), store)
-		#expect(store.state.terminalSessions.isEmpty)
+		#expect(store.state.terminals.sessions.isEmpty)
 		#expect(store.state.repositoryGroups[0].worktrees[0].unstagedChangesCount == 1)
 
 		folder.setValue(nil)
 		await store.send(rowAction(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: clean()), nil)))
 		await fetch(details(), store)
-		#expect(store.state.terminalSessions.isEmpty)
+		#expect(store.state.terminals.sessions.isEmpty)
 		#expect(store.state.repositoryGroups[0].worktrees[0].pullRequestMenu.automaticFix(.failedPipeline) == .held(reason: "the folder could not be read."))
 	}
 
@@ -296,7 +300,7 @@ struct AutomaticFixTests {
 		await store.send(rowAction(.didFetchStatusAfterChangeOnDisk(GitPorcelainStatus(parsing: clean()), .merge)))
 		await store.send(rowAction(.automaticFixDue(DueFix(task: .failedPipeline, occurrence: "aaa \(prUrl)/checks"))))
 		await settle(store)
-		#expect(store.state.terminalSessions.isEmpty)
+		#expect(store.state.terminals.sessions.isEmpty)
 	}
 
 	@Test("a failure the user sent Claude to by hand is not started on again")
@@ -305,7 +309,7 @@ struct AutomaticFixTests {
 		await store.send(rowAction(.pullRequestMenu(.fixWithClaudeTapped([.failedPipeline]))))
 		await store.skipReceivedActions(strict: false)
 		await fetch(details(), store)
-		#expect(store.state.terminalSessions.count == 1)
+		#expect(store.state.terminals.sessions.count == 1)
 		#expect(fix(in: store)?.attempts == 0)
 	}
 
@@ -342,13 +346,13 @@ struct AutomaticFixTests {
 		let removed = LockIsolated<[UUID]>([])
 		let store = makeStore(turnedOn(), sessions: [shell], folder: folder, removedNotifications: removed)
 		await fetch(details(), store)
-		let first = try #require(store.state.terminalSessions.last)
+		let first = try #require(store.state.terminals.sessions.last)
 		await finishTurn(first.id, store)
 
 		await failAgain(at: "c1", folder, store)
-		#expect(store.state.terminalSessions.count == 2)
-		#expect(store.state.terminalSessions.first?.id == shell.id)
-		let second = try #require(store.state.terminalSessions.last)
+		#expect(store.state.terminals.sessions.count == 2)
+		#expect(store.state.terminals.sessions.first?.id == shell.id)
+		let second = try #require(store.state.terminals.sessions.last)
 		#expect(second.id != first.id)
 		#expect(second.automaticRun == .running)
 		#expect(removed.value.last == first.id)
@@ -359,22 +363,22 @@ struct AutomaticFixTests {
 	@Test("a finished tab on screen stays, and goes at a later fix once it is not")
 	func keepsFinishedTabOnScreen() async throws {
 		let folder = LockIsolated<String?>(clean())
-		let store = makeStore(turnedOn(), terminalLayout: TerminalLayoutReducer.State(), folder: folder)
+		let store = makeStore(turnedOn(), folder: folder)
 		await fetch(details(), store)
-		let first = try #require(store.state.terminalSessions.first)
+		let first = try #require(store.state.terminals.sessions.first)
 		await finishTurn(first.id, store)
-		await store.send(.terminalLayout(.selectTab(sessionId: first.id)))
+		await store.send(.terminals(.selectRepo(repositoryPath: "/repos/app-fix")))
 
 		await failAgain(at: "c1", folder, store)
-		#expect(store.state.terminalSessions.count == 2)
-		#expect(store.state.terminalLayout?.activeSessionId == first.id)
+		#expect(store.state.terminals.sessions.count == 2)
+		#expect(store.state.terminals.activeSessionId == first.id)
 
-		let second = try #require(store.state.terminalSessions.last)
+		let second = try #require(store.state.terminals.sessions.last)
 		await finishTurn(second.id, store)
-		await store.send(.terminalLayout(.hideTerminalMode))
+		await store.send(.terminals(.hidePanelRequested))
 		await failAgain(at: "c2", folder, store)
-		#expect(store.state.terminalSessions.count == 1)
-		#expect(store.state.terminalSessions.allSatisfy { $0.id != first.id && $0.id != second.id })
+		#expect(store.state.terminals.sessions.count == 1)
+		#expect(store.state.terminals.sessions.allSatisfy { $0.id != first.id && $0.id != second.id })
 	}
 
 	@Test("a tab the user carried on in is theirs; answering a permission is not carrying on")
@@ -382,7 +386,7 @@ struct AutomaticFixTests {
 		let folder = LockIsolated<String?>(clean())
 		let store = makeStore(turnedOn(), folder: folder)
 		await fetch(details(), store)
-		let first = try #require(store.state.terminalSessions.first)
+		let first = try #require(store.state.terminals.sessions.first)
 		let statuses: [(TerminalSessionStatus, TerminalProgramReport.State?)] = [
 			(.active, nil), (.working, nil), (.waitingForInput, .blocked(.permission)), (.working, nil), (.waitingForInput, .done),
 		]
@@ -393,25 +397,26 @@ struct AutomaticFixTests {
 				report: state.map { TerminalProgramReport(program: "claude-code", state: $0, message: nil) }
 			)))
 		}
-		#expect(store.state.terminalSessions[id: first.id]?.isReplaceable == true)
+		#expect(store.state.terminals.sessions[id: first.id]?.isReplaceable == true)
 
 		await store.send(.view(.terminalSessionStatusChanged(sessionId: first.id, status: .working)))
 		await store.send(.view(.terminalSessionStatusChanged(sessionId: first.id, status: .waitingForInput)))
 		await failAgain(at: "c1", folder, store)
-		#expect(store.state.terminalSessions.count == 2)
-		#expect(store.state.terminalSessions.first?.id == first.id)
+		#expect(store.state.terminals.sessions.count == 2)
+		#expect(store.state.terminals.sessions.first?.id == first.id)
 		// Still marked as what opened it.
-		#expect(store.state.terminalSessions.first?.automaticRun == .takenOver)
+		#expect(store.state.terminals.sessions.first?.automaticRun == .takenOver)
 	}
 
 	@Test("a retried tab is still an automatic fix's")
 	func retryKeepsMark() async throws {
-		let store = makeStore(turnedOn(), terminalLayout: TerminalLayoutReducer.State())
+		let store = makeStore(turnedOn())
 		await fetch(details(), store)
-		let first = try #require(store.state.terminalSessions.first)
+		let first = try #require(store.state.terminals.sessions.first)
 		await store.send(.view(.terminalSessionStatusChanged(sessionId: first.id, status: .failed("exited"))))
-		await store.send(.terminalLayout(.retryTab(sessionId: first.id)))
-		let retried = try #require(store.state.terminalSessions.first)
+		await store.send(.terminals(.retryTab(sessionId: first.id)))
+		await settle(store)
+		let retried = try #require(store.state.terminals.sessions.first)
 		#expect(retried.id != first.id)
 		#expect(retried.automaticRun == .running)
 	}
@@ -424,8 +429,8 @@ struct AutomaticFixTests {
 		#expect(restored.status == .launching)
 		let store = makeStore(turnedOn(), sessions: [restored])
 		await fetch(details(), store)
-		#expect(store.state.terminalSessions.count == 1)
-		#expect(store.state.terminalSessions.first?.id != restored.id)
+		#expect(store.state.terminals.sessions.count == 1)
+		#expect(store.state.terminals.sessions.first?.id != restored.id)
 	}
 
 	@Test("a fix does not replace the tab of a command of the user's")
@@ -436,14 +441,14 @@ struct AutomaticFixTests {
 		review.automaticRunKind = "command review"
 		let store = makeStore(turnedOn(), sessions: [review])
 		await fetch(details(), store)
-		#expect(store.state.terminalSessions.map(\.automaticRunKind) == ["command review", "fix"])
+		#expect(store.state.terminals.sessions.map(\.automaticRunKind) == ["command review", "fix"])
 	}
 
 	@Test("a declined permission ends the turn: carrying on after it makes the tab the user's")
 	func declinedPermission() async throws {
 		let store = makeStore(turnedOn())
 		await fetch(details(), store)
-		let id = try #require(store.state.terminalSessions.first?.id)
+		let id = try #require(store.state.terminals.sessions.first?.id)
 		let statuses: [(TerminalSessionStatus, TerminalProgramReport.State?)] = [
 			(.active, nil), (.working, nil), (.waitingForInput, .blocked(.permission)), (.waitingForInput, .idle), (.working, nil),
 		]
@@ -454,7 +459,7 @@ struct AutomaticFixTests {
 				report: state.map { TerminalProgramReport(program: "claude-code", state: $0, message: nil) }
 			)))
 		}
-		#expect(store.state.terminalSessions.first?.automaticRun == .takenOver)
+		#expect(store.state.terminals.sessions.first?.automaticRun == .takenOver)
 	}
 
 	@Test("a tab opened by Fix with Claude is not replaced")
@@ -462,12 +467,12 @@ struct AutomaticFixTests {
 		let folder = LockIsolated<String?>(clean())
 		let store = makeStore(turnedOn(), folder: folder)
 		await store.send(rowAction(.runInNewTerminalTab(command: "claude 'Resolve the conflicts'")))
-		let manual = try #require(store.state.terminalSessions.first)
+		let manual = try #require(store.state.terminals.sessions.first)
 		await finishTurn(manual.id, store)
 		await fetch(details(), store)
-		#expect(store.state.terminalSessions.count == 2)
-		#expect(store.state.terminalSessions.first?.id == manual.id)
-		#expect(store.state.terminalSessions.first?.automaticRun == nil)
+		#expect(store.state.terminals.sessions.count == 2)
+		#expect(store.state.terminals.sessions.first?.id == manual.id)
+		#expect(store.state.terminals.sessions.first?.automaticRun == nil)
 	}
 
 	// MARK: - Stopping
@@ -482,8 +487,8 @@ struct AutomaticFixTests {
 			await store.send(rowAction(.didFetchStatus(GitPorcelainStatus(parsing: clean(at: head)), nil)))
 			await settle(store)
 			await fetch(details(head: head), store)
-			#expect(store.state.terminalSessions.count == min(count + 1, 3))
-			for id in store.state.terminalSessions.ids {
+			#expect(store.state.terminals.sessions.count == min(count + 1, 3))
+			for id in store.state.terminals.sessions.ids {
 				await store.send(.view(.terminalSessionStatusChanged(sessionId: id, status: .working)))
 				await store.send(.view(.terminalSessionStatusChanged(sessionId: id, status: .active)))
 			}
@@ -636,17 +641,17 @@ struct AutomaticFixTests {
 		let store = makeStore(turnedOn(fixes([.conflicts, .failedPipeline])))
 		await fetch(details(hasConflicts: true), store)
 		await fetch(details(hasConflicts: true), store)
-		#expect(store.state.terminalSessions.count == 1)
+		#expect(store.state.terminals.sessions.count == 1)
 		#expect(fix(.conflicts, in: store)?.attempts == 1)
 
 		// Claude is done, and has changed nothing.
-		for id in store.state.terminalSessions.ids {
+		for id in store.state.terminals.sessions.ids {
 			await store.send(.view(.terminalSessionStatusChanged(sessionId: id, status: .working)))
 			await store.send(.view(.terminalSessionStatusChanged(sessionId: id, status: .active)))
 		}
 		for hasConflicts in [true, nil] {
 			await fetch(details(hasConflicts: hasConflicts), store)
-			#expect(store.state.terminalSessions.count == 1)
+			#expect(store.state.terminals.sessions.count == 1)
 			guard case .held = store.state.repositoryGroups[0].worktrees[0].pullRequestMenu.automaticFix(.failedPipeline) else {
 				Issue.record("expected the pipeline to wait")
 				return
@@ -654,7 +659,7 @@ struct AutomaticFixTests {
 		}
 
 		await fetch(details(hasConflicts: false), store)
-		#expect(store.state.terminalSessions.count == 2)
+		#expect(store.state.terminals.sessions.count == 2)
 		#expect(fix(.failedPipeline, in: store)?.attempts == 1)
 	}
 }
