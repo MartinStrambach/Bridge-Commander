@@ -48,8 +48,8 @@ public struct TerminalProgramReport: Equatable, Sendable {
 	///
 	/// Programs report their session on the root record (no `id`), and may put each subtask on a
 	/// record of its own — Claude Code does for its subagents and background tasks. Only the root
-	/// says whether the program is waiting for the user: a task still running after Claude's turn
-	/// ended leaves the root `done`.
+	/// says whether the program is waiting for the user: Claude leaves it `working` for as long as
+	/// one of those runs, also after its turn.
 	init?(records: [TerminalProgramStatus]) {
 		guard let root = records.first(where: { $0.id.isEmpty }) else {
 			return nil

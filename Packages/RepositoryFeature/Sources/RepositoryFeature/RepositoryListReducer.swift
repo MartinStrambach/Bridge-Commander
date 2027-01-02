@@ -93,6 +93,9 @@ struct RepositoryListReducer {
 		@Shared(.terminalNotificationSource)
 		fileprivate(set) var terminalNotificationSource = TerminalNotificationSource.default
 
+		@Shared(.automaticTabCloseDelay)
+		fileprivate(set) var automaticTabCloseDelay = AutomaticTabCloseDelay.default
+
 		/// Changed by the rows; here so that every change is saved at once.
 		@Shared(.automaticFixes)
 		fileprivate(set) var automaticFixes: [String: AutomaticFixes] = [:]
@@ -168,6 +171,8 @@ struct RepositoryListReducer {
 		case diffNotesPasted(sessionId: UUID)
 		/// No pane of the folder has a dialog up, so Claude can be started on the fix.
 		case automaticFixPanesChecked(path: String, DueFix)
+		/// Nothing has happened in a finished automatic fix's tab for as long as the setting says.
+		case automaticTabIdle(sessionId: UUID)
 		/// A simulator MCP tool call touched a device.
 		case simulatorActivityReported(SimulatorActivity)
 		case didReceiveSystemEventsPermission(Bool)
@@ -191,6 +196,7 @@ struct RepositoryListReducer {
 		enum ViewAction {
 			case activeTerminalFilterChanged(Bool)
 			case automaticRunFilterTapped
+			case automaticTabCloseDelayChanged
 			case clearButtonTapped
 			case cloneRepositoryButtonTapped
 			case addRepository(String)
@@ -319,6 +325,7 @@ struct RepositoryListReducer {
 		case repositoryWatch
 		case scan
 		case sortAfterFetch
+		case idleAutomaticTab(UUID)
 	}
 
 	@Dependency(LastOpenedDirectoryClient.self)
@@ -341,6 +348,12 @@ struct RepositoryListReducer {
 
 	@Dependency(ClaudePaneClient.self)
 	private var claudePaneClient
+
+	@Dependency(ClaudeWakeUpClient.self)
+	private var claudeWakeUpClient
+
+	@Dependency(\.continuousClock)
+	private var continuousClock
 
 	@Dependency(RemovedWorktreeLeftoversClient.self)
 	private var removedWorktreeLeftoversClient
@@ -529,7 +542,8 @@ struct RepositoryListReducer {
 					SavedTerminalTabs(
 						sessions: state.terminalSessions,
 						layout: state.terminalLayout,
-						panes: panes
+						panes: panes,
+						hasWakeUp: claudeWakeUpClient.isPending
 					)
 				)
 				return .none
@@ -543,6 +557,14 @@ struct RepositoryListReducer {
 				return .merge(
 					.cancel(id: CancellableId.periodicRefresh),
 					.cancel(id: CancellableId.repositoryWatch)
+				)
+
+			case .view(.automaticTabCloseDelayChanged):
+				// The setting changes outside the reducer, so its `onChange` never sees the old one.
+				// Without a delay, all the tabs are stopped, and those due are started again.
+				return countDown(
+					from: IdleAutomaticTabs(sessionIds: Set(state.terminalSessions.ids)),
+					to: state.idleAutomaticTabs
 				)
 
 			case .view(.periodicRefreshIntervalChanged):
@@ -854,6 +876,21 @@ struct RepositoryListReducer {
 					for id in replaced {
 						await terminalNotificationClient.remove(id)
 					}
+				}
+
+			case let .automaticTabIdle(sessionId):
+				// The effect is cancelled as the tab stops being idle, but may have sent this already.
+				guard
+					state.idleAutomaticTabs.sessionIds.contains(sessionId),
+					let session = state.terminalSessions.remove(id: sessionId)
+				else {
+					return .none
+				}
+
+				state.terminalLayout?.forget(sessionId: sessionId, repositoryPath: session.repositoryPath)
+				// It would lead nowhere.
+				return .run { [terminalNotificationClient] _ in
+					await terminalNotificationClient.remove(sessionId)
 				}
 
 			case let .repositoryGroups(.element(id: groupId, action: .worktrees(.element(id: worktreePath, .worktreeDeleted)))):
@@ -1609,6 +1646,39 @@ struct RepositoryListReducer {
 					ActivityLog.shared.record(error, context: "Saving the automatic pull request fixes")
 				}
 			}
+			// Watched here rather than where it changes: a tab becomes idle, or stops being, by its
+			// program's status and by what is on screen. The setting has an action of its own.
+			.onChange(of: \.idleAutomaticTabs) { old, state in
+				countDown(from: old, to: state.idleAutomaticTabs)
+			}
+	}
+
+	/// Starts the time of the tabs that have become idle, and stops that of those no longer so.
+	/// With another delay, all of them start again.
+	private func countDown(from old: IdleAutomaticTabs, to new: IdleAutomaticTabs) -> EffectOf<Self> {
+		let stopped = old.sessionIds.subtracting(new.sessionIds)
+			.map { Effect<Action>.cancel(id: CancellableId.idleAutomaticTab($0)) }
+		guard let delay = new.delay else {
+			return .merge(stopped)
+		}
+
+		let started = new.sessionIds.subtracting(old.delay == delay ? old.sessionIds : []).map { sessionId in
+			Effect<Action>.run { [continuousClock, claudePaneClient, claudeWakeUpClient] send in
+				while true {
+					try await continuousClock.sleep(for: delay)
+					// The status of both is a finished turn's: Claude asking something without having
+					// worked again, and one that will carry on by itself.
+					let isBlocked = await claudePaneClient.isBlockedOnDialog([sessionId])
+					let hasWakeUp = claudeWakeUpClient.isPending(sessionId)
+					if !isBlocked, !hasWakeUp {
+						break
+					}
+				}
+				await send(.automaticTabIdle(sessionId: sessionId))
+			}
+			.cancellable(id: CancellableId.idleAutomaticTab(sessionId), cancelInFlight: true)
+		}
+		return .merge(stopped + started)
 	}
 
 	/// Asks the panes whether a program in the folder waits on a dialog, such as a Claude in the
@@ -1874,6 +1944,7 @@ private func restoreTerminalTabs(
 			? tab.automaticRun
 			: .takenOver
 		session.automaticRunKind = tab.automaticRunKind
+		session.hasUnfinishedWork = tab.hasUnfinishedWork == true || tab.automaticRun == .running
 		state.terminalSessions.append(session)
 		if tab.isRepositoryCurrentTab {
 			currentTabByRepo[tab.repositoryPath] = session.id

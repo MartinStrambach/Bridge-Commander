@@ -61,6 +61,7 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 	public var terminalStartupCommandInNewTabs: Bool?
 	public var terminalNotifications: Bool?
 	public var terminalNotificationSource: String?
+	public var automaticTabCloseDelay: Int?
 
 	// External apps
 	public var terminalApp: String?
@@ -134,6 +135,7 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 		terminalStartupCommandInNewTabs = state.terminalStartupCommandInNewTabs
 		terminalNotifications = state.terminalNotifications
 		terminalNotificationSource = state.terminalNotificationSource.rawValue
+		automaticTabCloseDelay = state.automaticTabCloseDelay.rawValue
 
 		terminalApp = state.terminalApp.rawValue
 		terminalOpeningBehavior = state.terminalOpeningBehavior.rawValue
@@ -222,6 +224,11 @@ public struct SettingsBackup: Codable, Equatable, Sendable {
 		set(
 			\.$terminalNotificationSource,
 			terminalNotificationSource.flatMap(TerminalNotificationSource.init(rawValue:)),
+			in: &state
+		)
+		set(
+			\.$automaticTabCloseDelay,
+			automaticTabCloseDelay.flatMap(AutomaticTabCloseDelay.init(rawValue:)),
 			in: &state
 		)
 

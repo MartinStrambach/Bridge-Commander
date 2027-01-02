@@ -12,17 +12,21 @@ public enum ClaudeCommand {
 	///
 	/// A prompt that starts with a dash, such as a list, gets a space before it: `claude` would
 	/// otherwise read it as an option, quoted or not.
-	public static func make(prompt: String = "") -> String {
+	///
+	/// With `reportsWakeUps`, Claude also runs `ClaudeWakeUpHook`, which takes the variable it makes
+	/// in the shell's environment.
+	public static func make(prompt: String = "", reportsWakeUps: Bool = false) -> String {
+		let claude = reportsWakeUps ? "claude --settings \"$\(ClaudeWakeUpHook.settingsVariable)\"" : "claude"
 		let line = prompt.unicodeScalars
 			.split(whereSeparator: isControl)
 			.map(String.init)
 			.joined(separator: " ")
 			.trimmingCharacters(in: .whitespaces)
 		guard !line.isEmpty else {
-			return "claude"
+			return claude
 		}
 
-		return "claude '" + (line.hasPrefix("-") ? " " : "") + line.replacingOccurrences(of: "'", with: "'\\''") + "'"
+		return claude + " '" + (line.hasPrefix("-") ? " " : "") + line.replacingOccurrences(of: "'", with: "'\\''") + "'"
 	}
 
 	/// What a reopened tab types to pick a conversation back up, or `nil` when `sessionId` is not

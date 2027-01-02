@@ -228,6 +228,27 @@ struct SettingsReducerTests {
 		}
 	}
 
+	@Test("finished automatic fixes' tabs close after ten minutes until changed, and a backup keeps the choice")
+	func automaticTabCloseDelay() async {
+		let store = TestStore(initialState: SettingsReducer.State()) {
+			SettingsReducer()
+		}
+		#expect(store.state.automaticTabCloseDelay == .tenMinutes)
+
+		await store.send(.setAutomaticTabCloseDelay(.never)) {
+			$0.$automaticTabCloseDelay.withLock { $0 = .never }
+		}
+
+		var state = store.state
+		var backup = SettingsBackup(state: state, includesTokens: false, exportedAt: .now)
+		state.$automaticTabCloseDelay.withLock { $0 = .oneHour }
+		backup.apply(to: &state)
+		#expect(state.automaticTabCloseDelay == .never)
+		backup.automaticTabCloseDelay = 7
+		backup.apply(to: &state)
+		#expect(state.automaticTabCloseDelay == .never)
+	}
+
 	@Test("terminal notifications are on until the user turns them off")
 	func terminalNotificationsDefaultToOn() async {
 		let store = TestStore(initialState: SettingsReducer.State()) {

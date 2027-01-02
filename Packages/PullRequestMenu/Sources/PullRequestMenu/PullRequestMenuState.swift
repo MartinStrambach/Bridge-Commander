@@ -317,7 +317,9 @@ extension PullRequestMenuReducer.State {
 		}
 
 		recordFixStarted(fix.task, automatically: true)
-		return ClaudeCommand.make(prompt: prompt)
+		// Only the tabs of the app's own fixes are closed by themselves, which has to wait for a
+		// wake-up.
+		return ClaudeCommand.make(prompt: prompt, reportsWakeUps: fix.tabKind == DueFix.fixTabKind)
 	}
 
 	private func claudePrompt(for task: AutomaticTask, _ details: PullRequestDetails) -> String? {
