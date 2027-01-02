@@ -18,10 +18,12 @@ set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-log_dir="${TMPDIR:-/tmp}/bridge-commander-check"
+# A folder per worktree: checks often run in several at once.
+log_dir="${TMPDIR:-/tmp}/bridge-commander-check/$(basename "$PWD")"
 mkdir -p "$log_dir"
 
-diagnostic="^/[^:]+:[0-9]+:([0-9]+:)? (error|warning): |^error: '[^']+' is missing a dependency on "
+missing_dependency="^error: '[^']+' is missing a dependency on "
+diagnostic="^/[^:]+:[0-9]+:([0-9]+:)? (error|warning): |$missing_dependency"
 
 all_packages() {
   for manifest in Packages/*/Package.swift; do
@@ -136,16 +138,15 @@ status=$?
 perl -pi -e 's/\e\[[0-9;]*m//g; s/\e\]8;;.*?\e\\//g' "$log"
 
 grep -E "$diagnostic" "$log" | sort -u | head -40
-if python3 scripts/test-report.py "$results" "${targets[@]}"; then
-  report=0
-else
-  report=1
-  if [[ $status -ne 0 ]] && ! grep -qE "$diagnostic|^Test case .* failed" "$log"; then
-    # Failed without a compiler error or a failed test (package resolution, a locked
-    # build database): show the end of the log, where xcodebuild says why.
-    echo "--- last lines of $log"
-    grep -v '^\s*$' "$log" | tail -15
-  fi
+python3 scripts/test-report.py "$results" "${targets[@]}"
+report=$?
+
+if [[ $status -ne 0 ]] && ! grep -qE "^/[^:]+:[0-9]+:([0-9]+:)? error: |$missing_dependency|^Test case .* failed" "$log"; then
+  # Failed without a compiler error or a failed test (package resolution, a locked
+  # build database, a runner that died): show the end of the log, where xcodebuild
+  # says why.
+  echo "--- last lines of $log"
+  grep -v '^\s*$' "$log" | tail -15
 fi
 
 echo "Full log: $log"

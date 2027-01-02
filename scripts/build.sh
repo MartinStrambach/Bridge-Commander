@@ -8,7 +8,8 @@ set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-log_dir="${TMPDIR:-/tmp}/bridge-commander-check"
+# A folder per worktree: checks often run in several at once.
+log_dir="${TMPDIR:-/tmp}/bridge-commander-check/$(basename "$PWD")"
 mkdir -p "$log_dir"
 log="$log_dir/app-build.log"
 
