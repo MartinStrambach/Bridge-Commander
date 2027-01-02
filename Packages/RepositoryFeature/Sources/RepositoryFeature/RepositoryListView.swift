@@ -4,126 +4,14 @@ import ComposableArchitecture
 import SwiftUI
 import UniformTypeIdentifiers
 import AppUI
-import HomerFeature
-import HomerUI
-import SimulatorFeature
 import TerminalFeature
 import WorktreeRemovalFeature
-
-// MARK: - Public entry point
-
-public extension SharedReaderKey where Self == AppStorageKey<AppSection> {
-	/// The main window's section on screen, remembered across launches.
-	static var selectedAppSection: Self {
-		appStorage("selectedAppSection")
-	}
-}
-
-/// Public wrapper that self-initialises the stores. Used by BridgeCommanderApp.
-///
-/// The stores live as long as the window, like the terminal panes beside them: closing the
-/// window saves the tabs and hangs up their shells, and the window opened next starts afresh and
-/// restores them. They are `@State`, so a re-created view keeps its window's stores; the app
-/// allows one main window at a time, since each one's stores would scan and write the same files.
-///
-/// Hosts the window's two sections, switched by the `AppSectionSwitcher` that heads each one.
-/// The repository list stays mounted while the Homer console is shown — like it does under the
-/// terminal overlay — so switching back costs no rescan and its terminals keep running; it is
-/// disabled meanwhile so its keyboard shortcuts (⌘R, ⌘T, ⌘F, ⌘A) do not fire from under the
-/// console. The switcher is only reachable with the terminal panel closed (the overlay covers
-/// the list's header), and the panel opening for any other reason (a notification click, tabs
-/// restored at launch) brings the repositories back, so the console never sits over a terminal
-/// that still has keyboard focus.
-public struct RootRepositoryView: View {
-	@State
-	private var repositories = RepositoriesWindow()
-	@State
-	private var homerStore = Store(
-		initialState: HomerConsoleReducer.State(),
-		reducer: { HomerConsoleReducer() }
-	)
-
-	@Shared(.selectedAppSection)
-	private var section = AppSection.repositories
-
-	/// Handed to the console, which reads a scale of its own (`homerUIFontScale`).
-	@Environment(\.uiFontScale)
-	private var uiFontScale
-
-	private var store: StoreOf<RepositoryListReducer> {
-		repositories.store
-	}
-
-	public init() {}
-
-	public var body: some View {
-		ZStack {
-			RepositoryListView(
-				store: store,
-				sectionSwitcher: sectionSwitcher,
-				terminalViewStore: repositories.terminalViewStore
-			)
-				.opacity(section == .repositories ? 1 : 0)
-				.disabled(section != .repositories)
-
-			if section == .homer {
-				HomerConsoleView(store: homerStore) {
-					sectionSwitcher
-				}
-				.homerUIFontScale(uiFontScale)
-			}
-		}
-		.respectsReduceMotion()
-		// Not tied to the Homer section being shown: the open-question badge on the switcher
-		// needs the session from launch.
-		.task { homerStore.send(.start) }
-		.onChange(of: store.terminalLayout != nil) { _, isTerminalOpen in
-			if isTerminalOpen, section != .repositories {
-				$section.withLock { $0 = .repositories }
-			}
-		}
-	}
-
-	private var sectionSwitcher: AppSectionSwitcher {
-		AppSectionSwitcher(
-			selection: Binding($section),
-			badges: [.homer: homerStore.openQuestionCount]
-		)
-	}
-}
-
-/// A window's repository store and the terminal panes it pastes into, made together so the store's
-/// `ClaudePaneClient` reaches this window's panes.
-@MainActor
-private struct RepositoriesWindow {
-	/// Every pane's shell is told where the simulator MCP server listens and which session it is,
-	/// so a `claude` started in it reaches the pane beside it (`ClaudeCodeRegistration`) and acts on
-	/// its repository's device. It is also given the settings an automatic fix's Claude starts with
-	/// (`ClaudeWakeUpClient`).
-	let terminalViewStore: TerminalViewStore
-	let store: StoreOf<RepositoryListReducer>
-
-	init() {
-		let terminalViewStore = TerminalViewStore(additionalEnvironment: { session in
-			SimulatorMCPServer.shared.terminalEnvironment(sessionId: session.id, repositoryPath: session.repositoryPath)
-				+ [ClaudeWakeUpClient.terminalEnvironment(sessionId: session.id)]
-		})
-		self.terminalViewStore = terminalViewStore
-		self.store = Store(initialState: RepositoryListReducer.State()) {
-			RepositoryListReducer()
-		} withDependencies: {
-			$0[ClaudePaneClient.self] = .live(terminalViewStore)
-		}
-	}
-}
-
-// MARK: - Internal view
 
 @ViewAction(for: RepositoryListReducer.self)
 struct RepositoryListView: View {
 	@Bindable
 	var store: StoreOf<RepositoryListReducer>
-	/// Stands where the window title used to; see `RootRepositoryView`.
+	/// Stands where the window title used to; see `RepositoriesView`.
 	let sectionSwitcher: AppSectionSwitcher
 
 	let terminalViewStore: TerminalViewStore

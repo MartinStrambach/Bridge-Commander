@@ -1,5 +1,5 @@
 {
-  "originHash" : "ed24a47f14c684bfec9e479b90853b76621ba5574d8d8de3fa8c1ac7e95a7177",
+  "originHash" : "a7b1066103c053988ce5f00b15ab62b0f5d7ef22be2de89d121ec444b20b460e",
   "pins" : [
     {
       "identity" : "combine-schedulers",
@@ -8,15 +8,6 @@
       "state" : {
         "revision" : "114354e8c1667a2edc4993700fb9fa4f90157b56",
         "version" : "1.2.2"
-      }
-    },
-    {
-      "identity" : "homer-console-mac-app",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/MartinStrambach/Homer-console-mac-app",
-      "state" : {
-        "revision" : "e3d8cb1c91993f48c9b7c239a52cf901e71d0174",
-        "version" : "0.7.1"
       }
     },
     {

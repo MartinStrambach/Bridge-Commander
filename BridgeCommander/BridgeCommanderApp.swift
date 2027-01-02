@@ -1,6 +1,5 @@
 import ActivityLog
 import ComposableArchitecture
-import RepositoryFeature
 import Settings
 import Sparkle
 import SwiftUI
@@ -39,7 +38,7 @@ struct BridgeCommanderApp: App {
 
 	var body: some Scene {
 		WindowGroup(id: "main") {
-			RootRepositoryView()
+			MainView()
 				.appUIFontSize()
 				.tracksMainWindow()
 		}

@@ -30,7 +30,7 @@ extension ClaudePaneClient {
 }
 
 extension ClaudePaneClient: DependencyKey {
-	/// No panes: `RootRepositoryView` puts in the client for its window's (`live(_:)`).
+	/// No panes: `RepositoriesWindow` puts in the client for its window's (`live(_:)`).
 	static let liveValue = Self(paste: { _, _ in .notRunning }, isBlockedOnDialog: { _ in false })
 }
 
